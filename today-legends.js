@@ -126,10 +126,36 @@
   }
   // WorldBoss.mine/left initialize or roll over personal state; project its existing fields without calling them.
   // MegaRaid.loadWeek/gone can fetch the weekly boss. Missing data is not a completed raid.
+  // 庆典资格来自当前原生地区和存档。尚未打开过庆典时，state()/ready() 会创建 got，预览不能触发它。
+  function trainerFestival(ns,save,now){
+    const F=ns.Fete,G=ns.Game;
+    if(F?.open?.(now)!==true)return null;
+    const left=F.msLeft(now);if(!positive(left)||!Number.isSafeInteger(now+left))return null;
+    const event={kind:'fete200',phase:'sync',until:now+left};
+    const regions=F.regions?.(),got=save.fete200?.got;
+    if(!Array.isArray(regions)||regions.length<1||regions.length>50||typeof F.state!=='function'||
+      (save.fete200!=null&&!object(save.fete200))||(got!=null&&!object(got)))return event;
+    const keys=regions.map(r=>r?.key);
+    if(keys.some(k=>typeof k!=='string'||!k)||new Set(keys).size!==keys.length)return event;
+    let ready=0,claimed=0;
+    for(const key of keys){
+      let state;
+      if(got)state=F.state(key);
+      else{
+        const cleared=G.regionDone(key);
+        if(typeof cleared!=='boolean')return event;
+        state=cleared?'ready':'locked';
+      }
+      if(!['ready','got','locked','hidden'].includes(state))return event;
+      if(state==='ready')ready++;if(state==='got')claimed++;
+    }
+    return {...event,ready,claimed,total:keys.length,phase:ready?'eligible':claimed===keys.length?'done':'locked'};
+  }
   function weeklyEvents(ns,save,scope){
     const events=[],G=ns?.Game,W=ns?.WorldBoss,M=ns?.MegaRaid;
     if(!scope||!save||G?.S!==save||ns?.TabLock?.lost!==false||ns?.Clock?.sure!==true||typeof G.time!=='function')return events;
     let now;try{now=G.time();}catch{return events;}if(!positive(now))return events;
+    try{const fete=trainerFestival(ns,save,now);if(fete)events.push(fete);}catch{/* 原生不支持时保留其他活动 */}
     try{
       const st=W?.state?.(now);
       if(positive(st?.n)&&positive(st.start)&&st.start<=now&&W.open()===true){

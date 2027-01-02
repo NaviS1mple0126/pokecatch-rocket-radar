@@ -108,3 +108,13 @@ test('0.6.40 native balance changes refresh the ranking and leave the old source
  assert.equal(m.get(289)[6],60);assert.equal(moves.get('geomancy')[3],'spec');assert.equal(moves.get('geomancy')[4],130);
  assert.equal(moves.get('heat-crash')[4],80);assert.equal(moves.get('crush-grip')[4],120);
 });
+
+test('搜索和持有条件与属性/口径依次展示，当前口径高亮而两种理论名次都保留',()=>{
+ const {PCG_RANKING:R}=fixture(),html=R.markup(),pos=k=>html.indexOf('id="pc-rank-'+k+'"');
+ assert.ok(pos('search')<pos('owned')&&pos('owned')<pos('type')&&pos('type')<pos('mode'));
+ assert.match(html,/非实际胜率/);
+ const row=R.rankings().get('fire').combined[0],power=R.rowsMarkup([row],new Set([row.id]),'power'),combined=R.rowsMarkup([row],new Set([row.id]),'combined');
+ assert.match(power,/data-rank-metric="power" data-current="true"/);assert.match(power,/data-rank-metric="combined" data-current="false"/);
+ assert.match(combined,/data-rank-metric="power" data-current="false"/);assert.match(combined,/data-rank-metric="combined" data-current="true"/);
+ assert.match(combined,new RegExp('威力第 '+row.powerRank+' 名 · 综合第 '+row.combinedRank+' 名'));
+});

@@ -740,3 +740,11 @@ test('保持当前页：已核实整批 useItem 按原 UID 核销；不重绘队
   assert.equal(f.session.state().phase,'done');assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),0);assert.equal(headers,0);assert.equal(jumps,0);assert.equal(h.namespace.App.current,page);
  }
 });
+
+test('糖果名单先检索、再库存；目标与用糖策略、用量、确认在同一决策区，明细仍可展开',()=>{
+ const ctx=require('./helpers.cjs').load(),html=ctx.PCG_CANDY_UI.markup(),at=k=>html.indexOf('id="pc-candy-'+k+'"');
+ assert.ok(at('search')<at('ranked')&&at('ranked')<at('inventory-open')&&at('inventory-open')<at('list'));
+ assert.ok(at('member')<at('target')&&at('target')<at('policy-open')&&at('policy-open')<at('budget')&&at('budget')<at('start')&&at('start')<at('breakdown'));
+ assert.match(html,/id="pc-candy-breakdown"><summary>各规格用量与剩余 · 升阶材料/);
+ assert.match(html,/id="pc-candy-settings-view" hidden/);
+});

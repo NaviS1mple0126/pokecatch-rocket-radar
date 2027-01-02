@@ -18,7 +18,7 @@
   const reserveFor=(cfg,key)=>key===BELUE?cfg?.shinyReserve:cfg?.enabled===true?cfg.fruits?.[key]:undefined;
   function normalizeSupportAuto(value){
     if(!value||typeof value.enabled!=='boolean'||!Array.isArray(value.locked)||value.locked.length>8||!value.locked.every(uid)||new Set(value.locked).size!==value.locked.length)return null;
-    return {enabled:value.enabled,locked:value.locked.slice()};
+    return {enabled:value.enabled,locked:value.locked.slice(),...(value.eggAware===true?{eggAware:true}:{})};
   }
   function normalize(value){
     const fruits={};

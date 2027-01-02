@@ -28,9 +28,9 @@ function maskHistorical(s,f,index){
  return s;
 }
 function surface(){
- const url='https://pokecatch-online.netlify.app/bundle/app.'+build+'.js',listeners=new Map(),windowListeners=new Map();
+ const mirror=cacheMode.startsWith('public-mirror-'),page=cacheMode==='public-mirror-pages'?'https://pokecatch-online.pages.dev':'https://pokecatch-online.netlify.app';globalThis.BUILD='7f173c6f82';const url=(mirror?'https://pokecatch-online.app':page)+'/bundle/app.'+build+'.js'+(mirror||cacheMode==='public-boot-stale'?'?r='+BUILD:''),listeners=new Map(),windowListeners=new Map();
  const watch=(map,n,fn)=>{const arr=map.get(n)||[];arr.push(fn);map.set(n,arr)};
- globalThis.top=globalThis;globalThis.location={href:'https://pokecatch-online.netlify.app/',origin:'https://pokecatch-online.netlify.app',pathname:'/'};
+ globalThis.top=globalThis;globalThis.location={href:page+'/',origin:page,pathname:'/'};
  globalThis.URL=class {constructor(h,base){h=String(h);if(!/^https?:\/\//.test(h)&&base!==undefined&&(typeof base!=='string'||base.startsWith(globalThis.location.origin+'/')))h=globalThis.location.origin+'/'+h.replace(/^\//,'');const m=/^(https?):\/\/([^/?#]+)([^?#]*)(\?[^#]*)?(#.*)?$/.exec(h);if(!m)throw Error('URL');this.href=h;this.protocol=m[1]+':';this.host=this.hostname=m[2];this.origin=m[1]+'://'+m[2];this.pathname=m[3]||'/';this.search=m[4]||'';this.hash=m[5]||''}toString(){return this.href}};
  globalThis.document={baseURI:globalThis.location.href,hidden:false,prerendering:false,currentScript:{src:url},hasFocus:()=>true,querySelector:()=>null,querySelectorAll:()=>[],addEventListener:(n,fn)=>watch(listeners,n,fn),dispatchEvent:e=>{for(const fn of listeners.get(e.type)||[])fn(e);return true}};
  globalThis.CustomEvent=class{constructor(type,v){this.type=type;Object.assign(this,v)}};globalThis.addEventListener=(n,fn)=>watch(windowListeners,n,fn);
@@ -42,13 +42,13 @@ function surface(){
  crypto.subtle={digest(algo,b){if(algo!=='SHA-256'||b.byteLength>12000000)throw Error('unexpected digest');const bytes=b instanceof Uint8Array?b:new Uint8Array(b);return new Promise(resolve=>{digestQ.push({id:++ix,src:bytes.length===src.length&&bytes.every((v,i)=>src[i]===v),bytes,resolve});});}};
  globalThis.getDigests=()=>digestQ.map(({id,bytes,src})=>[id,src?null:[...bytes].map(b=>b.toString(16).padStart(2,'0')).join('')]);
  globalThis.resolveDigests=rows=>{for(const [id,h] of rows){const i=digestQ.findIndex(o=>o.id===id);if(i<0||!/^[0-9a-f]{64}$/.test(h))throw Error('unknown request');const r=digestQ.splice(i,1)[0];r.resolve(Uint8Array.from(h.match(/../g),s=>parseInt(s,16)).buffer)}return true};
- const cachedResponse=()=>{let done=false;return {url,ok:true,status:200,headers:{get:()=>null},body:{getReader(){return {async read(){if(done)return {done:true};done=true;return {done:false,value:src}},releaseLock(){}}}}}};
- if(["worker-miss","public-worker-miss"].includes(cacheMode)){navigator.serviceWorker={controller:{}};globalThis.caches={match:async()=>cacheMode==='worker-hit'?cachedResponse():undefined};}
+ const cachedResponse=(body=src)=>{let done=false;return {url,ok:true,status:200,headers:{get:()=>null},body:{getReader(){return {async read(){if(done)return {done:true};done=true;return {done:false,value:body}},releaseLock(){}}}}}};
+ if(["worker-miss","public-worker-miss","public-worker-stale"].includes(cacheMode)){navigator.serviceWorker={controller:{}};globalThis.caches={match:async()=>cacheMode==='worker-hit'?cachedResponse():cacheMode==='public-worker-stale'?cachedResponse(Uint8Array.of(1,2,3)):undefined};}
  globalThis.restoreHistoricalCache=()=>{cacheMode=cacheMode==='worker-miss'?'worker-hit':'hit';return true;};
  globalThis.publicSourceFetchCount=0;globalThis.AbortController=class{constructor(){this.signal={aborted:false}}abort(){this.signal.aborted=true}};
- globalThis.fetch=async(h,o)=>{if(h!==url||o.mode!=='same-origin')throw Error('only exact historical bytes');
-  if(o.cache==='default'&&cacheMode.startsWith('public-')){if(o.credentials!=='omit'||o.referrerPolicy!=='no-referrer'||o.redirect!=='error'||!o.signal)throw Error('anonymous source policy');publicSourceFetchCount++;return cachedResponse();}
-  if(o.cache!=='only-if-cached'||cacheMode.includes('worker-'))throw Error('only local historical bytes');if(cacheMode==='miss'||cacheMode==='public-miss')return {status:504};return cachedResponse();};
+ globalThis.fetch=async(h,o)=>{if(h!==url||o.mode!==(mirror?'cors':'same-origin'))throw Error('only exact historical bytes');
+  if(o.cache===(cacheMode.endsWith('stale')?'reload':'default')&&cacheMode.startsWith('public-')){if(o.credentials!=='omit'||o.referrerPolicy!=='no-referrer'||o.redirect!=='error'||!o.signal)throw Error('anonymous source policy');publicSourceFetchCount++;return cachedResponse();}
+  if(o.cache!=='only-if-cached'||cacheMode.includes('worker-'))throw Error('only local historical bytes');if(cacheMode==='miss'||cacheMode==='public-miss')return {status:504};return cacheMode.endsWith('stale')?cachedResponse(Uint8Array.of(1,2,3)):cachedResponse();};
  return true;
 }
 function attach(lab,bytes,{holdout=true,cacheMode='hit',modules=[],omitLocalPurchase=false,beforeProbeExpression=null,probeExpression='PCG_NATIVE_NAVIGATION.nurseryFuture([],2)',ready=x=>x?.known===true}={}){

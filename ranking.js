@@ -91,10 +91,10 @@
     return rows.filter(r=>(!ownedOnly||owned?.has(r.id))&&(!term||r.name.toLowerCase().includes(term)||String(r.id).includes(term)));
   }
   const typeOptions=()=>D?.types.map(([key,name])=>'<option value="'+esc(key)+'">'+esc(name)+'</option>').join('')||'';
-  function markup(){return '<section class="pc-rank-panel" aria-label="本系威力与综合实力榜"><div class="pc-rank-top"><strong>实力榜</strong><small>理论 Lv.100 · 每系第一名 100</small></div>'+
-    '<div class="pc-rank-filters"><input id="pc-rank-search" aria-label="搜索精灵名称或编号" placeholder="名称 / 编号"><label><span>属性</span><select id="pc-rank-type" aria-label="属性">'+typeOptions()+'</select></label>'+
-    '<label><span>排序</span><select id="pc-rank-mode" aria-label="排序"><option value="power">本系威力</option><option value="combined">综合实力</option></select></label>'+
-    '<label class="pc-rank-owned"><input id="pc-rank-owned" type="checkbox"> 仅当前持有</label></div>'+
+  function markup(){return '<section class="pc-rank-panel" aria-label="本系威力与综合实力榜"><div class="pc-rank-top"><strong>本系实力榜</strong><small>理论 Lv.100 · 每系第一 100 · 非实际胜率</small></div>'+
+    '<div class="pc-rank-filters"><input type="search" id="pc-rank-search" aria-label="搜索精灵名称或编号" placeholder="名称 / 编号"><label class="pc-rank-owned"><input id="pc-rank-owned" type="checkbox"> 仅当前持有</label><label><span>属性</span><select id="pc-rank-type" aria-label="属性">'+typeOptions()+'</select></label>'+
+    '<label><span>看哪项</span><select id="pc-rank-mode" aria-label="排序"><option value="power">本系威力</option><option value="combined">综合实力</option></select></label>'+
+    '</div>'+
     '<p id="pc-rank-status" role="status"></p><div class="pc-rank-head"><span>排名</span><span>精灵 / 本系招式</span><span>威力</span><span>综合</span></div>'+
     '<div id="pc-rank-rows"></div><div class="pc-rank-pages"><button type="button" id="pc-rank-prev">上一页</button><span id="pc-rank-page"></span><button type="button" id="pc-rank-next">下一页</button></div>'+
     '<details class="pc-rank-explain"><summary>评分说明</summary>采用游戏 '+esc(D?.version||'未知')+' 版数据，含形态与继承招式。模拟 100 级、无星级/异色/口味等个体加成的最佳本系直接伤害招式；本系威力 = 有效威力 × 命中率 × 1.5 × 对应攻击面板；综合实力 = 本系威力 × HP ×（防御 + 特防）；综合同分时优先本系威力，再按图鉴编号。多段招式使用资料中的平均有效威力与命中率，未计真实战斗环境、对手、天气、速度、状态或其他特殊招式机制。榜单是理论比较，不等于实际胜率或推荐自动战斗设置。</details></section>';}
@@ -102,7 +102,7 @@
   function rowsMarkup(list,owned,mode,highlight=null,nature=null){
     return list.map(r=>{const m=r.skills[0],rank=mode==='combined'?r.combinedRank:r.powerRank;
       const rows=r.skills.map(s=>'<li>'+esc(s.label)+' · '+(s.category==='spec'?'特攻':'物攻')+' · 威力 '+format(s.power,1)+' · 命中 '+format(s.accuracy,1)+'% · 攻击 '+s.attack+' · '+format(s.value,0)+'</li>').join('');
-      return '<details class="pc-rank-row" data-rank-id="'+r.id+'"'+(r.id===highlight?' data-rank-focus="true" aria-current="true"':'')+'><summary><span class="pc-rank-number"'+([1,2,3].includes(rank)?' data-podium="'+rank+'"':'')+'>第'+rank+'名</span><span class="pc-rank-mon">'+(root.PCG_MON_VISUALS?.thumb(r.id,false,true)||'')+'<span class="pc-rank-mon-text"><b>'+esc(r.name)+(owned?.has(r.id)?' <small class="pc-rank-held">持有</small>':'')+'</b><small>'+esc(m.label)+' · '+(m.category==='spec'?'特攻':'物攻')+'</small>'+(nature?.has(r.id)?'<button type="button" class="pc-rank-nature-link" data-rank-nature="'+r.id+'">性格预测 ›</button>':'')+'</span></span><span title="威力第 '+r.powerRank+' 名">'+format(r.powerScore)+'</span><span title="综合第 '+r.combinedRank+' 名">'+format(r.combinedScore)+'</span></summary><div class="pc-rank-detail"><small>威力第 '+r.powerRank+' 名 · 综合第 '+r.combinedRank+' 名 · HP '+r.panel.hp+' · 防御 '+r.panel.def+' · 特防 '+r.panel.spd+'</small><ol>'+rows+'</ol></div></details>';
+      return '<details class="pc-rank-row" data-rank-id="'+r.id+'"'+(r.id===highlight?' data-rank-focus="true" aria-current="true"':'')+'><summary><span class="pc-rank-number"'+([1,2,3].includes(rank)?' data-podium="'+rank+'"':'')+'>第'+rank+'名</span><span class="pc-rank-mon">'+(root.PCG_MON_VISUALS?.thumb(r.id,false,true)||'')+'<span class="pc-rank-mon-text"><b>'+esc(r.name)+(owned?.has(r.id)?' <small class="pc-rank-held">持有</small>':'')+'</b><small>'+esc(m.label)+' · '+(m.category==='spec'?'特攻':'物攻')+'</small>'+(nature?.has(r.id)?'<button type="button" class="pc-rank-nature-link" data-rank-nature="'+r.id+'">性格预测 ›</button>':'')+'</span></span><span data-rank-metric="power" data-current="'+String(mode==='power')+'" title="威力第 '+r.powerRank+' 名">'+format(r.powerScore)+'</span><span data-rank-metric="combined" data-current="'+String(mode==='combined')+'" title="综合第 '+r.combinedRank+' 名">'+format(r.combinedScore)+'</span></summary><div class="pc-rank-detail"><small>威力第 '+r.powerRank+' 名 · 综合第 '+r.combinedRank+' 名 · HP '+r.panel.hp+' · 防御 '+r.panel.def+' · 特防 '+r.panel.spd+'</small><ol>'+rows+'</ol></div></details>';
     }).join('');
   }
   function bind($,readSave,openNature){
@@ -120,7 +120,7 @@
       const max=Math.max(0,Math.ceil(filtered.length/24)-1);page=Math.min(max,Math.max(0,page));
       const visible=filtered.slice(page*24,page*24+24);
       const nature=typeof openNature==='function'?natureIds(save,individuals):null;displayed=new Set(visible.filter(r=>nature?.has(r.id)).map(r=>r.id));
-      const markup=rowsMarkup(visible,owned,mode,highlight,nature),text='共 '+filtered.length+' / '+rows.length+' 种'+(owned?'':' · 当前库存待核实');
+      const markup=rowsMarkup(visible,owned,mode,highlight,nature),text=(mode==='combined'?'综合实力':'本系威力')+' · 共 '+filtered.length+' / '+rows.length+' 种'+(owned?'':' · 当前库存待核实');
       if(markup!==previous){patch(el.rows,markup||'<p>暂无符合条件的精灵。</p>');previous=markup;}
       el.status.textContent=notice&&Date.now()<noticeUntil?notice:text;el.page.textContent=(page+1)+' / '+(max+1);el.prev.disabled=page===0;el.next.disabled=page===max;
     };

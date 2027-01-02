@@ -5,7 +5,7 @@ const caps=['trade','roadQuiet','ownedRoster','xpRead','candy','candyUse','growt
 const modules=['nursery-eta.js','native-nursery-guest.js','native-legend-depart.js','berry-native.js','native-padding-speed-proof-data.js','nature-planner.js','nature-forecast.js','nature-native.js','candy-planner.js','candy-native.js'];
 for(const file of process.argv.slice(2)){
  const bytes=fs.readFileSync(file),rows=[];
- for(const cacheMode of ['hit','public-miss','public-worker-miss']){
+ for(const cacheMode of ['hit','public-miss','public-worker-miss','public-stale','public-worker-stale','public-boot-stale']){
   const m=fixture();m.travel={to:['unova'],at:m.lastTick};m.adv.unlocked=100;m.adv.badges=['Maître Hoenn'];m.pension.pts=50000;m.tower={bp:200,eggs:[]};const lab=openHistoricalGame(file,m,{originalBusiness:true,fullModules:true,clockFixture:true,officialEvolutionFreeze:true,modules});
   const probeExpression=`(()=>{const f=globalThis.cacheVerifier||=PCG_GAME_COMPAT.bind(document.currentScript.src,T);for(const cap of ${JSON.stringify(caps)})f(cap,T);return f.snapshot()})()`;
   const transport=attach(lab,bytes,{holdout:false,cacheMode,modules,beforeProbeExpression:'(()=>{T.App.__historyFreeze();return Object.isFrozen(T.CONFIG)})()',probeExpression,ready:x=>x?.phase==='complete'});

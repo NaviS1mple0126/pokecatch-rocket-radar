@@ -46,15 +46,15 @@
   }
   function markup(){
     const opts=Object.keys(stats).map(k=>'<option value="'+k+'">'+colors[k]+' · '+stats[k]+'</option>').join('');
-    return '<section class="pc-nature-wrap"><div class="pc-nature-header"><strong>性格预测</strong><button type="button" id="pc-nature-refresh">重新读取</button></div>'+
+    return '<section class="pc-nature-wrap"><div class="pc-nature-header"><button id="pc-nature-back" type="button" hidden>‹ 返回名单</button><strong id="pc-nature-heading">性格预测</strong><button type="button" id="pc-nature-refresh">重新读取</button></div>'+
       '<div id="pc-nature-recovery" class="pc-nature-recovery" hidden><p id="pc-nature-recovery-label">上次操作未核实</p><label><input type="checkbox" id="pc-nature-ack">已核对游戏里的性格与库存</label><button id="pc-nature-clear" type="button">解除保护（保持暂停）</button></div>'+
-      '<div id="pc-nature-picker"><p class="pc-nature-muted">点选精灵查看适合的性格，查看不会消耗方块。</p><div class="pc-nature-filters"><input type="search" id="pc-nature-search" placeholder="搜索全部自有精灵名称 / 编号" aria-label="搜索全部自有精灵"><select id="pc-nature-filter" aria-label="精灵分类"><option value="topup" selected>口味待补全</option><option value="ranked">已升阶无性格</option><option value="maxrank">满阶无性格</option><option value="all">全部</option></select><label class="pc-nature-check"><input id="pc-nature-shiny" type="checkbox">仅异色</label></div>'+
-      '<div id="pc-nature-inventory-note" class="pc-nature-muted" role="status"></div><button id="pc-nature-reset-filter" hidden type="button">清除筛选</button><div id="pc-nature-list" class="pc-nature-list"></div><div class="pc-nature-pager"><button id="pc-nature-prev" type="button">上一页</button><span id="pc-nature-page"></span><button id="pc-nature-next" type="button">下一页</button></div></div>'+
-      '<article id="pc-nature-selected" class="pc-nature-selected" hidden><div class="pc-nature-header"><button id="pc-nature-back" type="button">‹ 返回名单</button><strong>性格培养</strong></div><div id="pc-nature-current"></div><div id="pc-nature-recommendation"></div><div id="pc-nature-mixed"></div>'+
+      '<div id="pc-nature-picker"><div class="pc-nature-filters"><input type="search" id="pc-nature-search" placeholder="搜索全部自有精灵名称 / 编号" aria-label="搜索全部自有精灵"><select id="pc-nature-filter" aria-label="精灵分类"><option value="topup" selected>口味待补全</option><option value="ranked">已升阶无性格</option><option value="maxrank">满阶无性格</option><option value="all">全部</option></select><label class="pc-nature-check"><input id="pc-nature-shiny" type="checkbox">仅异色</label></div>'+
+      '<div class="pc-nature-list-head"><div id="pc-nature-inventory-note" class="pc-nature-muted" role="status"></div><small>查看不会消耗方块</small></div><button id="pc-nature-reset-filter" hidden type="button">清除筛选</button><div id="pc-nature-list" class="pc-nature-list"></div><div class="pc-nature-pager"><button id="pc-nature-prev" type="button">上一页</button><span id="pc-nature-page"></span><button id="pc-nature-next" type="button">下一页</button></div></div>'+
+      '<article id="pc-nature-selected" class="pc-nature-selected" hidden><div id="pc-nature-current"></div><div id="pc-nature-recommendation"></div><div id="pc-nature-mixed"></div>'+
       '<div id="pc-nature-custom" class="pc-nature-custom pc-nature-target" hidden><b class="pc-nature-section-label">我的目标性格</b><label class="pc-nature-name-field">直接选性格名称<select id="pc-nature-name"><option value="">请选择性格</option>'+Object.entries(natureNames).flatMap(([u,d])=>Object.entries(d).map(([k,n])=>'<option value="'+u+':'+k+'">'+n+'（＋'+stats[u]+'／－'+stats[k]+'）</option>')).join('')+'</select></label><label>＋ 提高属性<select id="pc-nature-flavor"><option value="">选择属性</option>'+opts+'</select></label><label>－ 降低属性<select id="pc-nature-down"><option value="">选择属性</option>'+Object.entries(stats).map(([k,v])=>'<option value="'+k+'">'+v+'</option>').join('')+'</select></label><p id="pc-nature-custom-note" class="pc-nature-muted">选择名称或分别选择提高、降低属性。</p></div>'+
       '<p id="pc-nature-target-label" class="pc-nature-target-label"></p><div id="pc-nature-choices"></div><button id="pc-nature-expand" type="button" hidden>扩大到 30 次（仅预览）</button>'+
-      '<details id="pc-nature-settings"><summary>库存与保留设置</summary><div id="pc-nature-stock" class="pc-nature-stock"></div><div class="pc-nature-target"><label>彩虹保留<input id="pc-nature-reserve-rainbow" type="number" min="0" max="999999" value="0"></label><label>所选口味保留<input id="pc-nature-reserve-flavor" type="number" min="0" max="999999" value="0"></label></div></details>'+
       '<footer class="pc-nature-footer"><b class="pc-nature-section-label">用量与购买费用</b><div id="pc-nature-plan" class="pc-nature-plan" role="status"></div><div class="pc-nature-checkout"><div id="pc-nature-recipient" aria-live="off" hidden></div><div class="pc-nature-actions"><button id="pc-nature-start" type="button" aria-describedby="pc-nature-recipient pc-nature-plan" disabled>确认培养</button><button id="pc-nature-stop" type="button" hidden>暂停</button><button id="pc-nature-return-done" type="button" hidden>返回名单</button><button id="pc-nature-requote" type="button" hidden>重新预览剩余用量</button><button id="pc-nature-next-mon" type="button" hidden>查看下一只</button></div></div></footer>'+
+      '<details id="pc-nature-settings"><summary>库存与保留设置</summary><div id="pc-nature-stock" class="pc-nature-stock"></div><div class="pc-nature-target"><label>彩虹保留<input id="pc-nature-reserve-rainbow" type="number" min="0" max="999999" value="0"></label><label>所选口味保留<input id="pc-nature-reserve-flavor" type="number" min="0" max="999999" value="0"></label></div></details>'+
       '<details id="pc-nature-more"><summary>查看其他方案</summary><div class="pc-nature-forecast-controls"><label>预测范围<select id="pc-nature-horizon"><option value="10" selected>未来10次</option><option value="15">未来15次</option><option value="30">未来30次</option><option value="64">未来64次</option></select></label><label class="pc-nature-check pc-nature-sequence-check"><input type="checkbox" id="pc-nature-sequence">完整预测</label><button id="pc-nature-review" type="button">查看本次报价 ↑</button></div><div id="pc-nature-forecast" class="pc-nature-forecast"></div></details>'+
       '</article><p id="pc-nature-status" role="status" class="pc-nature-status"></p><details id="pc-nature-history"><summary>已核实的培养记录</summary><div id="pc-nature-history-items"></div></details></section>';
   }
@@ -65,7 +65,7 @@
     let reviewedScope='',reviewing=false,reviewRetryAt=0;
     let lastRecipient='',lastBill=null,reached=false,partial=false,chosenIdentity=null,mixed=null,chosen=null,direction=null,requested=null,quote=null,actual=null,scrollY=0,listOrder=[],historyRead=0,queryBefore=null;
     const scroller=()=>get('picker').closest?.('#pc-panel-body,.pc-body,.pc-panel-body')||null;
-    const layout=()=>{get('picker').hidden=!!selected;get('selected').hidden=!selected;};
+    const layout=()=>{get('picker').hidden=!!selected;get('selected').hidden=!selected;get('back').hidden=!selected;const heading=get('heading'),title=selected?'性格培养':'性格预测';if(heading&&heading.textContent!==title)heading.textContent=title;};
     const history=async()=>{if(!scope||!session.history)return;const id=++historyRead,owner=scope;try{const h=await session.history(owner);if(owner!==scope||id!==historyRead)return;get('history-items').innerHTML=(Array.isArray(h)?h:[]).map(x=>'<p>'+esc(name(x.id))+' · '+esc(label(x.nature?.up,x.nature?.dn))+' · 彩虹 '+esc(x.quantity?.rainbow)+' / 口味 '+esc(x.quantity?.flavor)+' · '+esc(x.spentBP)+' 对战点</p>').join('')||'暂无已核实的培养记录';}catch{if(scope===owner)get('history-items').textContent='历史记录暂不可读';}};
     const locations={pc:'电脑',team:'队伍',nursery:'培育屋',underground:'地下通道',reserved:'活动队伍'};
     const category=()=>['topup','ranked','maxrank','all'].includes(get('filter').value)?get('filter').value:'topup';
@@ -181,7 +181,7 @@
         html='<div class="pc-nature-result"><span>'+esc(stats[q.up]+' +'+pct(Math.max(0,(mult[q.up]||1)-1))+' → +20%')+'</span></div>'+
           '<details class="pc-nature-calculation"><summary>'+esc('彩虹 ×'+q.rainbows+' · '+colors[q.up]+' ×'+q.flavors+' · 查看用量明细')+'</summary>'+
           '<div class="pc-nature-quantities">'+infoRes(res.rainbow,'彩虹','rainbow')+infoRes(res.flavor,colors[q.up]+' · '+stats[q.up],q.up)+'</div>'+
-          '<div class="pc-nature-cost"><strong>'+esc(cost)+'</strong>'+(res.bpShort?'<small>'+esc('对战点还差 '+res.bpShort)+'</small>':'')+'</div></details>'+(!q.executable&&q.reason?'<p class="pc-nature-plan-note">'+esc(q.reason)+'</p>':'');
+          '</details><div class="pc-nature-cost"><strong>'+esc(cost)+'</strong>'+(res.bpShort?'<small>'+esc('对战点还差 '+res.bpShort)+'</small>':'')+'</div>'+(!q.executable&&q.reason?'<p class="pc-nature-plan-note">'+esc(q.reason)+'</p>':'');
         const needPick=(q.needsReset||!q.exact)&&chosen!==q.td;
         if(needPick){html+='<p class="pc-nature-plan-note">请先选择上方路线，再确认本次消耗。</p>';action='先选择培养路线';}
         if(!readonly&&q.executable&&!needPick&&q.cfg&&q.rainbows+q.flavors>0){
@@ -209,14 +209,18 @@
       get('status').hidden=!get('status').textContent||finishedDetail&&state.phase==='done';
       if(active&&state.cfg&&selected===state.cfg.uid){lastBill=null;const c=state.cfg,u=c.target?.up;get('plan').textContent='正在培养 '+tag(u,c.target?.dn)+' · 彩虹已核实 '+(state.spentRainbow||0)+' / '+c.maxRainbow+' · '+(colors[u]||'口味')+'已核实 '+(state.spentFlavor||0)+' / '+c.maxFlavor+' · 已花 '+(state.spentBP||0)+' 对战点 · '+(state.phase==='waiting'?'等待游戏可操作':state.spentRainbow<c.maxRainbow?'下一步：核对彩虹方块':'下一步：核对剩余口味与购买缺口');}
     }
+    let listStamp=null,nextListCheck=0;
     function scan(){
       if(!scope||complete||busy())return;
       const shinyOnly=get('shiny').checked===true,q=String(get('search').value||'').trim(),ids=/^\d+$/.test(q)&&Number.isSafeInteger(Number(q))&&Number(q)>0?[Number(q)]:[],filter=ids.length?'search':q?'all':category();
       const r=inventoryRead({scope,offset,limit:100,filter,shinyOnly,ids,scanPage:true});
       if(!r||r.scope!==scope||r.filter!==filter||r.shinyOnly!==shinyOnly||r.complete!==true||!Array.isArray(r.rows)||!int(r.total)||r.total>20000||r.offset!==offset||r.rows.some(m=>!uid(m?.uid)||!int(m.id)||rows.has(m.uid))){
+        if(offset>0&&r?.scope===scope&&Array.isArray(r.rows)&&r.rows.some(m=>rows.has(m?.uid))){resetInventory(true,!!selected);return;}
         readIssue=!r?'游戏数据暂不可用':r.scope!==scope?'账号或背包已变化':r.reason||'库存分页待核实，请重新读取';renderList();return;
       }
       if(r.scanPage===true&&offset>0&&r.total!==total){const keep=!!selected;resetInventory(true,keep);readIssue='候选已变化，正在重新读取';renderList();return;}
+      if(offset>0&&listStamp&&r.stamp&&r.stamp!==listStamp){resetInventory(true,!!selected);return;}
+      listStamp=r.stamp??null;
       readIssue='';skipped=(r.scanPage===true?skipped:0)+(int(r.skipped)?r.skipped:0);
       for(const m of r.rows)rows.set(m.uid,{...m});total=r.total;
       if(r.nextOffset==null)complete=true;else if(int(r.nextOffset)&&r.nextOffset>offset&&r.nextOffset<=total)offset=r.nextOffset;else complete=true;
@@ -254,6 +258,10 @@
       tick();const refreshed=refreshAfterRun();renderStatus();
       if(!visible()||busy())return;
       if(!scope){readIssue='等待游戏账号或背包就绪';renderList();return;}
+      if(complete&&listStamp&&!selected&&(force||now>=nextListCheck)){
+        nextListCheck=now+2000;const live=inventoryRead({scope,signalOnly:true});
+        if(live?.scope===scope&&live.stamp&&live.stamp!==listStamp)resetInventory(true);
+      }
       if(refreshed||force||now-lastScan>=500){lastScan=now;scan();}
       if(force||now-lastStatus>=1000){lastStatus=now;readSelected();}
     }

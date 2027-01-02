@@ -561,100 +561,12 @@ test('原生普通神兽已登记但失去真实个体后再次进入捕获区�
  }
 });
 
-test('跨标签每日异色团战：持久任务暂停同账号在线消费，另一账号不被误锁，真实返回才释放',async()=>{
- const h=harness({coordinated:true}),scope='17:42|all',client=require('../operation-client.js').create;
- const online=client(h.runtime,{module:'candy'});
- assert.equal((await online.run(scope,()=>assert.fail('离线任务不能被在线消费穿插'))).acquired,false);
- assert.equal((await online.run('17:99|all',()=>true)).value,true);
- const r=await h.runTick();assert.equal(r.done,true);await r.promise;
- assert.equal(h.stats().clicks,1,JSON.stringify({job:h.data[JOB],error:h.get('#error').textContent,status:h.get('#status').textContent}));assert.equal(h.data[JOB],null);
- assert.equal((await online.run(scope,()=>true)).value,true);
-});
-test('跨镜像离线凭证被占用时不预测、不点击；持久 continueIssued 后断开不会重放',async()=>{
- const h=harness({coordinated:true}),scope='17:42|all',client=require('../operation-client.js').create;
- const other=client(h.runtime,{module:'offline'}),hold=await other.hold(scope);
- assert.equal(hold.acquired,true);const r=await h.runTick();assert.equal(r.done,true);await r.promise;
- assert.equal(h.tasks.length,0);assert.equal(h.stats().clicks,0);await hold.release();
- let b;
- b=harness({coordinated:true,onWrite:values=>{if(values[JOB]?.phase==='settle'&&values[JOB]?.continueIssued===true)void b.coordinate.cancel();}});
- const run=await b.runTick();assert.equal(run.done,true);await run.promise;
- assert.equal(b.stats().clicks,0);assert.equal(b.data[JOB].continueIssued,true,JSON.stringify({job:b.data[JOB],error:b.get('#error').textContent,status:b.get('#status').textContent}));
- const next=harness({coordinated:true,data:b.data,runtime:b.runtime});const after=await next.runTick();assert.equal(after.done,true);await after.promise;
- assert.equal(next.stats().clicks,0);assert.ok(next.data[JOB]);
-});
-
-test('离线协调脚本迟到后重新绑定，等待期间不消费且同账号恢复只继续一次',async()=>{
- const h=harness({coordinated:true,lateCoordinator:true});
- await h.runTick();assert.equal(h.tasks.length,0);assert.equal(h.stats().clicks,0);
- assert.match(h.get('#status').textContent,/协调/);
- h.c.PCG_OPERATION_CLIENT={create:(r,o)=>require('../operation-client.js').create(r??h.runtime,o)};
- const work=await h.runTick();assert.equal(work.done,true);await work.promise;
- assert.equal(h.stats().clicks,1);assert.equal(h.data[JOB],null);
- await h.runTick();assert.equal(h.stats().clicks,1);
-});
-
-test('原生账号与离线存档冲突时等待同步，恢复前零调用且保留原任务',async()=>{
- const h=harness({coordinated:true}),status=h.c.PCG_NATIVE_NAVIGATION.captureStatus;
- h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status(),scope:'17:99|all'});
- await h.runTick();assert.equal(h.tasks.length,0);assert.equal(h.stats().clicks,0);assert.ok(h.data[JOB]);
- assert.match(h.get('#status').textContent,/账号.*不一致/);
- h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status(),scope:'17:42|all'});
- const work=await h.runTick();await work.promise;assert.equal(h.stats().clicks,1);assert.equal(h.data[JOB],null);
-});
-
-test('短暂扫荡交接完成后自动核实一次，原任务只继续一次',async()=>{
-  let hold;
-  const h=harness({coordinated:true,onTimer(){if(hold){void hold.release();hold=null;}}});
-  hold=await require('../operation-client.js').create(h.runtime,{module:'sweep'}).hold('17:42|all');
-  assert.ok(hold.acquired);
-  const result=await h.runTick();
-  assert.equal(result.done,true);
-  await result.promise;
-  assert.equal(h.stats().clicks,1);
-  assert.equal(h.data[JOB],null);
-});
-
-test('等待中收到停止、离页或账号变化，迟到释放不执行；同页唤醒合并',async()=>{
-  for(const mode of ['stop','page','owner']){
-    const h=harness({coordinated:true}),holder=await require('../operation-client.js').create(h.runtime,{module:'sweep'}).hold('17:42|all');
-    const tick=h.c.PCG_OFFLINE_AUTO_V2_API.tick();await flush();assert.equal(h.elements.size,0,'尚无等待弹层');
-    await Promise.all(Array.from({length:20},()=>h.c.PCG_OFFLINE_AUTO_V2_API.tick()));
-    if(mode==='stop')await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
-    if(mode==='page')h.events.pagehide();
-    if(mode==='owner')h.setSave({...h.save(),trainer:{id:99,since:17}});
-    await holder.release();await flush();await tick;assert.equal(h.stats().clicks,0);assert.equal(h.tasks.length,0);
-    assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:0});
-  }
-});
-test('停止已发送的继续保留查账凭据；重载、重开和手动核对均不重复点击',async()=>{
- const h=harness({coordinated:true,job:{phase:'settle',returnPhase:'retry',continueIssued:true,attemptKey:'操作一',tick:99000}});
- await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);assert.equal(h.data[CFG].on,false);
- assert.equal(h.data[JOB].attemptKey,'操作一');assert.equal(h.data[JOB].stoppedPending,true);assert.equal(h.data[JOB].phase,'recheck');
- const p=harness({coordinated:true,data:h.data});await p.runTick();assert.equal(p.data[JOB].stoppedPending,true);
- await p.c.PCG_OFFLINE_AUTO_V2_API.setOn(true);await p.runTick();await p.get('#resume').onclick();
- assert.equal(p.data[JOB].attemptKey,'操作一');assert.deepEqual(p.stats(),{reloads:0,replacements:0,clicks:0});assert.equal(p.tasks.length,0);
-});
 test('引擎初始化在停用后才成功：不派发迟到的模拟任务、不改写新状态',async()=>{
  const h=harness();let release,attempts=0;
  h.c.PCG_RAID_POOL.pool=()=>new Promise(r=>{release=()=>r([{task:async()=>{attempts++;}}]);});
  const work=h.c.PCG_OFFLINE_AUTO_V2_API.tick();for(let i=0;i<18&&!release;i++)await h.advance();
  assert.ok(release);await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);release();await work;
  assert.equal(attempts,0);assert.equal(h.data[JOB],null);assert.equal(h.stats().clicks,0);
-});
-
-test('20次合成前后台唤醒和重复脚本加载：同一预测与结算复用一张进度卡，不新增间隔任务',async()=>{
- const h=harness({coordinated:true});let attached=0;
- h.c.document.documentElement.appendChild=()=>{attached++;};
- const running=h.c.PCG_OFFLINE_AUTO_V2_API.tick();
- for(let i=0;i<35&&!h.tasks.length;i++)await h.advance();assert.equal(attached,1);
- const count=h.intervals.length;
- for(let i=0;i<20;i++){
-   h.c.document.hidden=true;vm.runInContext(script,h.c);h.c.document.hidden=false;
-   h.events.focus();h.events.pageshow({persisted:false});await flush();
- }
- assert.equal(h.intervals.length,count);assert.equal(attached,1);
- let done=false;running.then(()=>{done=true;});for(let i=0;i<250&&!done;i++)await h.advance();await running;
- assert.equal(h.stats().clicks,1);assert.equal(attached,1);assert.equal(h.tasks.length,1);
 });
 
 test('旧版全局开启但无本账号任务，正常入口不能离线；只有当前账号明确启用后才获得许可',async()=>{
@@ -678,26 +590,6 @@ test('相同训练家跨地区背包，偏好分开，旧页面不能用过期sc
  await api.configure({cutMs:600000},b);assert.equal(h.data[key(a)].cutMs,180000);assert.equal(h.data[key(b)].cutMs,600000);
  h.setSave(s);const again=await api.readPreferences(a);assert.equal(again.on,true);assert.equal(again.cutMs,180000);assert.equal(again.borrow,false);
 });
-test('旧版仅允许回读本账号既有任务，任务完成即失效；其他账号不能清空任务或据此续用',async()=>{
- const h=harness({coordinated:true});h.data[CFG]={on:true};
- const original=structuredClone(h.data[JOB]),s=h.save(),api=h.c.PCG_OFFLINE_AUTO_V2_API;
- h.setSave({...s,trainer:{id:10,since:17}});assert.equal((await api.readPreferences()).on,false);
- await h.runTick();assert.deepEqual(h.data[JOB],original);await assert.rejects(api.setOn(true),/其他账号/);
- h.setSave(s);assert.equal((await api.readPreferences()).on,true);
- const run=await h.runTick();await run.promise;assert.equal(h.stats().clicks,1);assert.equal(h.data[JOB],null);
- assert.equal((await api.readPreferences()).on,false);
-});
-
-test('跨账号或换背包后释放本页遗留 hold，但原账号的未决记录与保护不被删除',async()=>{
- for(const mode of ['account','bag']){
-  const h=harness({coordinated:true,job:{phase:'recheck',error:'上次待核实'}}),s=h.save(),holds=()=>h.emitted.filter(e=>e.type==='pcg-offline-auto-hold').map(e=>e.detail);
-  await h.runTick();const before=structuredClone(h.data[JOB]);assert.equal(holds().at(-1),true);
-  h.data[CFG]={v:2,on:true,authScope:'99:77|all'};await h.runTick();assert.equal(holds().at(-1),true,'原账号的未决结果保留保护');
-  h.setSave(mode==='account'?{...s,trainer:{since:99,id:77}}:{...s,link:{from:'kanto',to:'johto',side:'to'}});await h.runTick();
-  assert.equal(holds().at(-1),false);assert.deepEqual(h.data[JOB],before);assert.equal(h.stats().clicks,0);
- }
-});
-
 test('标题继续按钮跨行、零宽字符和全角字母使用相同识别规则，附加付费提示时禁止提交',async()=>{
   for(const label of ['继\n续游戏','繼\u200b續','Ｃｏｎｔｉｎｕｅ','继续并付费']){
     const h=harness();
@@ -707,61 +599,12 @@ test('标题继续按钮跨行、零宽字符和全角字母使用相同识别�
   }
 });
 
-test('已停止的原始固拉多仅在用户核对后从新存档重启；不重发旧继续',async()=>{
- for(const mode of ['ok','noLive','otherFoe','oldTick','cloud','lateCapture','captureAtWrite','otherScope','legacyCaught','limit','stop']){
-  const id=73831,t={kind:'zone',id,foe:id,mega:true};
-  const h=harness({coordinated:true,title:false,onWrite:v=>{if(mode==='captureAtWrite'&&v[JOB]?.phase==='away')s.elite[id]={mc:{uid:'new',caught:100001}}},job:{id,foe:id,name:'原始固拉多',mega:true,target:t,phase:'recheck',
-    stoppedPending:true,continueIssued:true,tick:99000,attemptKey:'旧继续',roll:1,limit:mode==='limit'?1:3}});
-  const s={...h.save(),lastTick:mode==='oldTick'?99000:100000,adv:{zone:{id,foe:id,mcap:true,elite:1}},elite:mode==='legacyCaught'?{[id]:{got:{1:'capture'}}}:{}};
-  h.setSave(s);
-  const status={scope:mode==='otherScope'?'18:99|all':'17:42|all',lost:false,lockKnown:true,cloud:mode==='cloud',catchup:false,simulating:false,
-    megaCapture:mode==='noLive'?null:{id,foe:mode==='otherFoe'?1:id,tick:s.lastTick}};
-  // 先在同一账号展示重核按钮，再切换实时账号，覆盖迟到的点击。
-  h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status,scope:'17:42|all'});await h.runTick();
-  assert.equal(h.stats().reloads,0);h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>status;
-  const check=h.get('#resume').onclick();await flush();
-  for(let i=0;i<15;i++){
-    if(i===1&&mode==='lateCapture')s.elite[id]={mc:{uid:'新个体',caught:100001}};
-    if(i===1&&mode==='stop')await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
-    await h.advance();
-  }
-  await check;assert.equal(h.stats().clicks,0,mode);assert.equal(h.stats().reloads,mode==='ok'?1:0,mode);
-  if(mode==='ok'){assert.equal(h.data[JOB].tick,100000);assert.equal(h.data[JOB].roll,2);assert.equal(h.data[JOB].limit,3);assert.equal(h.data[JOB].attemptKey,null);}
-  else{assert.equal(h.data[JOB].attemptKey,'旧继续',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);}
- }
-});
 test('原始固拉多重核只投影实时普通 Mega 捕获阶段，排除原生旧版已捕获标记',()=>{
  const h=require('./native-navigation-harness.cjs').harness(),id=73831;
  const set=(z,m={},flags={})=>h.set({...h.get(),lastTick:1234,elite:{[id]:m},adv:{...h.get().adv,...flags,zone:{id,foe:id,elite:1,mcap:true,...z}}});
  set({});assert.deepEqual(JSON.parse(JSON.stringify(h.bridge.captureStatus().megaCapture)),{id,foe:id,tick:1234});
  for(const [z,m,flags] of [[{won:true}],[{chroma:2}],[{elite:5}],[{}, {mc:{uid:'new'}}],[{}, {got:{1:'capture'}}],[{},{},{reward:{}}]]){
    set(z,m,flags);assert.equal(h.bridge.captureStatus().megaCapture,null);
- }
-});
-test('已停止的异色捕获可手动核对同一场，普通形态和轮换形态不重发继续',async()=>{
- for(const [id,foe,forms] of [[721,721,false],[386,38602,true],[73831,73831,false]])for(const mode of ['ok','noLive','otherFoe','oldTick','cloud','lateCapture','captureAtWrite','otherScope','wrongForm','challenge','nodeMismatch','triesMismatch','limit','stop']){
-  const target={kind:'zone',id,foe,chroma:true};
-  const record={won:90000,tries:4},elite=forms?{cxf:{[foe]:record}}:{cx:record};
-  const h=harness({coordinated:true,title:false,onWrite:v=>{if(mode==='captureAtWrite'&&v[JOB]?.phase==='away')Object.assign(record,{uid:'new',caught:100001})},job:{id,foe,name:'异色神兽',target,phase:'recheck',
-    stoppedPending:true,continueIssued:true,tick:99000,attemptKey:'旧继续',roll:1,limit:mode==='limit'?1:3}});
-  const s={...h.save(),lastTick:mode==='oldTick'?99000:100000,adv:{zone:{id,foe,chroma:mode==='challenge'?1:2,elite:5},
-      nodes:[{id:mode==='nodeMismatch'?1:foe,zone:id,type:'static',chroma:2,elite:5,shiny:true}]},elite:{[id]:elite}};
-  h.setSave(s);
-  const status={scope:mode==='otherScope'?'18:99|all':'17:42|all',lost:false,lockKnown:true,cloud:mode==='cloud',catchup:false,simulating:false,
-    chromaCapture:mode==='noLive'?null:{id,foe:mode==='otherFoe'?1:foe,tick:s.lastTick,forms:mode==='wrongForm'?!forms:forms,tries:mode==='triesMismatch'?3:4,won:90000}};
-  h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status,scope:'17:42|all'});await h.runTick();
-  assert.equal(h.stats().reloads,0);h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>status;
-  // 轮换形态的原生记录必须对应实际 cxf 子键，不能回退 cx；单形态也不得接受形态记录。
-  if(mode==='wrongForm'&&!forms)elite.cxf={[foe]:{won:90000,tries:4}};
-  const check=h.get('#resume').onclick();await flush();
-  for(let i=0;i<15;i++){
-    if(i===1&&mode==='lateCapture')Object.assign(record,{uid:'new',caught:100001});
-    if(i===1&&mode==='stop')await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);
-    await h.advance();
-  }
-  await check;assert.equal(h.stats().clicks,0,id+' '+mode);assert.equal(h.stats().reloads,mode==='ok'?1:0,id+' '+mode);
-  if(mode==='ok'){assert.equal(h.data[JOB].tick,100000);assert.equal(h.data[JOB].roll,2);assert.equal(h.data[JOB].limit,3);assert.equal(h.data[JOB].attemptKey,null);}
-  else{assert.equal(h.data[JOB].attemptKey,'旧继续',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);}
  }
 });
 test('原生异色重核投影只读取精英5级捕获场，排除竞态、挑战和跨形态记录',()=>{
@@ -775,44 +618,6 @@ test('原生异色重核投影只读取精英5级捕获场，排除竞态、挑�
   for(const [z,e,flags] of [[{won:true}],[{chroma:1}],[{elite:4}],[{},forms?{cxf:{38602:{uid:'new'}}}:{cx:{uid:'new'}}],[{},{},{reward:{}}],[{},{},{nodes:[]}]]){
    set(z,e,flags);assert.equal(h.bridge.captureStatus().chromaCapture,null);
   }
- }
-});
-test('异色重抽100次未捕获后停止并更换目标，已核实失败不再锁住新任务',async()=>{
- const old={kind:'zone',id:721,foe:721,chroma:true},next={kind:'zone',id:150,foe:150,chroma:true};
- const h=harness({coordinated:true,title:false,job:{id:721,foe:721,target:old,phase:'settle',returnPhase:'retry',continueIssued:true,
-   tick:99000,roll:100,limit:100,unchangedAt:96000}});
- const stage=t=>({...h.save(),lastTick:100000,adv:{zone:{id:t.id,foe:t.foe,chroma:2,elite:5},nodes:[{id:t.foe,zone:t.id,type:'static',chroma:2,elite:5,shiny:true}]},
-   elite:{[t.id]:{cx:{won:90000,tries:100}}}});
- h.setSave(stage(old));
- h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({scope:'17:42|all',lost:false,lockKnown:true,cloud:false,catchup:false,simulating:false,
-   chromaCapture:{id:721,foe:721,tick:100000,forms:false,won:90000,tries:100}});
- await h.runTick();assert.equal(h.data[JOB].terminalMiss,true);assert.equal(h.data[JOB].phase,'failed');
- await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(false);assert.equal(h.data[JOB],null);
- h.setSave(stage(next));await h.c.PCG_OFFLINE_AUTO_V2_API.setOn(true);
- await h.runTick();assert.equal(h.stats().clicks,0);assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].id,150);assert.equal(h.data[JOB].roll,0);
-});
-test('旧版已停止的异色任务只在确认换新目标时归档，不丢旧继续、不重发',async()=>{
- for(const mode of ['ok','same','noLive','wrongScope','oldTick','challenge','race','archiveFail']){
-  const old={kind:'zone',id:721,foe:721,chroma:true},id=mode==='same'?721:150,t={kind:'zone',id,foe:id,chroma:true};
-  const h=harness({coordinated:true,title:false,job:{id:721,foe:721,target:old,phase:'recheck',stoppedPending:true,continueIssued:true,
-   attemptKey:'旧操作',tick:99000,roll:100,limit:100,error:'已停止；上次继续的结果待核实，只核对入包，不会重发'}});
-  const s={...h.save(),lastTick:mode==='oldTick'?99000:100000,adv:{zone:{id,foe:id,chroma:mode==='challenge'?1:2,elite:5},nodes:[{id,zone:id,type:'static',chroma:2,elite:5,shiny:true}]},elite:{[id]:{cx:{won:90000,tries:4}}}};
-  h.setSave(s);h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({scope:mode==='wrongScope'?'18:55|all':'17:42|all',lost:false,lockKnown:true,cloud:false,catchup:false,simulating:false,
-   chromaCapture:mode==='noLive'?null:{id,foe:id,tick:s.lastTick,forms:false,won:90000,tries:4}});
-  if(mode==='archiveFail'){const set=h.c.chrome.storage.local.set;h.c.chrome.storage.local.set=async row=>{if(Object.keys(row).some(k=>k.startsWith('pcg.offlineAutoAbandoned')))throw Error('写失败');return set(row)};}
-  await h.runTick();
-  const maySwitch=['ok','race','archiveFail'].includes(mode);
-  if(maySwitch){assert.equal(h.get('#resume').textContent,'保留旧记录，继续当前目标');
-   const run=h.get('#resume').onclick();await flush();
-   for(let i=0;i<15;i++){if(mode==='race'&&i===1)s.adv.zone={...s.adv.zone,foe:999};await h.advance();}await run;
-  }
-  else assert.notEqual(h.get('#resume').textContent,'保留旧记录，继续当前目标',mode);
-  assert.equal(h.stats().clicks,0,mode);assert.equal(h.stats().reloads,0,mode);
-  const archived=h.data['pcg.offlineAutoAbandoned.v1:'+encodeURIComponent('17:42|all')];
-  if(mode==='ok'){
-   assert.equal(h.data[JOB],null);assert.equal(archived.length,1);assert.equal(archived[0].job.attemptKey,'旧操作');assert.equal(archived[0].job.target.id,721);assert.equal(archived[0].next.id,id);
-   await h.runTick();assert.equal(h.stats().reloads,1);assert.equal(h.data[JOB].id,id);assert.equal(h.data[JOB].roll,0);
-  }else{assert.equal(h.data[JOB].attemptKey,'旧操作',mode);assert.equal(h.data[JOB].stoppedPending,true,mode);assert.equal(archived,undefined,mode);}
  }
 });
 test('旧锁定计划缺构建或当前构建变化，复算同一存档而非沿用旧倒计时；失败保留',async()=>{
@@ -959,3 +764,59 @@ test('指定 K 结算接受原生随后普通投球，但必须精确首领 K �
  assert.equal(p.captureProof(j,s,()=>true),true);assert.equal(p.captureProof(j,{...s,stats:{throws:26}},()=>true),true);
  for(const v of [{...s,bossN:6,stats:{throws:22}},{...s,stats:{throws:20}},{...s,raids:{} }])assert.equal(p.captureProof(j,v,()=>true),false);
 });
+
+// 旧预测器仍供历史原包测试；运行中的扩展不再授予其任何跨页动作。
+const noRetiredAction=h=>{
+ assert.deepEqual(h.stats(),{reloads:0,replacements:0,clicks:0});
+ assert.equal(h.tasks.length,0);
+};
+const readRetired=async h=>{const result=await h.runTick();await result.promise;noRetiredAction(h);};
+const oldClient=(h,module='offline')=>require('../operation-client.js').create(h.runtime,{module});
+test('旧每日团战持久任务跨标签不再锁住同账号或另一账号的新功能',async()=>{
+ const h=harness({coordinated:true}),before=structuredClone(h.data[JOB]);
+ for(const scope of ['17:42|all','17:99|all'])assert.equal((await oldClient(h,'candy').run(scope,()=>true)).value,true);
+ await readRetired(h);assert.deepEqual(h.data[JOB],before);
+});
+for(const phase of ['away','retry','settle','return','confirmed','recheck','failed']){
+ test('旧离线记录 '+phase+' 在跨镜像、重载和重复检查中保持只读',async()=>{
+  const h=harness({coordinated:true,job:{phase,continueIssued:!['away','retry'].includes(phase),attemptKey:'历史操作'}});
+  const before=structuredClone(h.data[JOB]);
+  for(const scope of ['17:42|all','17:99|all'])assert.equal((await oldClient(h).run(scope,()=>assert.fail('禁止授予旧离线凭证'))).acquired,false);
+  await readRetired(h);const next=harness({coordinated:true,data:h.data,runtime:h.runtime});await readRetired(next);
+  assert.deepEqual(next.data[JOB],before);
+ });
+}
+test('旧离线协调器迟到或原生账号先冲突后恢复，均不启动预测或点击',async()=>{
+ const h=harness({coordinated:true,lateCoordinator:true}),before=structuredClone(h.data[JOB]);
+ await readRetired(h);
+ h.c.PCG_OPERATION_CLIENT={create:(r,o)=>require('../operation-client.js').create(r??h.runtime,o)};
+ const status=h.c.PCG_NATIVE_NAVIGATION.captureStatus;
+ h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status(),scope:'17:99|all'});
+ await readRetired(h);
+ h.c.PCG_NATIVE_NAVIGATION.captureStatus=()=>({...status(),scope:'17:42|all'});
+ await readRetired(h);assert.deepEqual(h.data[JOB],before);
+});
+test('旧扫荡交接被拒；20次重复唤醒、离页或换账号均不能取得授权',async()=>{
+ for(const mode of ['page','owner','repeat']){
+  const h=harness({coordinated:true}),before=structuredClone(h.data[JOB]);
+  assert.equal((await oldClient(h,'sweep').hold('17:42|all')).acquired,false);
+  const intervals=h.intervals.length;
+  await readRetired(h);for(let i=0;i<20;i++){vm.runInContext(script,h.c);h.events.focus();await flush();}
+  if(mode==='page')h.events.pagehide();
+  if(mode==='owner')h.setSave({...h.save(),trainer:{id:99,since:17}});
+  await readRetired(h);assert.equal(h.intervals.length,intervals);assert.deepEqual(h.data[JOB],before);
+ }
+});
+for(const [name,job] of [
+ ['原始固拉多', {id:73831,foe:73831,mega:true}],
+ ['异色神兽', {id:250,foe:250,chroma:true}],
+ ['轮换形态', {id:646,foe:100646,chroma:true}],
+ ['100次重抽', {id:721,roll:100,limit:100}]
+]){
+ test('历史 '+name+' 停止后只保留未决记录，不能归档重发或改选目标',async()=>{
+  const h=harness({coordinated:true,title:false,job:{...job,target:{kind:'zone',id:job.id,foe:job.foe||job.id,mega:job.mega===true,chroma:job.chroma===true},phase:'recheck',continueIssued:true,stoppedPending:true,attemptKey:'旧继续'}});
+  const before=structuredClone(h.data[JOB]);await readRetired(h);
+  const again=harness({coordinated:true,data:h.data,title:false});await readRetired(again);
+  assert.deepEqual(again.data[JOB],before);assert.equal(Object.keys(h.data).some(k=>k.startsWith('pcg.offlineAutoAbandoned')),false);
+ });
+}

@@ -61,16 +61,11 @@ function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,ro
  async pulse(ms=1000){for(const t of [...timers.values()])if(t.ms===ms)t.fn();await tick();await tick();},
  change(values){live={...live,...values};},reply(r){padReply=r;},setRaidAvailable(value){raids=value;},setRotomAvailable(value){rotom=value;}};
 }
-test('三子页默认定向；选择具体神兽自动推荐最近 K，浏览不授权；开启结算返回仍保留原目标',async()=>{
- const h=fixture({auth:false});await tick();
- assert.equal(h.get('tab-target').attributes['aria-selected'],'true');assert.equal(h.get('offline').hidden,true);
- assert.deepEqual(h.get('target').options.map(o=>o.value),['','zone:150:150:0']);
- await h.select('zone:150:150:0');
- assert.equal(h.get('plan-k').textContent,'K 98');assert.equal(h.get('gap').textContent,'59 次');
- assert.equal(h.get('auto-stop').hidden,true);assert.equal(h.get('go-offline').hidden,false);assert.equal(h.armCalls.length,0);
- h.get('go-offline').click();assert.equal(h.get('offline').hidden,false);assert.equal(h.get('').hidden,true);
- h.cfg.on=true;h.get('tab-target').click();assert.equal(h.get('plan-k').textContent,'K 98');assert.equal(h.get('auto-stop').hidden,false);
- assert.equal(h.armCalls.length,0);assert.equal(h.sweeps.length,0);
+test('仅目标与单独垫刀两页，不要求旧离线授权，不保留旧入口',async()=>{
+ const h=fixture({auth:false});await tick();assert.equal(h.get('tab-target').attributes['aria-selected'],'true');
+ assert.equal(h.get('offline'),undefined);assert.equal(h.get('go-offline'),undefined);
+ await h.select('zone:150:150:0');assert.equal(h.get('plan-k').textContent,'K 98');assert.equal(h.get('gap').textContent,'59 次');assert.equal(h.get('auto-stop').hidden,false);
+ h.get('tab-pad').click();h.get('tab-target').click();assert.equal(h.get('plan-k').textContent,'K 98');assert.equal(h.armCalls.length,0);assert.equal(h.sweeps.length,0);
 });
 test('单独垫刀自定 K 允许无命中点，保持目标，停在 K 前一位而不调用扫荡',async()=>{
  const h=fixture();await tick();h.get('tab-pad').click();await h.select('manual');h.get('manual').value='51';h.get('manual-set').click();
@@ -82,8 +77,7 @@ test('单独垫刀自定 K 允许无命中点，保持目标，停在 K 前一�
 test('指定目标无需垫刀时只传一个目标与精确 K，保留原生核验',async()=>{
  const h=fixture({K:97,raids:false});await tick();await h.select('zone:150:150:0');
  assert.equal(h.get('plan-source').textContent,'无需垫刀');h.get('auto-stop').click();await tick();await tick();
- assert.equal(h.armCalls.length,0);assert.equal(h.sweeps[0].list[0].id,150);assert.equal(h.sweeps[1].options.preciseK,98);
- assert.equal(h.sweeps[1].options.borrow,false);assert.equal(h.sweeps[1].options.autoBan,false);assert.equal(h.holds.at(-1),false);
+ assert.equal(h.armCalls.length,0);assert.equal(h.sweeps.length,0);assert.match(h.get('monitor').textContent,/K=98.*原生.*超梦/);assert.equal(h.holds.at(-1),false);
 });
 test('无团闪来源明确显示原因；仅监测不会发起任何投球或抓捕，停止不会自动重启',async()=>{
  const h=fixture({raids:false});await tick();await h.select('zone:150:150:0');
@@ -114,10 +108,9 @@ test('垫刀原生提前结束但序号未推进，不循环重发；任务状�
  assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm').length,1);
  assert.match(h.get('monitor').textContent,/未确认推进/);assert.equal(h.holds.at(-1),false);
 });
-test('严格原地模式不先消费垫刀机会再承诺无法执行的定向出发',async()=>{
+test('严格原地模式允许原生垫刀，不承诺自动出发',async()=>{
  const h=fixture();await tick();h.context.PCG_PAGE_POLICY={strict:()=>true};await h.select('zone:150:150:0');
- assert.equal(h.get('auto-stop').hidden,true);assert.match(h.get('plan-note').textContent,/原地模式/);
- h.get('auto-stop').onclick();assert.equal(h.armCalls.length,0);assert.equal(h.sweeps.length,0);
+ assert.equal(h.get('auto-stop').hidden,false);h.get('auto-stop').onclick();assert.equal(h.armCalls[0].fields.targetK,98);assert.equal(h.sweeps.length,0);
 });
 test('停止后保留原 K 且禁止自动重发；刷新仍匹配原 K 时不重选更近点',async()=>{
  const h=fixture();await tick();await h.select('zone:150:150:0');h.get('auto-stop').click();
@@ -138,7 +131,7 @@ test('只有洛托姆的定向抓捕可启动；捕获后改用团闪且保持�
  h.setRotomAvailable(false);h.setRaidAvailable(true);h.change({K:40});h.reply({phase:'ended',reason:'洛托姆已捕获',K:40});await h.pulse(100);
  assert.match(h.armCalls.at(-1).fields.source.key,/^raid:/);assert.equal(h.armCalls.at(-1).fields.targetK,98);
  h.change({K:97});h.reply({phase:'reached',reason:'原生退出',K:97});await h.pulse(100);
- assert.equal(h.sweeps[1].options.preciseK,98);
+ assert.equal(h.sweeps.length,0);assert.match(h.get('monitor').textContent,/K=98.*原生.*超梦/);
 });
 
 test('特殊静态形态只有原生条件核实才加入来源，未核实洛托姆接口可优先已核实团闪',()=>{
@@ -153,4 +146,19 @@ test('原生确认洛托姆未生成且 K 未推进时只换来源，不循环�
  assert.equal(h.armCalls[0].fields.source.key,'rotom');h.reply({phase:'unusable',reason:'原生返回，洛托姆未生成',K:38});await h.pulse(100);
  assert.match(h.armCalls.at(-1).fields.source.key,/^raid:/);assert.equal(h.armCalls.at(-1).fields.targetK,98);
  assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm'&&x.fields.source?.key==='rotom').length,1);
+});
+
+test('固定K：来源选择位于目标主卡、无需打开预测列表，选择只读、开始后唯一停止且来源禁止更改',async()=>{
+ const sourceAt=markup.indexOf('id="pc-boss-k-source-row"'),advancedAt=markup.indexOf('id="pc-boss-k-advanced"'),actionAt=markup.indexOf('class="pc-boss-actions"');
+ assert.ok(sourceAt>markup.indexOf('id="pc-boss-k-plan"')&&sourceAt<actionAt&&actionAt<advancedAt);
+ const h=fixture({rotom:true});await tick();await h.select('zone:150:150:0');
+ assert.equal(h.get('source-row').hidden,false);assert.equal(h.get('source').disabled,false);
+ assert.equal(h.armCalls.length,0);
+ h.get('source').value='raid:kanto:date:132';h.get('source').onchange();
+ assert.equal(h.armCalls.length,0);assert.match(h.get('plan-source').textContent,/百变怪/);
+ h.get('auto-stop').click();
+ assert.equal(h.get('source-row').hidden,true);assert.equal(h.get('source').disabled,true);
+ assert.equal(h.get('stop').hidden,false);assert.equal(h.get('auto-stop').hidden,true);
+ assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm').length,1);assert.equal(h.armCalls[0].fields.targetK,98);
+ h.get('stop').click();assert.equal(h.armCalls.filter(x=>x.command==='bossPadCancel').length,1);
 });

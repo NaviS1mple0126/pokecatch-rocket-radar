@@ -164,9 +164,8 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   };
   const detailSnapshot=()=>game(`(()=>{const m=document.querySelector('.pc-metrics-details'),n=document.getElementById('pc-nearest-diagnostic'),p=document.getElementById('pc-road-detail'),r=document.getElementById('pc-road-panel'),s=m.querySelector('summary').getBoundingClientRect();
     return {metrics:m.open,nearest:n.open,detailVisible:!p.hidden&&!r.hidden,view:r.dataset.view,summary:s.toJSON(),sameMetrics:!window.__smokeMetrics||window.__smokeMetrics===m,sameNearest:!window.__smokeNearest||window.__smokeNearest===n};})()`);
-  const startAutoDex=async()=>{await setDisclosure('#pc-road-auto-intent');await clickActual('pc-road-auto-recommend');};
+  const startAutoDex=async()=>{await clickActual('pc-road-auto-recommend');};
   const prefOpen=group=>clickActual('pc-road-pref-'+group);const prefBack=()=>clickActual('pc-road-settings-close');
-  const openTaskMenu=()=>clickActual('pc-road-task-more');
   // 首屏默认只有单搜索、当前任务及明确入口；全量列表与偏好各自独立。
   for(const [width,height] of [[1280,920],[560,850],[360,800],[320,640],[768,350]]) {
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(150);
@@ -174,10 +173,9 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
     const home=await game(`(()=>{const g=id=>document.getElementById(id),p=g('pc-road-home'),body=g('pc-body');
       return {search:!!p.querySelector('#pc-road-search'),count:p.querySelectorAll('input[type=search]').length,home:!p.hidden,all:g('pc-road-browser').hidden,settings:g('pc-road-settings-page').hidden,detail:g('pc-road-detail').hidden,conditional:['pc-road-query-random','pc-road-query-fruit','pc-road-query-save','pc-road-query-count-label'].every(id=>g(id).hidden),horizontal:body.scrollWidth<=body.clientWidth+1};})()`);
     assert.deepEqual(home,{search:true,count:1,home:true,all:true,settings:true,detail:true,conditional:true,horizontal:true},'路闪首页独立搜索 '+width);
-    await setDisclosure('#pc-road-auto-intent');
     for(const id of ['pc-road-search','pc-road-find','pc-road-settings-open','pc-road-auto-recommend','pc-road-browse-all','pc-road-task-detail','pc-padding-mode'])assert.ok(await hit(id),'首页入口可达 '+id+' '+width);
     const taskShown=await game('!document.getElementById("pc-road-task-actions").hidden');
-    if(taskShown){for(const id of ['pc-road-task-pause','pc-road-task-more','pc-road-task-change'])assert.ok(await hit(id),'运行任务操作可点击 '+id+' '+width);await openTaskMenu();assert.ok(await hit('pc-road-task-stop'),'直接取消的确认操作可点击');await clickActual('pc-road-task-keep');assert.equal(await game('document.getElementById("pc-road-task-menu").hidden'),true,'返回不执行取消');}
+    if(taskShown)for(const id of ['pc-road-task-pause','pc-road-task-stop','pc-road-task-change'])assert.ok(await hit(id),'任务直接操作可点击 '+id+' '+width);
     await game('document.getElementById("pc-road-settings-open").click();true');
     for(const id of ['dex','route','fruit','interrupt','display','journal','help'])assert.ok(await hit('pc-road-pref-'+id),'偏好目录入口可达 '+id+' '+width);
     const menu=await game(`(()=>{const g=id=>document.getElementById(id),b=g('pc-road-settings-close'),body=g('pc-body');return {visible:!g('pc-road-settings-menu').hidden,trackHidden:g('pc-auto-track').getBoundingClientRect().height===0,returnLine:getComputedStyle(b).whiteSpace==='nowrap',fit:body.scrollWidth<=body.clientWidth+1};})()`);
@@ -844,7 +842,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   const reselectBefore=await game(`({auto:document.getElementById('pc-auto-track').checked,reselect:document.getElementById('pc-auto-reselect').checked,seconds:document.getElementById('pc-reselect-seconds').value})`);
   assert.equal(reselectBefore.reselect,false);
   await roadView('home');
-  if(await game('!document.getElementById("pc-road-task-actions").hidden')){await openTaskMenu();await clickActual('pc-road-task-stop');}
+  if(await game('!document.getElementById("pc-road-task-actions").hidden')){await clickActual('pc-road-task-stop');}
   await delay(150);
   assert.equal(await game('document.getElementById("pc-road-task-actions").hidden'),true,'清除旧暂停/追踪目标后建立测试任务');
   assert.equal(await game('document.getElementById("pc-auto-track").checked'),false);
@@ -887,15 +885,15 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   // 实际锁定目标：四页共用单一动作栏；短屏滚到底仍能停止，更换目标只打开搜索。
   const taskBarHit=()=>game(`(()=>{const g=id=>document.getElementById(id),body=g('pc-body');body.scrollTop=body.scrollHeight;g('pc-list').scrollTop=g('pc-list').scrollHeight;
     const bar=g('pc-road-task-actions'),b=body.getBoundingClientRect(),r=bar.getBoundingClientRect();
-    const settings=!g('pc-road-settings-page').hidden,ids=settings?['pc-road-task-pause']:['pc-road-task-pause','pc-road-task-more','pc-road-task-change'];
-    const controls=ids.every(id=>{const e=g(id),q=e.getBoundingClientRect();return !e.disabled&&q.height>=32&&document.elementFromPoint(q.left+q.width/2,q.top+q.height/2)?.closest('button')===e;})&&(!settings||['pc-road-task-more','pc-road-task-change','pc-road-task-stop'].every(id=>g(id).getBoundingClientRect().height===0));
+    const settings=!g('pc-road-settings-page').hidden,ids=settings?['pc-road-task-pause','pc-road-task-stop']:['pc-road-task-pause','pc-road-task-stop','pc-road-task-change'];
+    const controls=ids.every(id=>{const e=g(id),q=e.getBoundingClientRect();return !e.disabled&&q.height>=32&&document.elementFromPoint(q.left+q.width/2,q.top+q.height/2)?.closest('button')===e;})&&(!settings||['pc-road-task-change'].every(id=>g(id).getBoundingClientRect().height===0));
     return {visible:!bar.hidden&&r.top>=b.top-2&&r.bottom<=b.bottom+2,unique:document.querySelectorAll('#pc-road-task-actions').length===1,controls};})()`);
   for(const [width,height] of [[1280,820],[390,844],[768,350]]){
     await call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false},session);await delay(120);
     await roadView('home');
     for(const page of ['home','settings','detail','browser']){
       await roadView(page);
-      const actionHit=await taskBarHit();if(!actionHit.controls)console.log('任务动作命中诊断',await game(`(()=>['pc-road-task-pause','pc-road-task-more','pc-road-task-change'].map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect(),node=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {id,disabled:e.disabled,rect:r.toJSON(),hit:node?.id||node?.className,view:document.getElementById('pc-road-panel').dataset.view};}))()`));assert.deepEqual(actionHit,{visible:true,unique:true,controls:true},'运行控制在各页滚动后可命中 '+width+'×'+height+' '+page);
+      const actionHit=await taskBarHit();if(!actionHit.controls)console.log('任务动作命中诊断',await game(`(()=>['pc-road-task-pause','pc-road-task-stop','pc-road-task-change'].map(id=>{const e=document.getElementById(id),r=e.getBoundingClientRect(),node=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return {id,disabled:e.disabled,rect:r.toJSON(),hit:node?.id||node?.className,view:document.getElementById('pc-road-panel').dataset.view};}))()`));assert.deepEqual(actionHit,{visible:true,unique:true,controls:true},'运行控制在各页滚动后可命中 '+width+'×'+height+' '+page);
     }
     const beforeName=await game('document.querySelector("#pc-track .pc-track-heading strong")?.textContent');
     await game('document.getElementById("pc-road-task-change").click();true');
@@ -928,7 +926,7 @@ module.exports = async ({ call, game, controls, session, temp, delay, todayOnly=
   // 最后在运行详情真实点击停止，不改变原生模拟存档；空闲不显示动作。
   await roadView('detail');
   const beforeStop=await game('localStorage.getItem("gachamon-save-v1")');
-  await openTaskMenu();assert.ok(await hit('pc-road-task-stop'),'运行详情更多内停止按钮可达');
+  assert.ok(await hit('pc-road-task-stop'),'运行详情直接停止按钮可达');
   await clickActual('pc-road-task-stop');await delay(120);
   assert.equal(await game('document.getElementById("pc-auto-track").checked'),false,'停止后不再自动追踪');
   assert.equal(await game('document.getElementById("pc-road-task-actions").hidden'),true,'停止后空闲任务栏不占位置');

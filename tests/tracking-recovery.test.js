@@ -250,7 +250,7 @@ test('来源重算只选原物种与原K，未重算前不释放旧落点；其�
  h.args.checked={state:'paused',recoverable:true};
  h.args.rows=[h.row(25,1)];assert.equal(h.choose(),null);
  assert.equal(h.ctx.PCG_TRACKING_RECOVERY.releaseHandoff(h.args.track,{state:'ready'},196,5),false);
- h.args.rows.push(h.row(572,2));const result=h.choose();assert.equal(result.track.id,572);assert.equal(result.track.K,200);assert.equal(result.track.sourceReplanPending,false);assert.equal(result.track.riskPaused,false);
+ h.args.rows.push(h.row(572,2));const result=h.choose();assert.equal(result.track.id,572);assert.equal(result.track.K,200);assert.equal(result.track.sourceReplanPending,false);assert.equal(result.track.riskPaused,false);assert.equal(result.track.paddingHandedOff,false);
 });
 
 test('暂停前已确认未提交的来源异常：两个新鲜快照自动恢复原K，临时特殊任务等待，真实回退仍拒绝',()=>{
@@ -262,6 +262,6 @@ test('暂停前已确认未提交的来源异常：两个新鲜快照自动恢�
  assert.equal(R.resumeSource({...t,sourceFailureBeforeSubmit:false},()=>reset).kind,'unsafe');
  assert.equal(R.resumeSource(t,()=>({...reset,wildN:100})).kind,'unsafe');
  assert.equal(R.resumeSource(t,()=>({...reset,adv:{...reset.adv,event:{id:1}}})).kind,'wait');
- const cross={...reset,adv:{...reset.adv,chapter:83,node:0}};assert.equal(R.resumeSource(t,()=>cross).kind,'unsafe');
+ const cross={...reset,adv:{...reset.adv,chapter:83,node:0}};assert.equal(R.resumeSource(t,()=>cross).kind,'replan');
  assert.equal(R.clearSourceFailure(t),true);C.replan(t,r.save);assert.equal(t.K,300);assert.equal(t.id,572);assert.equal(t.failure,undefined);assert.equal(t.sourceReplanPending,true);
 });

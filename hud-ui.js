@@ -3,7 +3,7 @@
   'use strict';
   const clean=v=>typeof v==='string'?v.slice(0,160):'';
   const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const titles={road:'路闪追踪',berry:'果子续吃',nursery:'培育屋',candy:'糖果培养',nature:'性格培养',offline:'离线神兽',settings:'设置保存'};
+  const titles={road:'路闪追踪',berry:'果子续吃',nursery:'培育屋',candy:'糖果培养',nature:'性格培养',offline:'神兽垫刀',settings:'设置保存'};
   const states={running:'运行中',waiting:'等待条件',verify:'等待核验',paused:'已暂停'};
   function project(input){
     if(!input?.scope)return [];
@@ -19,7 +19,7 @@
     }
     return rows.sort((a,b)=>['verify','running','waiting','paused'].indexOf(a.state)-['verify','running','waiting','paused'].indexOf(b.state));
   }
-  const markup=()=>'<details class="pc-task-status" id="pc-tasks" hidden><summary aria-label="查看全部任务"><span>当前任务</span><b id="pc-tasks-summary">暂无运行任务</b><small id="pc-tasks-next"></small></summary><div id="pc-tasks-list" class="pc-task-status-list"></div></details>';
+  const markup=()=>'<details class="pc-task-status" id="pc-tasks" data-empty="true"><summary aria-label="查看全部任务"><span class="pc-task-caption">当前任务</span><b id="pc-tasks-summary">等待游戏同步</b><small id="pc-tasks-next"></small><span class="pc-task-arrow" aria-hidden="true">›</span></summary><div id="pc-tasks-list" class="pc-task-status-list"></div></details>';
   function bind($,{read,open,visible=()=>true}={}){
     const host=$('pc-tasks'),summary=$('pc-tasks-summary'),list=$('pc-tasks-list'),lead=$('pc-tasks-next');
     if(!host||!summary||!list)return {pulse(){}};
@@ -31,12 +31,13 @@
     host.onkeydown=e=>{if(e.key==='Escape'&&host.open){e.preventDefault();e.stopPropagation();host.open=false;host.querySelector?.('summary')?.focus?.();}};
     return {pulse(save){
       if(!visible())return;
-      let rows;try{rows=project(read(save));}catch{rows=[];}
-      const next=JSON.stringify(rows);if(next===signature)return;signature=next;shown=rows;
-      host.hidden=rows.length===0;
+      let rows,ready=false;try{const input=read(save);ready=!!input?.scope;rows=project(input);}catch{rows=[];}
+      const next=JSON.stringify([ready,rows]);if(next===signature)return;signature=next;shown=rows;
+      host.hidden=false;if(host.dataset){host.dataset.empty=String(!rows.length);host.dataset.state=rows[0]?.state||'idle';}
       if(lead){lead.textContent=rows[0]?[rows[0].title,rows[0].reason].filter(Boolean).join(' · '):'';lead.title=lead.textContent;}
-      summary.textContent=rows.length?['verify','running','waiting','paused'].map(s=>{const n=rows.filter(x=>x.state===s).length;return n?states[s]+' '+n:'';}).filter(Boolean).join(' · '):'暂无运行任务';
-      const html=rows.length?rows.map(r=>'<button type="button" data-pcg-key="'+r.id+'" data-task-open="'+r.id+'" data-state="'+r.state+'"><span><b>'+r.title+'</b><small>'+esc(r.reason||'查看任务详情')+'</small></span><strong>'+r.label+'</strong></button>').join(''):'<p>当前账号没有运行或暂停的任务</p>';
+      const counts=['verify','running','waiting','paused'].map(s=>{const n=rows.filter(x=>x.state===s).length;return n?states[s]+' '+n:'';}).filter(Boolean);summary.title=counts.join(' · ');
+      summary.textContent=counts.length>2?counts[0]+' · 共 '+rows.length+' 项':counts.join(' · ')||(ready?'暂无运行任务':'等待游戏同步');
+      const html=rows.length?rows.map(r=>'<button type="button" data-pcg-key="'+r.id+'" data-task-open="'+r.id+'" data-state="'+r.state+'"><span><b>'+r.title+'</b><small>'+esc(r.reason||'查看任务详情')+'</small></span><strong>'+r.label+'</strong></button>').join(''):ready?'<p>当前账号没有运行或暂停的任务</p>':'<p>等待游戏同步后显示任务。</p>';
       if(root.PCG_MON_VISUALS?.patchHTML)root.PCG_MON_VISUALS.patchHTML(list,html);else list.innerHTML=html;
     }};
   }
@@ -243,27 +244,6 @@
     ['more','更多工具','更多','pc-more-panel','more']
   ];
   navFallbacks.more='<svg class="pc-nav-icon" viewBox="0 0 20 20" aria-hidden="true"><g fill="currentColor"><circle cx="4" cy="10" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="16" cy="10" r="2"/></g></svg>';
-  function renderOfflineFocus($,{target,stage,name,challenge,auto,sweep,cutMs,limit,ready}){
-    const set=(key,val)=>{const e=$('pc-offline-'+key);if(e&&e.textContent!==val)e.textContent=val;};
-    const task=auto?.active?auto:sweep?.active?sweep:null,queue=sweep?.active&&Number.isInteger(sweep.index)&&Number.isInteger(sweep.total);
-    const phase=auto?.active?({away:Number.isFinite(auto.returnAt)&&auto.returnAt>0?'已锁定返回时间':'正在核验离线预测',settle:'等待原生结算',return:'正在核对入包',confirmed:'已核实入包',failed:'已暂停',recheck:'等待重新核对'}[auto.phase]||'任务进行中'):queue?'正在扫荡':'';
-    const who=task?.name||(!task&&name)||'离线神兽';
-    const details=[];
-    if(task){
-      if(queue)details.push('队列 '+sweep.index+'/'+sweep.total);
-      if(Number.isInteger(task.attempt)&&Number.isInteger(task.limit))details.push('重抽 '+task.attempt+'/'+task.limit+' 次');
-      if(Number.isFinite(task.cutMs)&&task.cutMs>0)details.push('阈值 '+Math.round(task.cutMs/60000)+' 分钟');
-      if(Number.isFinite(task.returnAt)&&task.returnAt>0)details.push('预计返回 '+new Date(task.returnAt).toLocaleTimeString('zh-CN',{hour12:false}));
-      if(task.reason)details.push(task.reason);
-      else if(!details.length)details.push('以游戏存档结算为准');
-    }else if(challenge)details.push('先完成挑战，进入捕获阶段后再启动自动抓取。');
-    else if(target)details.push('可先打开独立预测窗，不会开始抓取。');
-    else details.push('先在游戏进入神兽捕获战，或在自动抓取中选择扫荡目标。');
-    set('focus-name',who);set('focus-phase',task?.needsReview?'等待核对':phase||stage||'尚未就绪');
-    set('focus-detail',details.join(' · '));
-    set('param-summary',ready?'离线设置 · '+Math.round(cutMs/60000)+' 分钟 / 上限 '+limit+' 次':'离线设置 · 正在读取');
-    return !!task;
-  }
   function showPage($,tab) {
     const primary=tab==='dex'?'more':tab;
     for(const [key] of primaryRoutes)$('pc-tab-'+key).setAttribute('aria-selected',String(primary===key));
@@ -274,10 +254,10 @@
   const dexOverviewIcon=root.PCG_MON_VISUALS?.gameIcon?.('dex-overview',navFallbacks.dex,'pc-nav-icon')||navFallbacks.dex;
   const navIcons=Object.fromEntries(Object.entries(navFallbacks).map(([key,svg])=>[key,root.PCG_MON_VISUALS?.gameIcon?.(key,svg,'pc-nav-icon')||svg]));
   const berryPanel = `<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden>
-          <div class="pc-page-heading"><div><strong>果子与自动续吃</strong><p>当前背包库存与生效状态</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
-          <p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p>
+          <div class="pc-page-heading"><div><strong>果子管理</strong><p>生效优先 · 续吃与保留逐种设置</p></div><span class="pc-count" id="pc-berry-count">未选择</span></div>
           <div class="pc-berry-footer"><span id="pc-berry-message">读取背包中…</span><button type="button" id="pc-berry-go-bag" hidden>前往背包</button><button type="button" id="pc-berry-stop">全部暂停</button></div>
           <div class="pc-berry-list" id="pc-berry-list"></div>
+          <details class="pc-berry-rules"><summary>自动续吃规则</summary><p class="pc-berry-note">默认到期续吃；可自定义同种补时和保留库存，不覆盖同类在用效果。</p></details>
         </section>`;
   const markup = `
     <button type="button" id="pc-launcher" class="pc-launcher" aria-label="打开火箭队" aria-expanded="false" aria-controls="pc-panel" title="火箭队｜点击展开，拖动贴边">${emblem('launcher')}<span class="pc-launcher-dot" id="pc-launcher-dot"></span></button>
@@ -325,15 +305,17 @@
       <span id="pc-scale-value" hidden></span>
       <section id="pc-general-settings" role="dialog" aria-label="通用设置" hidden>
         <div class="pc-general-heading"><strong>通用设置</strong><button type="button" id="pc-general-close" title="关闭通用设置" aria-label="关闭通用设置">×</button></div>
-        <h3 class="pc-general-group">游戏启动</h3><label class="pc-general-toggle"><input id="pc-title-continue" type="checkbox" disabled> 自动继续游戏</label>
-        <p id="pc-title-continue-note" role="status">仅点标题页的「继续」。离线神兽操作时暂停。</p>
-        <h3 class="pc-general-group">后台操作</h3><label class="pc-general-toggle">页面策略 <select id="pc-page-mode" aria-label="自动任务页面策略"><option value="compatible">兼容模式</option><option value="strict">保持当前页面</option></select></label>
-        <p id="pc-page-mode-note" role="status">优先原地，未提交且安全时可使用旧界面路径。</p>
-        <h3 class="pc-general-group">核验与排查</h3><details id="pc-compat-details"><summary>能力诊断</summary>
+        <section class="pc-setting-group" aria-labelledby="pc-general-run"><h3 class="pc-general-group" id="pc-general-run">运行与接续</h3>
+          <label class="pc-general-toggle">页面策略 <select id="pc-page-mode" aria-label="自动任务页面策略"><option value="compatible">兼容模式</option><option value="strict">保持当前页面</option></select></label>
+          <p id="pc-page-mode-note" role="status">优先原地，未提交且安全时可使用旧界面路径。</p>
+          <label class="pc-general-toggle"><input id="pc-title-continue" type="checkbox" disabled> 自动继续游戏</label>
+          <p id="pc-title-continue-note" role="status">仅点标题页的「继续」。有待核对的旧回执时不代点。</p>
+        </section>
+        <section class="pc-setting-group" aria-labelledby="pc-general-help"><h3 class="pc-general-group" id="pc-general-help">排查与反馈</h3><details id="pc-compat-details"><summary>能力诊断</summary>
           <p id="pc-compat-build" role="status">等待兼容状态</p><ul id="pc-compat-list"></ul>
           <div class="pc-compat-actions"><button id="pc-compat-refresh" type="button">重新核验</button><button id="pc-compat-copy" type="button">复制脱敏摘要</button></div>
           <span id="pc-compat-feedback" role="status"></span>
-        </details>
+        </details></section>
       </section>
       <div id="pc-release" hidden>
         <section class="pc-update-card" role="dialog" aria-modal="true" aria-labelledby="pc-release-title">
@@ -348,7 +330,7 @@
           </div>
           <div class="pc-update-scroll">
             <div id="pc-risk-box" hidden>
-              <div class="pc-risk-alert"><strong>⚠ 自动化操作存在风险</strong><p>路闪追踪、离线抓取、托管培育和自动喂食等功能会模拟或调用游戏操作。</p></div>
+              <div class="pc-risk-alert"><strong>⚠ 自动化操作存在风险</strong><p>路闪追踪、神兽垫刀、托管培育和自动喂食等功能会模拟或调用游戏操作。</p></div>
               <ul><li>游戏规则和检测机制可能变化，自动化可能导致账号限制或封禁。</li><li>自动化可能消耗精灵、树果、游戏币等资源，请核对配置与结果。</li><li>请谨慎启用；出现异常及时暂停。插件不保证自动化安全或成功。</li></ul>
               <label class="pc-risk-acknowledge"><input id="pc-risk-ack" type="checkbox"> <span>我已了解上述风险</span></label>
               <p id="pc-risk-error" role="alert" hidden>风险确认未能保存，请重试。</p>
@@ -360,7 +342,7 @@
               </div>
               <div id="pc-update-status" role="status"></div>
               <div id="pc-update-time"></div>
-              <p id="pc-update-tip" hidden>请先结束离线预测。首次需选择插件目录，授权有效时直接安装。成功后会自动重载扩展并刷新本页。</p>
+              <p id="pc-update-tip" hidden>请先结束当前预测任务。首次需选择插件目录，授权有效时直接安装。成功后会自动重载扩展并刷新本页。</p>
             </div>
             <div id="pc-update-reminder" hidden></div>
             <div id="pc-update-notes">
@@ -380,20 +362,12 @@
         <section class="pc-guide-card" role="dialog" aria-labelledby="pc-offline-guide-title" aria-describedby="pc-offline-guide-summary">
           <header class="pc-guide-head"><div><span>火箭队 · 操作手册</span><h2 id="pc-offline-guide-title">神兽抓捕怎么用</h2></div><button type="button" id="pc-offline-guide-close" aria-label="关闭使用手册">×</button></header>
           <div class="pc-guide-scroll" id="pc-offline-guide-scroll">
-            <p class="pc-guide-summary" id="pc-offline-guide-summary">定向抓捕先选神兽，单独垫刀先选停止 K，已在捕获战可直接离线结算。</p>
-            <ol class="pc-guide-steps">
-              <li><strong>定向抓捕</strong><p>选择已核实的具体神兽，核对最近命中 K 与垫刀来源，开启离线自动抓取后点击开始。每次提前抓到团闪会重新核对剩余 K；到目标前一 K 才进入指定抓捕战。</p></li>
-              <li><strong>单独垫刀</strong><p>按类别或自定 K 停止，只推进至目标前一 K；到点不会自动抓目标。没有可用团闪时只监测。</p></li>
-              <li><strong>自动抓取：抓当前这一只</strong><p>进入“自动抓取”，设置单轮等待和上限，开启“启用自动抓取”。保持这个游戏标签打开，插件会自动离线预测、推进并继续游戏。到达上限或报错会停止。</p></li>
-              <li><strong>批量扫荡：按列表依次抓</strong><p>点击“刷新列表” → 勾选目标 → 设置最低配队胜率 → 点击扫荡。只列当前可抓的目标，第一只确认捕获后自动继续下一只，刷新后保留队列。无需重复点击开始。</p></li>
-              <li><strong>手动预测：自己决定重进时间</strong><p>打开独立预测窗，等提示“规则已准备”，再手动关闭游戏标签、保留预测窗。快照稳定 15 秒后计算，到建议时间后手动重进游戏结算。不需要禁用网络，也不要在其他设备玩同一存档。</p></li>
+            <p class="pc-guide-summary" id="pc-offline-guide-summary">先选想抓的神兽，再把首领投球次数垫到目标 K 前一位。</p>
+            <ol>
+              <li><strong>选目标或停止 K</strong><p>指定神兽按当前原生捕获率寻找机会；单独垫刀也可输入停止 K。预览不会消耗投球。</p></li>
+              <li><strong>开始垫刀</strong><p>使用可用的洛托姆或每日团闪推进，只按游戏确认的首领投球计数。来源提前被抓到时重新核对。</p></li>
+              <li><strong>到点去原生挑战</strong><p>到 K 前一位即停，并复核原目标。请不要再打其他首领。按提示在游戏中挑战指定神兽，是否入包以原生结果为准。</p></li>
             </ol>
-            <section class="pc-guide-details" aria-label="停止与常见问题">
-              <h3>停止与排错</h3>
-              <details><summary>怎么停止、恢复正常挂机？</summary><p>“停止扫荡”取消后续队列；关闭“启用自动抓取”同时停止队列和当前自动任务。已经点击的游戏按钮无法撤回。手动模式可关闭预测窗，或点击“恢复在线操作”；仍需保留预测窗时不要恢复真实游戏推进。“停止预测”只停止副本，“重新计算”会重新核对规则。</p></details>
-              <details><summary>报错、白屏或没有捕获怎么办？</summary><p>按提示手动继续游戏，先检查队伍、捕获开关、容量、奖励弹窗与网络。异色挑战与异色捕获不同，须进入捕获阶段。白屏时允许弹窗，重新加载扩展、刷新游戏后重试；未提示“规则已准备”前不要关闭游戏。</p></details>
-              <details><summary>预测时间和“2/2”是什么意思？</summary><p>时间是建议离线等待的时长，不是计算耗时。2/2 是样本记录，不代表 100% 成功；以游戏实际结算为准。预测最多 8 小时，受活动结束和已缓存的巴黎日期限制，跨日或存档变化后需重新计算。</p></details>
-            </section>
           </div>
           <footer class="pc-guide-foot"><span>以游戏实际结算为准</span><button type="button" id="pc-offline-guide-done">我知道了</button></footer>
         </section>
@@ -401,11 +375,11 @@
       <div class="pc-body" id="pc-body">
         <section id="pc-today-panel" role="tabpanel" aria-labelledby="pc-tab-today"><p role="status">正在读取今日数据…</p></section>
         <section id="pc-more-panel" role="tabpanel" aria-labelledby="pc-tab-more" hidden>
-          <h3>图鉴与工具</h3><div class="pc-hub-links">
+          <h3>图鉴与收藏</h3><div class="pc-hub-links">
             <button id="pc-tab-dex" type="button" aria-controls="pc-dex-panel">${navIcons.dex}<span><strong>图鉴总览</strong><small>查登记、属性加成与进化缺口</small></span></button>
           </div><h3>维护</h3><div class="pc-hub-links">
-            <button id="pc-more-settings" type="button"><strong>通用设置</strong></button>
-            <button id="pc-more-update" type="button"><strong>版本与更新</strong></button>
+            <button id="pc-more-settings" type="button"><span><strong>通用设置</strong><small>运行策略、在线统计与诊断</small></span></button>
+            <button id="pc-more-update" type="button"><span><strong>版本与更新</strong><small>检查更新、版本记录与下载</small></span></button>
           </div>
         </section>
         <section id="pc-growth-panel" role="tabpanel" aria-labelledby="pc-tab-growth" hidden>${root.PCG_NURSERY_MONITOR?.centerMarkup(berryPanel,navIcons.berry) || ''}</section>
@@ -434,7 +408,7 @@
             <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
             <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
             <div id="pc-road-execution-recovery" class="pc-candidate-filters" hidden><small id="pc-road-execution-reason" role="status"></small><button type="button" id="pc-road-execution-reset">核对后解除保护</button></div>
-            <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">换一只</button><button type="button" id="pc-road-task-more" aria-expanded="false" aria-controls="pc-road-task-menu">停止追踪</button><div id="pc-road-task-menu" class="pc-road-task-menu" hidden><button type="button" id="pc-road-task-settings">追踪设置</button><small id="pc-road-task-confirm-message">取消会移除当前目标并停止追踪。</small><button type="button" id="pc-road-task-keep">返回</button><button type="button" id="pc-road-task-stop">确认取消</button></div></div>
+            <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">换一只</button><button type="button" id="pc-road-task-stop" title="停止自动追踪；已提交的回执仍留存">停止追踪</button></div>
             <small id="pc-road-switch-reason" class="pc-capture-last" role="status" hidden></small>
           </section>
           <section id="pc-road-controls" aria-label="追踪控制与状态">
@@ -468,10 +442,9 @@
             </details>
           </div>
           </section>
-          <div id="pc-road-view-tabs" class="pc-road-view-tabs" role="tablist" aria-label="路闪查找方式"><button type="button" id="pc-road-browser-back" role="tab" aria-selected="true" aria-controls="pc-road-home">找一只</button><button type="button" id="pc-road-browse-all" role="tab" aria-selected="false" aria-controls="pc-road-browser">看全部机会</button><button type="button" id="pc-road-settings-open" aria-label="路闪设置">追踪设置</button><button type="button" id="pc-road-browser-settings" aria-label="路闪设置" hidden>设置</button></div>
+          <div id="pc-road-view-tabs" class="pc-road-view-tabs" role="tablist" aria-label="路闪查找方式"><button type="button" id="pc-road-browser-back" role="tab" aria-selected="true" aria-controls="pc-road-home">找精灵</button><button type="button" id="pc-road-browse-all" role="tab" aria-selected="false" aria-controls="pc-road-browser">全部闪点</button><button type="button" id="pc-road-settings-open" aria-label="路闪设置">怎么抓</button><button type="button" id="pc-road-browser-settings" aria-label="路闪设置" hidden>怎么抓</button></div>
           <section id="pc-road-home" class="pc-road-view" aria-label="闪光追踪">
-            <header class="pc-road-welcome"><strong>你想找哪只闪光精灵？</strong><p>按当前进度预测闪光遇敌机会。点击追踪才会开始，遇到不代表一定捕获。</p></header>
-            <section id="pc-road-pick" aria-label="推荐一只" hidden><strong>推荐一只</strong><div id="pc-road-pick-card"></div></section>
+            <header class="pc-road-welcome"><strong>找想抓的闪光精灵</strong><p>按名称或编号找目标，选定捕获方案后才开始。</p></header>
             <div class="pc-road-searchbar" role="search">
               <input id="pc-road-search" type="search" maxlength="80" placeholder="输入名字或编号，可查形态" aria-label="查找想抓的精灵" autocomplete="off" aria-controls="pc-road-suggestions pc-road-target-results">
               <button type="button" id="pc-road-filter-clear" aria-label="清空精灵名称">×</button>
@@ -488,6 +461,7 @@
             </div>
             <div class="pc-road-query-tools"><label id="pc-road-query-count-label" hidden>目标数量 <input id="pc-road-query-count" type="number" min="1" max="99" value="1" step="1" aria-label="目标数量"></label><p id="pc-road-query-status" role="status"></p></div>
             <div id="pc-road-target-results" class="pc-road-target-results" aria-live="polite" hidden></div>
+            <section id="pc-road-pick" aria-label="推荐一只" hidden><strong>推荐一只</strong><div id="pc-road-pick-card"></div></section>
           </section>
           <section id="pc-road-browser" class="pc-road-view" aria-label="全部闪点" hidden>
           <details id="pc-outside-filter-target" class="pc-outside-filter-target" hidden><summary>当前追踪目标</summary><div id="pc-pinned-target"></div></details>
@@ -540,6 +514,13 @@
                     <label class="pc-road-pref">先抓哪只<select id="pc-road-sort" aria-label="候选排序方式"><option value="dex">补图鉴优先</option><option value="near">优先近点</option><option value="rarity">稀有度优先</option></select></label>
                   </div>
                   <details class="pc-road-auto-filter"><summary>可选：限定自动追踪范围</summary><div class="pc-road-dex-prefs"><label class="pc-road-pref">名称限制<input id="pc-road-auto-name" type="text" maxlength="80" placeholder="不限名称"></label><label class="pc-road-pref">稀有度<select id="pc-road-auto-tier"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select></label></div><small>用于首页推荐、自动补图鉴及中断重选，与全部闪点浏览筛选分开。</small></details>
+                  <section id="pc-road-wishlist" class="pc-road-wishlist" aria-label="路闪愿望清单">
+                    <header><strong>愿望清单</strong><small>从上到下优先，不更换当前目标</small></header>
+                    <label for="pc-road-wish-search">查找精灵<input id="pc-road-wish-search" type="search" placeholder="名称或编号" autocomplete="off"></label>
+                    <select id="pc-road-wish-match" aria-label="愿望精灵"><option value="">输入精灵名或编号</option></select>
+                    <div class="pc-road-wish-buttons"><button type="button" id="pc-road-wish-add" disabled>添加此形态</button><button type="button" id="pc-road-wish-family" disabled>添加家族</button></div>
+                    <p id="pc-road-wish-note" role="status"></p><ol id="pc-road-wish-list"></ol>
+                  </section>
                   <div class="pc-road-pref-explain"><strong>当前范围说明</strong><p id="pc-road-pref-scope-explain">补加成图鉴，含可进化补齐的已登记精灵。</p><strong>当前排序说明</strong><p id="pc-road-pref-sort-explain">优先按图鉴和属性加成收益。</p></div>
                 </section>
                 <section id="pc-road-pref-route-page" class="pc-road-pref-page" aria-label="赶路方式" hidden>
@@ -570,15 +551,14 @@
             <label hidden><input type="checkbox" id="pc-auto-track"${defaults.autoTrack ? ' checked' : ''}><span id="pc-auto-track-label">自动追踪</span></label>
           </section>
           <section id="pc-road-auto-section" class="pc-road-entry-grid" aria-label="自动补图鉴">
-            <details id="pc-road-auto-intent"><summary>自动补图鉴</summary><p id="pc-road-auto-intent-note">正在读取本账号的追踪范围与用果权限。</p><button type="button" id="pc-road-auto-recommend" class="pc-road-entry"><strong>开始自动补图鉴</strong><small>优先未持有的家族，跳过已满家族；无补图鉴目标时追预计必出的可捕获候选，不额外用果。</small><span aria-hidden="true">›</span></button></details>
+            <div id="pc-road-auto-intent"><div class="pc-road-auto-head"><strong>自动补图鉴</strong><button type="button" id="pc-road-auto-recommend" class="pc-road-primary">开始</button></div><button type="button" id="pc-road-wish-open">管理愿望清单 ›</button><p id="pc-road-auto-intent-note">正在读取本账号的追踪范围与用果权限。</p><small>优先空缺家族，跳过已满；只选择已核实的候选。</small></div>
           </section>
         </div>
         <section id="pc-offline-panel" role="tabpanel" aria-labelledby="pc-tab-offline" hidden>
-          <div class="pc-page-heading"><div><strong>神兽抓捕</strong><p>定向抓捕、单独垫刀、离线结算</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
+          <div class="pc-page-heading"><div><strong>神兽抓捕</strong><p>选定神兽，垫到目标 K 前一位</p></div><button type="button" id="pc-offline-guide-open" aria-haspopup="dialog" aria-controls="pc-offline-guide" aria-expanded="false">使用手册</button></div>
           <div class="pc-offline-tabs pc-boss-tabs" role="tablist" aria-label="神兽抓捕模式">
-            <button type="button" id="pc-boss-k-tab-target" class="pc-offline-tab on" role="tab" aria-selected="true" aria-controls="pc-boss-k">定向抓捕</button>
+            <button type="button" id="pc-boss-k-tab-target" class="pc-offline-tab on" role="tab" aria-selected="true" aria-controls="pc-boss-k">指定目标</button>
             <button type="button" id="pc-boss-k-tab-pad" class="pc-offline-tab" role="tab" aria-selected="false" aria-controls="pc-boss-k">单独垫刀</button>
-            <button type="button" id="pc-boss-k-tab-offline" class="pc-offline-tab" role="tab" aria-selected="false" aria-controls="pc-boss-k-offline">离线结算</button>
           </div>
           <section class="pc-auto-card pc-boss-card" id="pc-boss-k" role="tabpanel" aria-labelledby="pc-boss-k-tab-target">
             <div class="pc-auto-heading"><strong id="pc-boss-k-heading">指定神兽</strong><span id="pc-boss-k-current" class="pc-auto-state">等待核实 K</span></div>
@@ -591,72 +571,21 @@
                 <p id="pc-boss-k-plan-note" class="pc-auto-help"></p>
               </div>
             </div>
+              <label id="pc-boss-k-source-row" hidden>用谁垫（可调整）<select id="pc-boss-k-source" aria-label="每日团闪垫刀来源"></select></label>
             <p id="pc-boss-k-monitor" class="pc-boss-monitor" role="status"></p>
             <div class="pc-boss-actions">
-              <button type="button" id="pc-boss-k-auto-stop" class="pc-boss-primary" hidden>开始定向抓捕</button>
+              <button type="button" id="pc-boss-k-auto-stop" class="pc-boss-primary" hidden>开始垫刀</button>
               <button type="button" id="pc-boss-k-readonly" hidden>仅监测</button>
-              <button type="button" id="pc-boss-k-go-offline" hidden>去开启自动抓取</button>
               <button type="button" id="pc-boss-k-stop" class="pc-boss-primary" hidden>停止任务</button>
               <button type="button" id="pc-boss-k-refresh">刷新预测</button>
             </div>
-            <details id="pc-boss-k-advanced" class="pc-boss-advanced"><summary>其他捕获机会与垫刀设置</summary>
+            <details id="pc-boss-k-advanced" class="pc-boss-advanced"><summary>查看其他 K（预测列表）</summary>
               <p id="pc-boss-k-status" class="pc-auto-help">仅读取预测，不消耗资源。</p>
-              <label id="pc-boss-k-source-row" hidden>垫刀来源<select id="pc-boss-k-source" aria-label="每日团闪垫刀来源"></select></label>
               <div id="pc-boss-k-rows" class="pc-offline-catchable-list"></div>
               <div class="pc-offline-catchable-head pc-boss-pagination"><button type="button" id="pc-boss-k-prev" disabled>上页</button><span id="pc-boss-k-page"></span><button type="button" id="pc-boss-k-next" disabled>下页</button></div>
             </details>
           </section>
-          <div id="pc-boss-k-offline" role="tabpanel" aria-labelledby="pc-boss-k-tab-offline" hidden>
-          <section class="pc-offline-focus" aria-label="当前神兽任务"><div><strong id="pc-offline-focus-name">神兽抓捕</strong><span id="pc-offline-focus-phase">正在核对</span></div><p id="pc-offline-focus-detail">正在读取当前账号的目标与进度。</p></section>
-          <div class="pc-offline-mode-head">
-            <div class="pc-offline-tabs" role="tablist" aria-label="离线模式">
-              <button type="button" id="pc-offline-tab-manual" class="pc-offline-tab" role="tab" aria-selected="false">手动预测</button>
-              <button type="button" id="pc-offline-tab-auto" class="pc-offline-tab on" role="tab" aria-selected="true">自动抓取</button>
-            </div>
-            <div class="pc-offline-mode-hint"><span class="pc-offline-hint-icon" aria-hidden="true">ⓘ</span><span class="pc-offline-hint-manual">预测窗开启时暂停在线追踪和续吃；关闭或刷新后恢复。</span><span class="pc-offline-hint-auto">自动抓取期间暂停在线追踪和续吃，结束后恢复。</span></div>
-            <p id="pc-offline-message" class="pc-offline-note" role="status"></p>
-          </div>
-          <div id="pc-offline-manual-view" hidden><h4 class="pc-section-name">单次预测</h4>
-            <p class="pc-offline-note">规则准备好后关闭游戏标签，保留预测窗，到点重进结算。</p>
-            <div class="pc-offline-actions"><button type="button" id="pc-offline-open">打开独立预测窗</button><button type="button" id="pc-offline-resume">恢复在线操作</button></div>
-          </div>
-          <div id="pc-offline-auto-view">
-            <div class="pc-offline-risk" role="note" aria-label="自动抓取风险提示"><span class="pc-risk-icon" aria-hidden="true">⚠</span><div><strong>自动抓取风险提示</strong><p>自动抓取会模拟点击游戏按钮、频繁刷新与结算，可能被游戏判定为异常操作，风险请自行承担。</p></div></div>
-            <section class="pc-auto-card pc-offline-mode" aria-label="自动抓取控制">
-              <div class="pc-auto-heading"><strong>当前神兽自动抓取</strong><span id="pc-auto-state" class="pc-auto-state">未启用</span></div>
-              <p class="pc-auto-copy">先进入神兽捕获战，再开启自动抓取。自动预测、等待并继续结算。</p>
-              <label class="pc-label" title="自动版使用 Worker 引擎，检测到神兽捕获战后自动离开、离线模拟、到点自动点击原生“继续”结算；新版按固定投球序列推进；旧版按旧重抽规则"><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">启用自动抓取</span></label>
-              <details id="pc-offline-parameters"><summary id="pc-offline-param-summary">离线设置 · 正在读取</summary><div class="pc-offline-auto-fields">
-                <label><span>单轮等待</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-cut" min="1" max="120" step="1" value="8"> 分钟</span></label>
-                <label><span>自动轮次上限</span><span class="pc-auto-input"><input type="number" id="pc-offline-auto-limit" min="0" max="500" step="1" value="100"> 次</span></label>
-              </div>
-              <p class="pc-auto-help">新版神兽按固定投球序列推进，旧版按重抽规则；达到轮次上限后停止。</p></details>
-            </section>
-            <section class="pc-auto-card pc-offline-catchable" aria-label="批量扫荡">
-              <div class="pc-auto-heading"><strong>批量扫荡</strong><span id="pc-sweep-count" class="pc-auto-state">未选择目标</span></div>
-              <p class="pc-auto-copy">先用自有队伍复测 300 场，达到最低胜率再进图。</p>
-              <div class="pc-offline-catchable-head">
-                <strong>扫荡目标</strong>
-                <button type="button" id="pc-offline-sweep-all">全选</button>
-                <button type="button" id="pc-offline-sweep-clear">清空</button>
-                <button type="button" id="pc-offline-list-refresh">刷新列表</button>
-              </div>
-              <div class="pc-auto-action"><button type="button" id="pc-offline-sweep" class="primary" disabled>请先勾选扫荡目标</button></div>
-              <div id="pc-offline-catchable-list" class="pc-offline-catchable-list">先刷新列表，再选择当前可抓的目标。</div>
-              <div class="pc-offline-winrate-row" id="pc-offline-winrate-group" role="radiogroup" aria-label="最低胜率阈值">
-                <span class="pc-offline-winrate-label">配队最低胜率</span>
-                <button type="button" class="pc-winrate-btn" data-winrate="50" aria-pressed="false">≥ 50%</button>
-                <button type="button" class="pc-winrate-btn" data-winrate="75" aria-pressed="true">≥ 75%</button>
-                <button type="button" class="pc-winrate-btn" data-winrate="90" aria-pressed="false">≥ 90%</button>
-              </div>
-              <label class="pc-label"><input type="checkbox" id="pc-sweep-ban" checked><span class="pc-control-name">胜率提高时临时禁用变化技</span></label>
-              <label class="pc-label"><input type="checkbox" id="pc-sweep-borrow" checked><span class="pc-control-name">胜率不足时借用 1 只好友精灵</span></label>
-              <p class="pc-auto-help">结算或停止后恢复临时禁招。助战获得友情点后，当天不能再借。</p>
-
-              <details id="pc-sweep-skips" class="pc-auto-help" hidden><summary>跳过记录</summary><ol></ol></details>
-            </section>
-          </div>
-          </div>
+          <p id="pc-boss-k-legacy" class="pc-auto-help" role="status" hidden></p>
         </section>
       </div>
     </section>`;
@@ -810,7 +739,7 @@
     if(!currentScope||(target&&target.scope!==currentScope))return '等待核对当前账号与目标。';
     if(manualCheck)return '上次操作结果待核实，请先核对，不能重做该步骤。';
     if(!running||target?.paused||target?.failure||target?.restarted||target?.entered||target?.armed)return '';
-    if(offline)return '离线神兽任务占用中。'+(target?'目标已保留，':'')+'离线操作结束后会复查。';
+    if(offline)return '神兽垫刀任务占用中。'+(target?'目标已保留，':'')+'垫刀结束后会复查。';
     if(save?.adv?.zone||save?.adv?.tower||save?.adv?.league)return '等待离开特殊地图。'+(target?'目标已保留，':'')+'回到普通地图后会复查。';
     if(save?.adv?.reward||save?.adv?.pending)return '等待游戏完成当前结算，随后复查。';
     if(save?.adv?.event)return '等待游戏当前活动结束，随后复查。';
@@ -855,5 +784,5 @@
     if(failure){if(diagnostic)text(diagnostic.querySelector('span'),target.message);else card.insertAdjacentHTML('beforeend',trackDiagnostics(target));}
     else diagnostic?.remove();
   }
-  root.PCG_HUD_UI = { roadTaskHint, renderOfflineFocus, showPage, normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, renderTracking, rarity, rarityRank, filterCandidates, sortCandidates };
+  root.PCG_HUD_UI = { roadTaskHint, showPage, normalizeScope, byForm, actionable, prioritizeReachable, displayGroupCount, groupCandidates, renderCandidateGroups, fruitCandidates, displayDexPass, displayDexCandidates, renderNearestDiagnostic, renderNearPlans, statusDetails, defaults, emblem, markup, status, candidate, bindBerryMode, renderPreview, berryPreview, tracking, renderTracking, rarity, rarityRank, filterCandidates, sortCandidates };
 })(typeof window !== 'undefined' ? window : globalThis);

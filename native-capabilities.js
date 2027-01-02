@@ -248,7 +248,18 @@ function nature640Runtime(ns,proof,owned){
  try{const g=ns.Game,src=Function.prototype.toString;return Array.isArray(proof)&&proof.length===nature640Keys.length&&ownedRuntime(ns,owned)&&g.inSandbox()===false&&
   !!root.PCG_NATIVE_EXECUTION_COMPAT?.saveHooks(g)&&root.PCG_NATIVE_PREDICTION_CONTRACT?.taste(ns)===true&&nature640Keys.every(([m,n],i)=>src.call(ns[m][n])===proof[i]);}catch{return false;}
 }
-const api=Object.freeze({registry,rollout,candy640Proof,candy640Runtime,nature640Proof,nature640Runtime,ownedProof,ownedRuntime,xpProof,xpRuntime,xpReader,marketObservations});
+// 镜像读取官方 CDN 时需要完整文件身份，短文件名不能作为跨域证明。
+function reviewedBundleSha(build,script){
+ if(!/^[a-f0-9]{10}$/.test(build))return null;
+ const known=Object.keys(nature640Spans).filter(s=>s.startsWith(build));
+ // 浏览器执行带 SRI 的原生脚本前已核验该声明。仅接受唯一的 SHA-256；不接纳自定义字段。
+ const sri=/^sha256-([A-Za-z0-9+/]{43}=)$/.exec(script?.integrity||'');
+ let declared=null;
+ if(sri)try{const raw=root.atob(sri[1]);if(raw.length!==32)return null;declared=Array.from(raw,c=>c.charCodeAt(0).toString(16).padStart(2,'0')).join('');}catch{return null;}
+ if(declared&&(!declared.startsWith(build)||known.length&&known[0]!==declared))return null;
+ return declared||(known.length===1?known[0]:null);
+}
+const api=Object.freeze({registry,rollout,reviewedBundleSha,candy640Proof,candy640Runtime,nature640Proof,nature640Runtime,ownedProof,ownedRuntime,xpProof,xpRuntime,xpReader,marketObservations});
 root.PCG_NATIVE_CAPABILITIES=api;
 if(typeof module==='object'&&module.exports)module.exports=api;
 })(globalThis);

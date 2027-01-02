@@ -116,3 +116,18 @@
 /* 果子与闪光追踪是并列子页。子导航固定在正文外，库存列表和暂停按钮仍保有原滚动所有权。 */
 #pc-hud #pc-berry-panel .pc-page-heading { flex-wrap:wrap;gap:6px; }
 #pc-hud #pc-berry-panel .pc-page-heading>div { flex:1;min-width:0; }
+
+/* 当前果效、待处理与已开启分别显示；同一列表中的卡片持续原位更新。 */
+#pc-hud .pc-berry-group { flex:0 0 auto; margin:4px 1px 1px; color:var(--pc-muted); font-size:13px; font-weight:600; }
+#pc-hud .pc-berry-row { padding:8px 10px; row-gap:5px; min-width:0; }
+#pc-hud .pc-berry-settings,#pc-hud .pc-berry-blocked { grid-column:1/-1; min-width:0; }
+#pc-hud .pc-berry-settings>summary { display:flex; justify-content:space-between; align-items:center; gap:6px; padding:4px 1px; color:var(--pc-muted); font-size:12px; cursor:pointer; min-height:28px; overflow-wrap:anywhere; }
+#pc-hud .pc-berry-settings>summary>span { color:var(--pc-text); flex:0 0 auto; }
+#pc-hud .pc-berry-settings>summary>span::after { content:' ›'; }
+#pc-hud .pc-berry-settings[open]>summary>span::after { content:' ▾'; }
+#pc-hud .pc-berry-config { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,145px),1fr)); gap:6px; }
+#pc-hud .pc-berry-config label { min-width:0; justify-content:space-between; white-space:normal; }
+#pc-hud .pc-berry-config :is(select,input) { width:100%; min-width:0; max-width:105px; }
+#pc-hud .pc-berry-blocked>button { width:100%; min-height:34px; color:var(--pc-warning); }
+#pc-hud .pc-berry-rules { color:var(--pc-muted); font-size:12px; min-width:0; }
+#pc-hud .pc-berry-rules>summary { cursor:pointer; padding:4px 0; }

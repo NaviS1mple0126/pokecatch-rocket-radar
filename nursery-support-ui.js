@@ -1,9 +1,7 @@
 // 培育屋内嵌只读预览：仅展开时取一次快照，不运行后台模拟或改变玩家的托管方案。
 (function(root){
 'use strict';
-const dailySha='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9';
-const sha='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336';
-const mark='<details id="pc-support-preview" class="pc-nursery-future"><summary>辅助位 · 放入前预览</summary><div class="pc-nursery-tabs pc-support-subtabs" role="tablist" aria-label="辅助位功能"><button type="button" id="pc-support-strategy-tab" role="tab" aria-selected="true">智能策略</button><button type="button" id="pc-support-forecast-tab" role="tab" aria-selected="false">效果预测</button></div><section id="pc-support-auto-box" class="pc-support-auto" hidden><div class="pc-support-auto-head"><button type="button" id="pc-support-auto-toggle" role="switch" aria-checked="false" aria-label="自动辅助轮换">自动辅助 · 关</button><strong id="pc-support-auto-mode">随托管模式</strong></div><p id="pc-support-auto-state" role="status">等待培育屋配置</p><div id="pc-support-auto-locks" class="pc-support-auto-locks"></div><details><summary>自动辅助规则</summary><small>仅在培育屋托管运行时，自动选择已核实且严格更优的非消费辅助。锁定、定向亲代、原生留置及基拉祈祈愿组合保持；不会自动许愿或喂果。每次只核实一个位置。开关和锁定修改不需要刷新。</small></details></section><p id="pc-support-current"></p><div class="pc-support-controls"><label class="pc-support-filter"><span>查找辅助</span><input id="pc-support-search" type="search" placeholder="名称 / 编号 / 闪光" aria-label="查找辅助"></label><label class="pc-support-filter"><span>预览辅助</span><select id="pc-support-candidate" aria-label="预览辅助"></select></label><div class="pc-support-actions"><label class="pc-support-horizon">预测 <input id="pc-support-horizon" type="number" min="1" max="100" step="1" value="20" aria-label="预测祈愿次数"> 次</label><button type="button" id="pc-support-refresh">查询所选辅助</button></div></div><div id="pc-support-recovery" aria-live="polite"></div><div id="pc-support-result" aria-live="polite"></div></details>';
+const mark='<details id="pc-support-preview" class="pc-nursery-future"><summary>辅助位 · 放入前预览</summary><p id="pc-support-current" class="pc-support-live" role="status"></p><div class="pc-nursery-tabs pc-support-subtabs" role="tablist" aria-label="辅助位功能"><button type="button" id="pc-support-strategy-tab" role="tab" aria-selected="true">智能策略</button><button type="button" id="pc-support-forecast-tab" role="tab" aria-selected="false">效果预测</button></div><section id="pc-support-auto-box" class="pc-support-auto" hidden><div class="pc-support-auto-head"><button type="button" id="pc-support-auto-toggle" role="switch" aria-checked="false" aria-label="自动辅助轮换">自动辅助 · 关</button><strong id="pc-support-auto-mode">随托管模式</strong></div><p id="pc-support-auto-state" role="status">等待培育屋配置</p><button type="button" id="pc-support-egg-aware" role="switch" aria-checked="false" aria-label="定向蛋序协同">定向蛋序协同 · 关</button><div id="pc-support-auto-locks" class="pc-support-auto-locks"></div><details><summary>自动辅助规则</summary><small>仅在培育屋托管运行时，自动选择已核实且严格更优的非消费辅助。锁定、定向亲代、原生留置及基拉祈祈愿组合保持；不会自动许愿或喂果。每次只核实一个位置。开关和锁定修改不需要刷新。</small></details></section><div class="pc-support-controls"><label class="pc-support-filter"><span>搜索</span><input id="pc-support-search" type="search" placeholder="名称 / 编号 / 闪光" aria-label="查找辅助"></label><label class="pc-support-filter"><span>预览对象</span><select id="pc-support-candidate" aria-label="预览辅助"></select></label><div class="pc-support-actions"><label class="pc-support-horizon">预测 <input id="pc-support-horizon" type="number" min="1" max="100" step="1" value="20" aria-label="预测祈愿次数"> 次</label><button type="button" id="pc-support-refresh">查询所选辅助</button></div></div><div id="pc-support-recovery" aria-live="polite"></div><div id="pc-support-result" aria-live="polite"></div></details>';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const typeNames={normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
 const describe=({key:k,value:v,twin,types,berry,inactive})=>inactive||({eggs:'亲代蛋闪光倍率 ×'+v,hatch:'孵化 '+v+' 分钟 · 双胞胎 '+twin+'%',level:'新产蛋孵化等级最高 '+v+'（按地区上限）',juice:'果汁额外加成 +'+Math.round(v*100)+'%',find:'每 '+v+' 分钟寻找树果',seek:'每 '+v+' 分钟寻找 '+(prizes[berry]||berry||'指定树果'),xp:'训练经验 +'+Math.round(v*100)+'%',typexp:(types?.map(t=>typeNames[t]||t).join('、')||'指定属性')+'训练经验 +'+Math.round(v*100)+'%',money:'每小时 '+v+' 金币',sweet:'每 '+v+' 小时收集神奇糖果',candy:'每 '+v+' 分钟收集经验糖果',geode:'每 '+v+' 小时寻找晶洞',copy:'复制相容辅助效果',away:'离线培育辅助',wish:'祈愿',spare:'与百变怪配合',lift:'强化相容辅助',polish:'与晶洞辅助配合'}[k]||'效果待核实');
@@ -33,9 +31,9 @@ function calendar(v){
  const gain=r=>r.delta===0?' · 当前训练位无等级收益':r.delta>0?' · 共 +'+r.delta+' 级':'';
  const rowText=r=>r.prize.key==='levels'?'每只最多+'+r.prize.n+'级'+(r.all100?' · 全100':r.delta===0?' · 无收益':''):prizeText(r.prize);
  const list=rs=>'<div class="pc-support-calendar-list">'+rs.map(r=>'<div data-pcg-key="wish:'+r.k+'"'+(r.prize.key==='levels'?' class="pc-support-calendar-hit"':r.prize.key==='egg'?' class="pc-support-calendar-egg"':'')+'><small>第'+r.k+'次 · 余'+(r.k-v.k+1)+'</small>'+(r.prize.key==='egg'?eggVisual(r.prize):'<span>'+esc(rowText(r))+'</span>')+'</div>').join('')+'</div>';
- return '<section class="pc-support-calendar"><b>祈愿日历 · 未来 '+horizon+' 次</b><p><strong>最近升级</strong> '+(upgrade?esc(when(upgrade))+'<br>'+esc(prizeText(upgrade.prize)+gain(upgrade)):'未来'+horizon+'次内没有升级奖励')+'</p>'+
+ return '<section class="pc-support-calendar"><b>祈愿日历 · 未来 '+horizon+' 次</b><div class="pc-support-calendar-summary"><p><strong>最近升级</strong> '+(upgrade?esc(when(upgrade))+'<br>'+esc(prizeText(upgrade.prize)+gain(upgrade)):'未来'+horizon+'次内没有升级奖励')+'</p>'+
  '<p><strong>当前训练位全100</strong> '+(full?esc(when(full))+'<br>'+esc(prizeText(full.prize)+gain(full)):v.gainUnknown?'训练位收益待核对':'未来'+horizon+'次内无此有效升级机会')+'</p>'+
- '<p><strong>最近闪蛋</strong> '+(egg?esc(when(egg))+eggVisual(egg.prize):'未来'+horizon+'次内没有闪蛋奖励')+'</p>'+
+ '<p><strong>最近闪蛋</strong> '+(egg?esc(when(egg))+eggVisual(egg.prize):'未来'+horizon+'次内没有闪蛋奖励')+'</p></div>'+
  '<details><summary>查看全部 '+horizon+' 次奖励</summary>'+list(rows)+'</details>'+
  '<details class="pc-support-notes"><summary>预测口径与领取条件</summary><small>序号只随实际手动祈愿推进，每次冷却24小时，等待不能跳过。按目前成员、等级、有效阶和可用奖池逐次独立预测，不累计前序奖励；图鉴、库存或区域解锁变化后需重新核对。闪蛋直接孵出入库，无需空孵化位；重复蛋可能转经验。</small></details></section>';
 }
@@ -233,7 +231,7 @@ function supportProgressProof(view,scope,feed,now=Date.now()){
  return {scope,observedAt:view.observedAt,eggIndex:view.breeding.eggIndex,residentUids:view.residents.map(m=>m.uid),supportUids:[...view.supportUids],eggUids:view.eggs.map(e=>e.uid),rows:rows.map(r=>({...r}))};
 }
 function cleanSupportAuto(value){
- return {enabled:value?.enabled===true,locked:[...new Set((Array.isArray(value?.locked)?value.locked:[]).filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,8).sort()};
+ return {enabled:value?.enabled===true,locked:[...new Set((Array.isArray(value?.locked)?value.locked:[]).filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,8).sort(),...(value?.eggAware===true?{eggAware:true}:{})};
 }
 async function configureAuto({next,current,ready,active,executor,feed,persist,edit,waitSaved}){
  if(!current()||!ready())return {ok:false,reason:'等待当前账号和培育屋名单核实'};
@@ -251,8 +249,8 @@ function bind($,training,options={}) {
  const box=$('pc-support-preview'),select=$('pc-support-candidate'),status=$('pc-support-current'),out=$('pc-support-result'),refresh=$('pc-support-refresh'),horizon=$('pc-support-horizon'),search=$('pc-support-search');
  if(!box||!select||!out||!status||!refresh||!horizon||!search)return;
  const strategyTab=$('pc-support-strategy-tab'),forecastTab=$('pc-support-forecast-tab'),recoveryBox=$('pc-support-recovery'),executor=options.executor;
- const autoBox=$('pc-support-auto-box'),autoToggle=$('pc-support-auto-toggle'),autoMode=$('pc-support-auto-mode'),autoState=$('pc-support-auto-state'),autoLocks=$('pc-support-auto-locks');
- let generation=0,reader,model=null,currentScope='',identity='',stamp='',lastHtml='',lastPulse=0,available=[],strategyStamp='';
+ const autoBox=$('pc-support-auto-box'),autoToggle=$('pc-support-auto-toggle'),autoMode=$('pc-support-auto-mode'),autoState=$('pc-support-auto-state'),autoLocks=$('pc-support-auto-locks'),eggAware=$('pc-support-egg-aware');
+ let generation=0,reader,pendingRead=null,model=null,currentScope='',identity='',stamp='',lastHtml='',lastPulse=0,available=[],strategyStamp='';
  let mode=options.context?'strategy':'forecast',label='',method='graduate',confirmation=null,executing=false,recovering=false,recovery=null,recoveryScope='',lastFrame=null;
  let autoSeq=0,autoPending=null,autoNotice='',autoNoticeUntil=0,autoFrame=null,autoLockHtml='';
  function autoRefresh(frame){
@@ -260,6 +258,7 @@ function bind($,training,options={}) {
   autoFrame=frame;const ctx=frame?.ctx,ready=ctx?.ready===true,actual=cleanSupportAuto(ctx?.supportAuto),cfg=autoPending?.scope===frame?.live?.scope?autoPending.cfg:actual;
   const raw=frame?.s?.pension?.mons||[],helpers=raw.filter(r=>r.sup&&!r.lay&&r.mon).map(r=>r.mon),hasWish=helpers.some(m=>m.id===385);
   autoToggle.disabled=!ready;autoToggle.textContent='自动辅助 · '+(cfg.enabled?'开':'关')+(autoPending?'（应用中）':'');autoToggle.setAttribute?.('aria-checked',String(cfg.enabled));
+  if(eggAware){eggAware.disabled=!ready||!cfg.enabled;eggAware.textContent='定向蛋序协同 · '+(cfg.eggAware?'开':'关');eggAware.setAttribute?.('aria-checked',String(cfg.eggAware===true));}
   autoMode.textContent=({auto:'随托管轮换',train:'仅训练',breed:'仅繁育'}[ctx?.mode]||'随托管模式');
   const evidence=ctx?.autoStatus,reason=typeof evidence==='string'?evidence:evidence?.reason||'';
   autoState.textContent=!ready?'等待当前账号配置':autoPending?'正在应用新配置；已发操作只核对，不再发旧动作。':(autoNotice&&Date.now()<autoNoticeUntil?autoNotice:'')||(!actual.enabled?'已关闭 · 保留手动辅助安排':!ctx.active?'已开启 · 主托管开启后运行':reason||'运行中 · 等待安全的更优辅助');
@@ -278,6 +277,7 @@ function bind($,training,options={}) {
   try{const latest=rawState(false,true);autoRefresh(latest);if(model)display(latest);}catch{autoRefresh(b);}
  }
  if(autoToggle)autoToggle.onclick=()=>{const cfg=cleanSupportAuto(autoPending?.cfg??autoFrame?.ctx?.supportAuto);void changeAuto({...cfg,enabled:!cfg.enabled});};
+ if(eggAware)eggAware.onclick=()=>{const cfg=cleanSupportAuto(autoPending?.cfg??autoFrame?.ctx?.supportAuto);if(cfg.enabled)void changeAuto({...cfg,eggAware:!cfg.eggAware});};
  if(autoLocks)autoLocks.onclick=e=>{const uid=e.target?.closest?.('[data-auto-lock]')?.dataset?.autoLock;if(!uid)return;const cfg=cleanSupportAuto(autoPending?.cfg??autoFrame?.ctx?.supportAuto);void changeAuto({...cfg,locked:cfg.locked.includes(uid)?cfg.locked.filter(u=>u!==uid):[...cfg.locked,uid]});};
 
  function setTab(which){mode=which;confirmation=null;for(const [tab,active] of [[strategyTab,which==='strategy'],[forecastTab,which==='forecast']])if(tab){tab.setAttribute?.('aria-selected',String(active));tab.tabIndex=active?0:-1;}if(horizon.parentElement)horizon.parentElement.hidden=which==='strategy';if(autoBox)autoBox.hidden=which!=='strategy'||!options.setAuto;lastHtml='';if(model&&lastFrame)display(lastFrame);}
@@ -301,7 +301,7 @@ function bind($,training,options={}) {
  }
  if(recoveryBox)recoveryBox.onclick=e=>{const kind=e.target?.closest?.('[data-support-recovery]')?.dataset?.supportRecovery;if(kind==='ack'&&!$('pc-support-recovery-ack')?.checked)return;if(kind==='ack'||kind==='reconcile')void checkRecovery(currentScope,kind);};
 
- const cancel=()=>{generation++;reader?.close();reader=null;refresh.disabled=false;};
+ const cancel=()=>{generation++;pendingRead=null;reader?.close();reader=null;refresh.disabled=false;};
  function statusOnly(message){lastHtml='';out.textContent=message;}
  function reset(message){cancel();model=null;currentScope='';identity='';stamp='';strategyStamp='';confirmation=null;label='';recovery=null;recoveryScope='';autoSeq++;autoPending=null;autoNotice='';autoNoticeUntil=0;autoFrame=null;autoLockHtml='';showRecovery();available=[];search.value='';select.replaceChildren();status.textContent='';statusOnly(message);}
  function populate(candidates,uid){
@@ -310,8 +310,8 @@ function bind($,training,options={}) {
   for(const m of rows){const o=select.ownerDocument.createElement('option');o.value=m.uid;o.textContent=name(m.id)+(m.shiny?' ✦ 闪光':'')+' · 阶 '+(m.rank||0)+' · #'+m.id;select.appendChild(o);}
   if(uid&&rows.some(m=>m.uid===uid))select.value=uid;
  }
- function rawState(force=true,light=false){
-  const raw=force?root.PCG_SAVE?.raw?.(true):null,s=force?(raw&&root.PCG_SAVE.parse(raw)):root.PCG_SAVE?.read?.(),live=root.PCG_NATIVE_NAVIGATION?.nurseryStatus?.({summary:true});
+ function rawState(force=true,light=false,supportQuery=force){
+  const raw=force?root.PCG_SAVE?.raw?.(true):null,s=force?(raw&&root.PCG_SAVE.parse(raw)):root.PCG_SAVE?.read?.(),live=root.PCG_NATIVE_NAVIGATION?.nurseryStatus?.({summary:true,supportQuery});
   if(!s||!live||live.lost!==false||scope(s)!==live.scope||(!light&&(!live.complete||!live.clockSure||!Number.isSafeInteger(live.gameTime))))throw Error('等待原生存档、账号和时钟就绪');
   return {raw,s,live,q:training?.(live.scope)||[],ctx:options.context?.(live.scope)||null};
  }
@@ -339,13 +339,16 @@ function bind($,training,options={}) {
   Array.from(out.querySelectorAll?.('.pc-support-calendar-list')||[]).forEach((e,i)=>{if(scrolls[i]!==undefined)e.scrollTop=scrolls[i];});
  }
  async function run(uid=select.value){
-  if(!box.open||reader||executing)return;cancel();model=null;confirmation=null;label='';statusOnly('正在核对祈愿，仅读取游戏副本…');const seq=generation;
+  if(!box.open||reader||executing)return;cancel();model=null;confirmation=null;label='';statusOnly('正在核对祈愿，仅读取游戏副本…');let seq=generation;
   let r,timer;
   const wait=promise=>typeof root.setTimeout==='function'?Promise.race([promise,new Promise((_,reject)=>{timer=root.setTimeout(()=>reject(Error('读取超时，请稍后重试')),20000);})]).finally(()=>root.clearTimeout(timer)):promise;
   try{
    const n=Number(horizon.value);if(!Number.isSafeInteger(n)||n<1||n>100){statusOnly('请输入1至100之间的整数');return;}
    const a=rawState(),p=root.PCG_RAID_POOL;if(!p?.openReader)throw Error('当前只读预测通道不可用');
-   if(currentScope!==a.live.scope){prepare(a);uid=select.value;}
+   if(currentScope!==a.live.scope){
+    const switched=!!currentScope;prepare(a);if(switched){statusOnly('账号已切换，请确认新账号后查询。');return;}
+    uid=select.value;seq=generation;
+   }
    if(!uid){prepare(a);uid=select.value;}
    if(String(search.value||'').trim()){
     const matches=filterCandidates(available,search.value,null);
@@ -356,12 +359,29 @@ function bind($,training,options={}) {
    const before=rewardStamp(a.s,a.live,uid),beforeStrategy=membershipStamp(a);
    refresh.disabled=true;r=p.openReader(a.raw);reader=r;const [lane]=await wait(r.ready),build=p.identity();
    if(seq!==generation)return;
-   if(![sha,dailySha,'5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'].includes(build?.split('|').pop())){statusOnly('当前游戏构建的祈愿规则尚未核实');return;}
+   const digest=build?.split('|').pop();
+   {
+    if(!/^[0-9a-f]{64}$/.test(digest||'')){statusOnly('等待当前游戏原生规则');return;}
+    // 同一次显式查询等待冷启动核验；收起、改选、切号或换构建就结束，不在后台跑预测。
+    let current=rawState(false,true,true);
+    for(const delay of [100,250,500,1000,2000,4000]){
+     if(seq!==generation)return;
+     if(current.live.scope!==a.live.scope||p.identity()!==build){statusOnly('账号或游戏构建已变化，请重新查询。');return;}
+     if(current.live.nurseryRuleBuild===digest||typeof root.setTimeout!=='function')break;
+     await new Promise(resolve=>root.setTimeout(resolve,delay));
+     if(seq!==generation)return;current=rawState(false,true,true);
+    }
+    if(current.live.scope!==a.live.scope||p.identity()!==build){statusOnly('账号或游戏构建已变化，请重新查询。');return;}
+    if(current.live.nurseryRuleBuild!==digest){
+     pendingRead={seq,uid,build,digest,scope:a.live.scope,n,until:Date.now()+120000};
+     statusOnly('本页正在核对祈愿规则，就绪后继续这次查询；不会执行许愿。');return;
+    }
+   }
    const result=await wait(lane.task('nurserySupport',{uid,training:a.q,now:a.live.gameTime,horizon:n,...(options.context?{strategy:true,trainingTargets:a.ctx?.trainingTargets||[],...(a.ctx?.ready?{parentUids:a.ctx.parentUids}: {})}: {})},a.raw)),b=rawState();
    if(seq!==generation)return;
    if(result.variants?.some(v=>v.prize&&v.calendar?.length!==n))throw Error('祈愿预测数量核对失败');
    if(b.live.scope!==currentScope){prepare(b);return;}
-   if(Number(horizon.value)!==n||before!==rewardStamp(b.s,b.live,uid)||build!==p.identity()){
+   if(b.live.nurseryRuleBuild!==digest||Number(horizon.value)!==n||before!==rewardStamp(b.s,b.live,uid)||build!==p.identity()){
     statusOnly('祈愿依据已变化，请重新查询。');return;
    }
    model=result;identity=build;stamp=rewardStamp(b.s,b.live,model.uid);strategyStamp=beforeStrategy;populate(model.candidates,model.uid);
@@ -387,7 +407,7 @@ function bind($,training,options={}) {
  function freshPlan(){
   if(!model||!box.open||mode!=='strategy'||!executor||recovery||recovering||executing)return null;
   const b=rawState(),p=root.PCG_RAID_POOL;
-  if(b.live.scope!==currentScope||p?.identity()!==identity||rewardStamp(b.s,b.live,model.uid)!==stamp||membershipStamp(b)!==strategyStamp)return null;
+  if(b.live.scope!==currentScope||p?.identity()!==identity||b.live.nurseryRuleBuild!==identity?.split('|').pop()||rewardStamp(b.s,b.live,model.uid)!==stamp||membershipStamp(b)!==strategyStamp)return null;
   const view=trainingView(model,b),v=variantFor(view,label);
   if(v?.strategy)v.strategy=refreshStrategy(v.strategy,b);
   const plan=arrangement(view,v,method,b);
@@ -416,10 +436,16 @@ function bind($,training,options={}) {
  return {pulse(){
   if(!box.open||executing||Date.now()-lastPulse<1000)return;lastPulse=Date.now();
   try{
-   const b=rawState(false,true),p=root.PCG_RAID_POOL;
+   const b=rawState(false,true,!!pendingRead),p=root.PCG_RAID_POOL;
    if(currentScope!==b.live.scope){prepare(b);return;}
+   if(pendingRead){
+    const q=pendingRead;
+    if(Date.now()>q.until||q.seq!==generation||q.uid!==select.value||q.n!==Number(horizon.value)||q.scope!==b.live.scope||q.build!==p?.identity()){
+     pendingRead=null;statusOnly('未能核实当前祈愿规则，本次查询已结束；未执行许愿。');
+    }else if(b.live.nurseryRuleBuild===q.digest&&!reader){pendingRead=null;void run(q.uid);return;}
+   }
    autoRefresh(b);if(executor&&recoveryScope!==currentScope&&!recovering&&(!options.context||b.ctx?.idle===true))void checkRecovery(currentScope);
-   if(model&&(!identity||p?.identity()!==identity||rewardStamp(b.s,b.live,model.uid)!==stamp||!b.live.complete||!b.live.clockSure)){
+   if(model&&(!identity||p?.identity()!==identity||b.live.nurseryRuleBuild!==identity.split('|').pop()||rewardStamp(b.s,b.live,model.uid)!==stamp||!b.live.complete||!b.live.clockSure)){
     invalidate('祈愿依据已变化，请重新查询。');
    }
    if(model)display(b);

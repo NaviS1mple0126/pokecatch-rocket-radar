@@ -110,3 +110,19 @@ test('各地区登记与属性加成始终位于图鉴查询前，无折叠开�
  assert.match(panel,/各地区登记与属性加成[\s\S]*id="pc-dex-summary"/);
  assert.doesNotMatch(panel,/<details/);
 });
+
+test('图鉴缺项加入独立路闪/蛋闪愿望，实时核对账号和登记，不自动追踪',async()=>{
+ const c=ctx(),els=new Map(),get=id=>{if(!els.has(id))els.set(id,{});return els.get(id);};
+ vm.runInContext(fs.readFileSync(path.resolve(__dirname,'../wishlist.js'),'utf8'),c);
+ let snapshot=save({dex:{},mons:[],adv:{roadFamily:{roots:{25:25}}}}),adds=[],stored={road:[],egg:[]};
+ c.PCG_SAVE.read=()=>snapshot;c.PCG_NATIVE_NAVIGATION.read=()=>snapshot;
+ const w=c.PCG_WISHLIST;c.PCG_WISHLIST={...w,get:kind=>({ready:true,items:stored[kind]}),add:async(kind,scope,entry)=>{adds.push({kind,scope,entry});stored[kind].push(entry);return {ok:true};}};
+ const ui=c.PCG_DEX_OVERVIEW.connect(get,()=>assert.fail('不得自动切路闪'),{lookup:()=>assert.fail('不得追踪')});
+ get('pc-dex-mode').value='forms';get('pc-dex-region').value='all';get('pc-dex-stock').value='missing';get('pc-dex-search').value='25';
+ ui.pulse();assert.match(get('pc-dex-rows').innerHTML,/data-dex-wish="25" data-wish-kind="road" data-wish-mode="mon"/);
+ const click=(kind,mode,isTrusted=true)=>get('pc-dex-rows').onclick({isTrusted,target:{dataset:{dexWish:'25',wishKind:kind,wishMode:mode}}});
+ await click('road','mon',false);assert.equal(adds.length,0);
+ await click('road','mon');await click('egg','fam');assert.equal(adds.length,2);assert.equal(adds[0].entry.id,25);assert.equal(adds[1].entry.mode,'fam');assert.equal(adds[0].entry.origin,'dex');
+ assert.match(get('pc-dex-rows').innerHTML,/路闪·这只 ✓/);
+ snapshot={...snapshot,dex:{25:{shiny:true,n:1}}};await click('road','fam');assert.equal(adds.length,2);
+});

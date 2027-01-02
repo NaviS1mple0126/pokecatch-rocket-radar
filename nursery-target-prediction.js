@@ -377,13 +377,13 @@ const profileHas=(version,cap)=>version===build354&&Object.hasOwn(currentNeeds,c
 const exactProfile=version=>version===build354||refs.includes(version)||Object.hasOwn(extraProfiles,version);
 // 仅共享从已核实原始字节得到的静态结论；运行对象、账户、失败状态及授权留在各自 bind。
 const staticJobs=new Map(),rulesRevision='static-r3';
-async function inspect(bytes,build,onPartial){
+async function inspect(bytes,build,onPartial,strict=false,expectedSha=null,onDigest=null){
  if(!/^[a-f0-9]{10}$/.test(build)||!bytes?.byteLength||bytes.byteLength>MAX)return {};
  // 固定输入，避免计算摘要后调用者改变原 Uint8Array。
  const input=Uint8Array.from(new Uint8Array(bytes.buffer||bytes,bytes.byteOffset||0,bytes.byteLength));
  const hash=async x=>hex(await root.crypto.subtle.digest('SHA-256',x)),sha=await hash(input);
- if(!sha.startsWith(build))return {};
- const key=rulesRevision+':'+sha;
+ if(!sha.startsWith(build)||expectedSha&&sha!==expectedSha){if(strict)throw Object.assign(Error('缓存摘要与当前构建不一致'),{code:'PCG_STALE_SOURCE'});return {};}
+ if(onDigest)onDigest(sha);const key=rulesRevision+':'+sha;
  let job=staticJobs.get(key);
  const copy=p=>JSON.parse(JSON.stringify(p)),notify=(fn,value)=>{try{fn(copy(value));}catch{/* 诊断订阅不能影响规则核验。 */}};
  if(!job){
@@ -410,15 +410,14 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const candy640=root.PCG_NATIVE_CAPABILITIES?.candy640Proof?.(source,sha);if(candy640&&owned&&xp){early.candy640=candy640;early.candy=sha.slice(0,10);early.candyUse=early.candy;early.growth=early.candy;}
  const nature640=root.PCG_NATIVE_CAPABILITIES?.nature640Proof?.(source,sha);if(nature640&&owned){early.nature640=nature640;early.nature='nature-640-local-v1';}
  const purchase640=root.PCG_NATIVE_EXECUTION_COMPAT?.purchase640Proof?.(source,sha);if(purchase640&&nature640&&owned){early.naturePurchaseLocal=purchase640;early.naturePurchase640=true;}
- const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;
- const guest=root.PCG_NATIVE_NURSERY_GUEST?.sourceProof?.(source,sha);if(guest&&eggOutcome?.supportRate)early.nurseryGuest=guest;
- if(eggOutcome?.supportRate&&['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'].includes(sha))early.nurseryExecute='nursery-collect-640-v1';
+ const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;if(Object.keys(early).length)onPartial(early);
+ const modernNursery=eggOutcome?.supportRate&&await root.PCG_NATIVE_NURSERY_GUEST?.compatibleSource?.(source,sha,hash);
+ if(modernNursery){if(modernNursery.guest)early.nurseryGuest=modernNursery.guest;if(modernNursery.read&&modernNursery.wish){early.nurserySupportRead=modernNursery.read;early.nurseryWishRuntime=modernNursery.wish;}if(modernNursery.collect)early.nurseryExecute='nursery-collect-640-v1';}
  const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source,true);if(roadRng)early.roadRngRead=roadRng;
  early.roadRate=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRateSource?.(source)||false;
  const stageContract=root.PCG_NATIVE_PREDICTION_CONTRACT?.stageSource;
  if(stageContract)early.roadStage=stageContract(source,true)||false;
- const nativeHabitat=root.PCG_NATIVE_PREDICTION_CONTRACT?.habitatSource;
- if(nativeHabitat)early.roadHabitat=await nativeHabitat(source,hash)||false;
+ const nativeHabitat=root.PCG_NATIVE_PREDICTION_CONTRACT?.habitatSource;if(nativeHabitat)early.roadHabitat=await nativeHabitat(source,hash)||false;
  if(Object.keys(early).length)onPartial(early);
  // 选亲/产蛋与结果合同独立核实后，未来表无需等待交易、垫步或整包写合同。
  const readEgg=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg?.(source);
@@ -438,7 +437,7 @@ async function inspectSource(bytes,sha,hash,onPartial){
   return bounded.finally(()=>{open=false;if(timer!=null)root.clearTimeout(timer);});
  }
  const cosmeticJob=Promise.resolve().then(()=>padding?.cosmeticProfile?.(source)).catch(()=>null);
- await Promise.all([
+ await Promise.all([lane(async put=>{if(!legend)put('legendDepart',await root.PCG_NATIVE_LEGEND_DEPART?.adaptiveProof?.(source,hash));}),
   lane(async put=>{
    if(!nativePadding)return;
    const cosmetic=await cosmeticJob,projected=await padding?.quietProfile?.(source,nativePadding);
@@ -497,12 +496,12 @@ async function inspectSource(bytes,sha,hash,onPartial){
  if(profiles.egg)profiles.eggRead=profiles.egg;
  return profiles;
 }
-async function cachedBytes(env,url){
+async function cachedBytes(env,url,mirror=false){
  // only-if-cached cannot fall back to network. With a controlling Service Worker it could
  // still be intercepted, so use only an explicit local Cache Storage hit in that situation.
  let r;
  if(env.caches?.match)try{r=await env.caches.match(url,{ignoreVary:true});}catch{/* Cache Storage unavailable */}
- if(!r&&!env.navigator?.serviceWorker?.controller&&env.fetch)
+ if(!r&&!mirror&&!env.navigator?.serviceWorker?.controller&&env.fetch)
   try{r=await env.fetch(url,{mode:'same-origin',cache:'only-if-cached',redirect:'error',credentials:'same-origin'});}catch{return null;}
  return responseBytes(r,url);}
 async function responseBytes(r,url){
@@ -512,22 +511,25 @@ async function responseBytes(r,url){
  try{for(;;){const {done,value}=await reader.read();if(done)break;
    if(!value?.byteLength||(size+=value.byteLength)>MAX){await reader.cancel();throw Error('游戏脚本长度异常');}chunks.push(value);}}
  finally{reader.releaseLock();}
- const data=new Uint8Array(size);let offset=0;for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}return data;
+ if(size===0)throw Error('游戏脚本缺少正文');const data=new Uint8Array(size);let offset=0;for(const chunk of chunks){data.set(chunk,offset);offset+=chunk.length;}return data;
 }
-// 仅本机缓存确实缺失时，匿名恢复已经由当前页面确认的同源公开构建；不会发送账号、存档或凭据。
-async function publicBytes(env,url,build){
+// 仅匿名恢复当前脚本的公开字节。跨域只允许官方镜像访问主站，且另须完整 SHA。
+async function publicBytes(env,url,refresh,cross=false){
  if(typeof env.fetch!=='function'||typeof env.AbortController!=='function'||!env.setTimeout||!env.clearTimeout||env.navigator?.onLine===false)return null;
  const abort=new env.AbortController(),timer=env.setTimeout(()=>abort.abort(),30000);
  try{
-  const r=await env.fetch(url,{mode:'same-origin',cache:'default',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:abort.signal});
+  const r=await env.fetch(url,{mode:cross?'cors':'same-origin',cache:refresh?'reload':'default',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:abort.signal});
   if(!r?.ok)return null;const bytes=await responseBytes(r,url);if(!bytes)return null;
-  if(!hex(await env.crypto.subtle.digest('SHA-256',bytes)).startsWith(build))throw Error('公开源码摘要与当前构建不一致');
   return bytes;}catch(error){if(/响应不匹配|缺少正文|长度异常|摘要与当前构建不一致/.test(String(error?.message)))throw error;return null;}
  finally{env.clearTimeout(timer);}}
 function bind(url,ns){
  let parsed;try{parsed=new URL(url);}catch{return ()=>null;}
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
- if(!build||!origins.includes(parsed.origin)||parsed.origin!==root.location?.origin||parsed.search||parsed.hash||parsed.href!==url)return ()=>null;
+ // 官方 boot 首次加载失败时以 ?r=BUILD 重试；只接纳实际 boot 的十位标识，不传任意查询参数。
+ const bootRetry=/^\?r=[a-f0-9]{10}$/.test(parsed.search)&&parsed.search==='?r='+root.BUILD;
+ const page=root.location?.origin,mirror=parsed.origin!==page;if(!build||!origins.includes(page)||!origins.includes(parsed.origin)||mirror&&parsed.origin!==origins[0]||parsed.search&&!bootRetry||parsed.username||parsed.password||parsed.hash||parsed.href!==url)return ()=>null;
+ const tag=root.document?.currentScript,expectedSha=root.PCG_NATIVE_CAPABILITIES?.reviewedBundleSha?.(build,tag?.src===url?tag:null);if(mirror&&(!expectedSha||!/^[a-f0-9]{64}$/.test(expectedSha)||!expectedSha.startsWith(build))){const snapshot=()=>({build,phase:'mirror-proof',source:null,capabilities:[]});return Object.freeze(Object.assign(()=>null,{reason:()=>'镜像缺少此原包的完整摘要，请在游戏官网打开',snapshot,recheck:snapshot}));}
+ let mirrorReady=!mirror,verifiedSha=null;
  let profiles=null,localRoad=null,started=false,finished=false,disposed=false,epoch=0,problem=null;const requested=new Set(),verifiedAt=new Map();const seen=new Map(),changed=new Set(),missing=new Set();
  const supported=cap=>['legendDepart','berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome','xpRead','candyUse','nurseryExecute','nurseryGuest','ownedRoster','eggRead','tradeExecute','naturePurchase'].includes(cap)||Object.hasOwn(needs,cap)||Object.values(extraProfiles).some(p=>Object.hasOwn(p.needs,cap));
  const reviewed=cap=>['legendDepart','berryRenew','roadQuiet','paddingSpeed','evolutionSimpleRead','roadRngRead','eggOutcome','nurseryGuest'].includes(cap)?false:cap==='xpRead'?profileHas(build,'growth'):cap==='nurseryExecute'?profileHas(build,'egg'):cap==='candyUse'?profileHas(build,'candy'):cap==='ownedRoster'?profileHas(build,'growth'):cap==='tradeExecute'?exactProfile(build):profileHas(build,cap==='eggRead'?'egg':cap==='naturePurchase'?'nature':cap);
@@ -536,7 +538,7 @@ function bind(url,ns){
  const disputed=new Set(),observations=root.PCG_NATIVE_CAPABILITIES?.marketObservations();
  const reason=cap=>disputed.has(cap)?'确定性撮合与游戏回读不符，相关动作已暂停':disposed?'页面已卸载，旧核验不能授权':changed.has(cap)?'游戏运行模块已变化，刷新后重新核实':missing.has(cap)?'等待原生功能初始化或接口核实':reviewed(cap)?null:activeProfile(cap)?null:problem||(finished?'本功能的游戏规则未通过核验，暂时停用':started?'正在本机核实此版本的游戏规则':'等待核实此版本的游戏规则');
  // 初次加载可能早于游戏缓存落盘。前三次自动复查，之后按需重查，所有能力共用一次读取。
- let retryAt=0,manualRetryAt=0,misses=0,retryTimer=null,waitKind=null;
+ let retryAt=0,manualRetryAt=0,misses=0,retryTimer=null,waitKind=null,staleSource=false,sourceKind=null;
  function cancelRetry(){
   if(retryTimer!==null)root.clearTimeout(retryTimer);
   retryTimer=null;
@@ -556,27 +558,22 @@ function bind(url,ns){
   cancelRetry();
   const round=++epoch;started=true;waitKind=null;problem=null;captureEpoch();
   if(!root.crypto?.subtle){profiles={};finished=true;problem='浏览器无法验证本机游戏规则';return;}
-  let bytes;
-  try{bytes=await cachedBytes(root,url);}catch{if(!disposed&&round===epoch)problem='无法读取本机游戏缓存';}
-  if(disposed||round!==epoch)return;
-  if(problem){localRoad=null;if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;}
-  if(!bytes){
-   // 已知原包缓存缺失不是规则变化。只恢复已审查的路闪只读合同；执行权限仍独立核实。
-   if(!problem&&!localRoad)localRoad=root.PCG_NATIVE_PREDICTION_CONTRACT?.reviewedRoad?.(build)||null;
-   if(!problem&&root.PCG_NATIVE_PADDING_CONTRACT?.reviewedSpeedBuild?.(build)&&!profiles?.paddingSpeed){
-    const speed=await root.PCG_NATIVE_PADDING_CONTRACT?.cachedSpeedFallback?.(ns,build);
-    if(disposed||round!==epoch)return;
-    if(speed)profiles={...profiles,paddingSpeed:speed};
-   }
-   if(!problem)try{bytes=await publicBytes(root,url,build);}catch(error){if(!disposed&&round===epoch){localRoad=null;profiles={};problem=error.message;finished=true;}return;}
-   if(disposed||round!==epoch)return;if(!bytes){retry('cache',problem||'等待本机缓存或公开游戏脚本恢复',round);return;}
-  }
-  localRoad=null;if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;
-  // 规则不匹配不是缓存未就绪。保留已独立核实的能力，不重试或扩大授权。
-  try{const result=await inspect(bytes,build,p=>{if(!disposed&&round===epoch)profiles=p;});if(disposed||round!==epoch)return;profiles=result;}
-  catch(error){if(disposed||round!==epoch)return;if(error?.code==='PCG_VERIFY_BUSY'){retry('busy','本机正在核验其他构建',round);return;}
-   profiles||={};problem='本机游戏规则核验失败，相关功能暂时停用';}
-  finished=true;
+  const current=()=>!disposed&&round===epoch,drop=()=>{localRoad=null;if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;};
+  const scan=async (bytes,kind)=>{try{const result=await inspect(bytes,build,p=>{if(current()){mirrorReady=true;profiles=p;}},true,expectedSha,sha=>{if(current())verifiedSha=sha;});if(current()){mirrorReady=true;profiles=result;problem=null;sourceKind=kind;finished=true;}return true;}
+   catch(error){if(!current())return true;if(error?.code==='PCG_STALE_SOURCE'){staleSource=true;problem=error.message;drop();return false;}
+    if(error?.code==='PCG_VERIFY_BUSY')retry('busy','本机正在核验其他构建',round);else{profiles||={};problem='本机游戏规则核验失败，相关功能暂时停用';finished=true;}return true;}};
+  let bytes;try{bytes=await cachedBytes(root,url,mirror);}catch{if(current()){problem='本机游戏缓存响应异常';staleSource=true;}}
+  if(!current())return;
+  if(bytes){drop();if(await scan(bytes,'cache')||!current())return;}
+  // 空缓存可以保留独立核实的只读参考；坏缓存绝不能被解释为同版本，也不能永久堵住重查。
+  if(!mirror&&!staleSource&&!problem){
+   if(!localRoad)localRoad=root.PCG_NATIVE_PREDICTION_CONTRACT?.reviewedRoad?.(build)||null;
+   if(root.PCG_NATIVE_PADDING_CONTRACT?.reviewedSpeedBuild?.(build)&&!profiles?.paddingSpeed){const speed=await root.PCG_NATIVE_PADDING_CONTRACT?.cachedSpeedFallback?.(ns,build);if(!current())return;if(speed)profiles={...profiles,paddingSpeed:speed};}
+  }else drop();
+  // 主站 CORS 不可读时可向镜像当前域请求同路径；两者都必须通过同一完整 SHA，绝不使用代理。
+  try{bytes=await publicBytes(root,url,staleSource,mirror);if(!bytes&&current()&&mirror)bytes=await publicBytes(root,page+parsed.pathname+parsed.search,true);}catch(error){if(current()){problem=error.message;staleSource=true;drop();}bytes=null;}
+  if(!current())return;if(bytes){drop();if(await scan(bytes,staleSource?'revalidated':'public')||!current())return;}
+  retry('cache',problem||'等待本机缓存或公开游戏脚本恢复',round);
  }
  // 单轮核验跨异步读取期间冻结已初始化的接口身份；缺失接口可以首次初始化，已出现的不可偷偷换包。
  const epochRefs=new Map();
@@ -607,17 +604,16 @@ function bind(url,ns){
  }
  const resolve=(cap,current,observe=false)=>{
   if(disposed||ns!==current||!supported(cap))return null;
-  if(!observe)requested.add(cap);if(disputed.has(cap)||changed.has(cap))return null;
+  if(!observe)requested.add(cap);if(!mirrorReady){if(!observe&&!finished&&!started&&Date.now()>=retryAt)void verifyLocal();return null;}if(disputed.has(cap)||changed.has(cap)||growthGate?.supports(cap)&&(staleSource&&!sourceKind||finished&&!!problem))return null;
   if(root.PCG_NATIVE_CAPABILITIES?.rollout?.[cap]===false)return null;
   if(staleEpoch(cap)){changed.add(cap);return null;}
   // 只有实际消费入口使用此组合判定；浏览和预算仍可单独使用。两种证据必须来自同一已审查语义。
-  if(cap==='candyUse'){const curve=resolve('candy',current,observe);if(!curve)return null;
+  if(cap==='candyUse'){if(disputed.has('growth')||changed.has('growth')||root.PCG_NATIVE_CAPABILITIES?.rollout?.growth===false||staleEpoch('growth'))return null;const curve=resolve('candy',current,observe);if(!curve)return null;
    const pass=reviewed(cap)&&refs.includes(build)||resolve('growth',current,observe)===curve;
    if(pass&&!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return pass?curve:null;
   }
   const known=reviewed(cap);
   // 同一实际运行实例已经完成的独立静态证据不因重新载入存档而失效。
-// 新账号仍重新检查实际模块和授权；尚未完成的静态队列按需续核，旧异步回包不能授权。
   if(!known&&!observe&&!finished&&!started&&Date.now()>=retryAt)void verifyLocal();
   if(!known&&!activeProfile(cap))return null;
   // Scope is the captured namespace and actual module instances, NOT the user's save or
@@ -653,31 +649,34 @@ function bind(url,ns){
    if(!old){epochRefs.delete(cap);seen.set(cap,values);}if(!verifiedAt.has(cap))verifiedAt.set(cap,Date.now());return known?build:cap==='nurseryGuest'?'nursery-guest-640-v1':cap==='legendDepart'?'native-legend-depart-v1':cap==='berryRenew'?'native-berry-renew-v1':cap==='naturePurchase'&&!profiles?.naturePurchase&&profiles?.naturePurchaseLocal?(profiles.naturePurchase640?'nature-640-local-v1':'nature-local-v1'):cap==='nature'&&!profiles?.nature&&profiles?.natureLocal?'nature-local-v1':cap==='nurseryExecute'&&!profiles?.nurseryExecute&&profiles?.nurseryLocal?'nursery-local-v1':cap==='roadQuiet'?'native-road-quiet-v1':cap==='paddingSpeed'?'padding-speed-v1':cap==='evolutionSimpleRead'?'evolution-simple-v1':cap==='roadRngRead'?'road-rng-v1':cap==='eggOutcome'?'egg-outcome-v1':cap==='xpRead'?'xp-read-v1':cap==='ownedRoster'?'owned-read-v1':cap==='eggRead'&&typeof profiles[cap]==='object'?'native-read-v1':activeProfile(cap);
   }catch{missing.add(cap);return null;}
  };
- // 只读诊断按需生成，不把账户、个体、存档或授权票据跨世界暴露。
+ const blocked=cap=>disposed||!mirrorReady||staleSource&&!sourceKind||finished&&!!problem||disputed.has(cap)||changed.has(cap)||root.PCG_NATIVE_CAPABILITIES?.rollout?.[cap]===false;
+ const growthGate=root.PCG_NATIVE_EXECUTION_COMPAT?.createGrowthGate?.({blocked,rejected:k=>profiles?.[k]===false,stale:staleEpoch,hasStatic:k=>reviewed(k)||activeProfile(k)||seen.has(k),verify:(k,observe)=>resolve(k,ns,observe),revoke:k=>changed.add(k),getRefs:k=>k==='taste'?root.PCG_NATIVE_PREDICTION_CONTRACT?.tasteFeedRefs?.(ns):root.PCG_NATIVE_EXECUTION_COMPAT?.growthRefs?.(ns,k),observed:k=>root.PCG_NATIVE_EXECUTION_COMPAT?.growthObserved?.(ns,k)||k==='nature'&&root.PCG_NATIVE_PREDICTION_CONTRACT?.tasteFeedObserved?.(ns)});
  const snapshot=()=>{
   const capabilities=Object.entries(root.PCG_NATIVE_CAPABILITIES?.registry||{}).map(([capability,meta])=>{
-   const relevant=requested.has(capability)||disputed.has(capability);
+   const relevant=requested.has(capability)||disputed.has(capability)||growthGate?.used(capability);
    if(!disposed&&!relevant)return {capability,state:'idle',reason:'本页尚未使用此功能',nextStep:null,verifiedAt:null,build};
-   const modern=capability==='eggRead'&&!changed.has(capability)&&!disputed.has(capability)&&ns.CONFIG?.PENSION?.SUPPORT===2&&resolve('nurseryGuest',ns,true)&&resolve('eggOutcome',ns,true);
-   const proof=resolve(capability,ns,true)||modern,why=reason(capability);if(modern&&!verifiedAt.has(capability))verifiedAt.set(capability,Math.max(verifiedAt.get('nurseryGuest')||0,verifiedAt.get('eggOutcome')||0));
-   const invalid=disposed||disputed.has(capability)||changed.has(capability);
-   const dependency=capability==='candyUse'?['candy',...(reviewed(capability)&&refs.includes(build)?[]:['growth'])]:[];
+   const dependency=capability==='candyUse'?['candy',...(reviewed(capability)&&refs.includes(build)?[]:['growth'])]:capability==='naturePurchase'?['nature']:[];
+   const staticProof=resolve(capability,ns,true),modern=capability==='eggRead'&&!blocked(capability)&&ns.CONFIG?.PENSION?.SUPPORT===2&&resolve('nurseryGuest',ns,true)&&resolve('eggOutcome',ns,true);
+   const local=growthGate?.observed(capability);
+   const invalid=blocked(capability)||dependency.some(blocked),proof=!invalid&&(staticProof||modern||local),why=reason(capability);
+   if(local&&proof&&!verifiedAt.has(capability))verifiedAt.set(capability,Date.now());if(modern&&proof&&!verifiedAt.has(capability))verifiedAt.set(capability,Math.max(verifiedAt.get('nurseryGuest')||0,verifiedAt.get('eggOutcome')||0));
    const environment=changed.has(capability)||dependency.some(k=>changed.has(k)),waiting=missing.has(capability)||dependency.some(k=>missing.has(k));
    const state=proof?'verified':invalid||environment?'paused':waiting?'waiting':waitKind&&!started?waitKind:started&&!finished?'checking':finished?'paused':'pending';
    const nextStep=proof?meta.nextStep:state==='paused'?'保持暂停，核对规则或刷新游戏':state==='waiting'?'等待原生模块就绪，再复查当前操作':(state==='cache'||state==='busy')&&misses>3?'打开功能时复查，或稍后点击重新核验':'等候本机证据';
-   // 分项证据只说明可用路径，本次消费仍需对象、授权和回执全部通过。
-   const access=!proof?null:meta.kind==='read'?'read':capability==='naturePurchase'&&['nature-local-v1','nature-640-local-v1'].includes(proof)?(root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseBackground(ns)?'in-place':'open-shop'):['candyUse','nature','nurseryExecute','roadQuiet','berryRenew'].includes(capability)?'in-place':null;
+   const access=!proof?null:meta.kind==='read'?'read':capability==='naturePurchase'&&local?'in-place':capability==='naturePurchase'&&['nature-local-v1','nature-640-local-v1'].includes(proof)?(root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseBackground(ns)?'in-place':'open-shop'):['candyUse','nature','nurseryExecute','roadQuiet','berryRenew'].includes(capability)?'in-place':null;
    return {capability,state,access,reason:proof?(modern?'新版辅助位与蛋序预测合同已核实；特殊自动催果等现场另行核对':'规则和当前接口已核实'):why||dependency.map(reason).find(Boolean)||'等待原生证据',nextStep,verifiedAt:proof?verifiedAt.get(capability)??null:null,build};
   });
   const phase=disposed?'disposed':finished?'complete':started?'checking':waitKind||'idle';
-  return {build,capabilities,phase};
+  return {build,capabilities,phase,source:disposed?null:sourceKind};
  };
  // 静态证明可以共享；旧账户的时间、观察、回调和操作授权不可继承。运行模块失配不能靠切号解除。
  const scopeChanged=()=>{
   if(disposed)return;cancelRetry();epoch++;requested.clear();verifiedAt.clear();observations?.reset();
   if(!finished){started=false;misses=0;retryAt=0;manualRetryAt=0;waitKind=null;problem=null;}
  };
- const dispose=()=>{disposed=true;cancelRetry();epoch++;profiles=null;localRoad=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
+ const dispose=()=>{disposed=true;root.removeEventListener?.('online',wake);root.document?.removeEventListener?.('visibilitychange',wake);cancelRetry();epoch++;profiles=null;localRoad=null;observations?.reset();seen.clear();epochRefs.clear();verifiedAt.clear();};
+ const wake=()=>{if(stopped()||root.document?.hidden||waitKind!=='cache'||Date.now()<manualRetryAt)return;manualRetryAt=Date.now()+5000;void verifyLocal();};
+ const stopped=()=>disposed||finished||started;root.addEventListener?.('online',wake);root.document?.addEventListener?.('visibilitychange',wake);
  // 手动复查只唤醒等待缓存的轮次；不能抹掉真实失配或解锁变动过的接口。
  const recheck=()=>{const now=Date.now();if(!disposed&&!finished&&!started&&misses>0&&(now>=retryAt||waitKind==='cache'&&now>=manualRetryAt)){manualRetryAt=now+1500;void verifyLocal();}return snapshot();};
  const observeTrade=(account,raw,views,cfg)=>{
@@ -691,7 +690,7 @@ function bind(url,ns){
  const stageRefs={};const roadStage=()=>{
   const config=ns.CONFIG;if(!config)return null;
   if(!disposed&&!started&&!finished&&Date.now()>=retryAt)void verifyLocal();
-  if(!stageRefs.config&&ns.Adventure?.step&&ns.Adventure?.tick)Object.assign(stageRefs,{config,adventure:ns.Adventure,step:ns.Adventure.step,tick:ns.Adventure.tick});
+  if(!mirrorReady)return null;if(!stageRefs.config&&ns.Adventure?.step&&ns.Adventure?.tick)Object.assign(stageRefs,{config,adventure:ns.Adventure,step:ns.Adventure.step,tick:ns.Adventure.tick});
   if(disposed||config!==stageRefs.config||ns.Adventure!==stageRefs.adventure||ns.Adventure?.step!==stageRefs.step||ns.Adventure?.tick!==stageRefs.tick)return null;
   const P=root.PCG_NATIVE_PREDICTION_CONTRACT,p=roadProfile('roadStage'),w=P?.readStage(config,'ordinary-family-stage-v1');
   if(!w||p===false)return null;
@@ -703,15 +702,16 @@ function bind(url,ns){
  const roadRate=()=>{
   const config=ns.CONFIG;if(typeof config?.SHINY_RATE!=='number')return undefined;
   if(!disposed&&!started&&!finished&&Date.now()>=retryAt)void verifyLocal();
-  const p=roadProfile('roadRate');
+  if(!mirrorReady)return null;const p=roadProfile('roadRate');
   if(disposed||stageRefs.config&&config!==stageRefs.config||stageRefs.adventure&&ns.Adventure!==stageRefs.adventure||stageRefs.step&&ns.Adventure?.step!==stageRefs.step||stageRefs.tick&&ns.Adventure?.tick!==stageRefs.tick)return null;
   if(p&&resolve('roadRngRead',ns))return root.PCG_NATIVE_PREDICTION_CONTRACT.roadRateRead(ns,p);
   // 缺少缓存只保留旧数值的参考；规则明确不匹配不能继续旧预测。
   return config.SHINY_RATE===1/2048&&p!==false&&!(finished&&!problem)&&root.PCG_NATIVE_PREDICTION_CONTRACT.baselineStage(ns.Adventure)?'baseline':null;
  };
  const habitatReader=root.PCG_NATIVE_PREDICTION_CONTRACT?.createHabitatReader?.();
- const roadHabitat=(force=true)=>{if(disposed||!habitatReader||!ns.HABITATS)return undefined;return habitatReader.read(ns,roadProfile('roadHabitat'),force);};
- return Object.freeze(Object.assign(resolve,{reason,snapshot,recheck,dispose,scopeChanged,observeTrade,roadStage,roadRate,roadHabitat}));
+ const roadHabitat=(force=true)=>{if(disposed||!mirrorReady||!habitatReader||!ns.HABITATS)return undefined;return habitatReader.read(ns,roadProfile('roadHabitat'),force);};
+ const nurserySupportRead=demand=>root.PCG_NATIVE_NURSERY_GUEST?.supportRead?.({allowed:!disposed&&mirrorReady&&!changed.has('eggOutcome')&&!disputed.has('eggOutcome'),demand,resolve:()=>resolve('eggOutcome',ns),proof:()=>root.PCG_NATIVE_NURSERY_GUEST?.wishRuntime(ns,profiles?.nurseryWishRuntime,demand===true)?profiles?.nurserySupportRead:null,old:seen.get('eggOutcome'),missing:missing.has('eggOutcome'),references:()=>references('eggOutcome')})??null;
+ return Object.freeze(Object.assign(resolve,{nurserySupportRead,allowLive:cap=>growthGate?.allowLive(cap)===true,reason,snapshot,recheck,dispose,scopeChanged,observeTrade,roadStage,roadRate,roadHabitat,gameSource(){if(disposed)return null;if(!verifiedSha&&!expectedSha&&!started&&!finished&&Date.now()>=retryAt)void verifyLocal();return {url,sha:expectedSha||verifiedSha||null};}}));
 }
 root.PCG_GAME_COMPAT=Object.freeze({bind,inspect});
 })(typeof globalThis==='undefined'?this:globalThis);

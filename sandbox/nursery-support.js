@@ -131,7 +131,10 @@ function nurserySupportPreview(T, args = {}) {
       const count=(independent?g.S.wish?.n:g.S.pension.prep?.wishes)??0;
       if(!integer(count,0,Number.MAX_SAFE_INTEGER-horizon)||!integer(rank,0,6)) reject();
       const pool=g.wishGifts(rank), k=count+1;
-      if (!Array.isArray(pool)||!pool.length||pool.some(x=>!x||typeof x.key!=='string'||!Number.isFinite(x.w)||x.w<=0)||
+      const rewardKeys=new Set(['levels','hatch','egg','geode','money','rare-candy','exp-candy-big','berry-sitrus','golden-razz-berry','belue-berry','starf-berry']);
+      const validGift=x=>!!x&&rewardKeys.has(x.key)&&Number.isFinite(x.w)&&x.w>0&&
+        integer(x.n,1)&&((x.key==='geode')?integer(x.t,0,3):x.t==null);
+      if (!Array.isArray(pool)||!pool.length||pool.some(x=>!validGift(x))||
         !Number.isFinite(cooldown)||cooldown<0) reject();
       const total=pool.reduce((sum,x)=>sum+x.w,0);
       if(!Number.isFinite(total)||total<=0)reject();
@@ -202,7 +205,7 @@ function nurserySupportPreview(T, args = {}) {
               const boost=g.supportFor(lift.id,g.supportRank(lift)),effectiveRank=rank+boost;
               if(integer(boost,1,6)&&integer(effectiveRank,0,6)){
                 const alternative=g.wishGifts(effectiveRank);
-                if(Array.isArray(alternative)&&alternative.length&&alternative.every(a=>a&&Number.isFinite(a.w)&&a.w>0&&typeof a.key==='string')){
+                if(Array.isArray(alternative)&&alternative.length&&alternative.every(validGift)){
                   let threshold=g.fixedRoll('wish',k)*alternative.reduce((n,a)=>n+a.w,0);
                   const gift=alternative.find(a=>(threshold-=a.w)<0)||alternative[0],nextPrize={key:gift.key,n:gift.n,t:gift.t};
                   if(gift.key==='egg')Object.assign(nextPrize,eggForecast(k));

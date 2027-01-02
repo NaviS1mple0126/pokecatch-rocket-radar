@@ -53,6 +53,8 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
     return typeof key==='string'&&key.startsWith('pcg.roadPreferences.v1.')&&!result?.[key]?{...result,[key]:{autoTrack:true,roadMode:'automatic'}}:result;
   }} : storage } };
   else{const data={},memory={get:async key=>Object.fromEntries((Array.isArray(key)?key:[key]).map(k=>[k,data[k]])),set:async values=>Object.assign(data,structuredClone(values))};for(const method of ['bind','reselect']){const original=ctx.PCG_ROAD_PREFERENCES[method];ctx.PCG_ROAD_PREFERENCES[method]=opts=>original({...opts,storage:memory});}}
+  // Chrome fixture is attached after manifest scripts initialize; mirror real extension client initialization.
+  if(ctx.PCG_WISHLIST){const w=ctx.PCG_WISHLIST;ctx.PCG_WISHLIST={...w,...(ctx.chrome?w.createClient(ctx.chrome):{get:()=>({ready:true,items:[]})})};}
   ctx.PCG_SAVE.read = () => current;
   if (!realCapture) ctx.PCG_CAPTURE_OUTCOME.evaluate = () => ({ state: 'catch', label: '可捕获', reason: '合成可捕获候选', weight: 1 });
   const nextK = () => current.wildN > 200 ? 400 : 200;

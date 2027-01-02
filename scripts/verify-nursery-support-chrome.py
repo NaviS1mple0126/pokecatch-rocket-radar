@@ -21,7 +21,7 @@ const s=SAVE, gameTime=s.lastTick;window.readerCount=0;window.testSave=s;window.
 window.PCG_SAVE={raw:()=>JSON.stringify(s),read:()=>s,parse:JSON.parse};
 const names={1:'妙蛙种子',4:'小火龙',7:'杰尼龟',25:'皮卡丘',385:'基拉祈',494:'比克提尼',11:'铁甲蛹'};
 // 使用真实插件精灵命名与原生缩略图组件。
-window.PCG_NATIVE_NAVIGATION={nurseryStatus:()=>({scope:'1700000000:42|all',complete:true,lost:false,clockSure:true,gameTime,residents:window.liveTraining})};
+window.PCG_NATIVE_NAVIGATION={nurseryStatus:()=>({scope:'1700000000:42|all',complete:true,lost:false,clockSure:true,gameTime,nurseryRuleBuild:'SHA',residents:window.liveTraining})};
 window.PCG_RAID_POOL={identity:()=>'/bundle/app.js|SHA',openReader(raw){
  window.readerCount++;const iframe=document.createElement('iframe');iframe.hidden=true;iframe.src='/after/sandbox/raidlab.html';document.body.append(iframe);
  const ch=new MessageChannel(),id=crypto.randomUUID(),pending=new Map();let ix=0;
@@ -74,6 +74,16 @@ with sync_playwright() as pw:
      entry=page.locator('#pc-nursery-task-support-open')
      (entry if entry.count() else page.locator('#pc-support-preview > summary')).click()
     else:
+     # 390/560px 检查真实布局：可并列或自然换行，但不重叠、不超出概览容器。
+     assert page.locator('#pc-nursery-task-overview').is_visible()
+     assert page.locator('#pc-nursery-task-future').evaluate('(el)=>!el.open')
+     assert page.evaluate('''() => {
+       const a=document.querySelector('#pc-nursery-task-support-open').getBoundingClientRect(),
+         b=document.querySelector('#pc-nursery-task-future').getBoundingClientRect(),
+         box=document.querySelector('.pc-nursery-quick').getBoundingClientRect();
+       return (a.right<=b.left||b.right<=a.left||a.bottom<=b.top||b.bottom<=a.top)
+         && a.left>=box.left-1 && b.left>=box.left-1 && a.right<=box.right+1 && b.right<=box.right+1;
+     }''')
      page.locator('#pc-nursery-task-support-open').click()
      assert page.locator('#pc-nursery-task-home').is_hidden()
      assert page.locator('#pc-nursery-body').is_hidden()

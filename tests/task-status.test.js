@@ -20,6 +20,7 @@ test('任务栏只定位当前展示的业务，重复状态不写DOM，隐藏�
  assert.doesNotMatch(els.get('pc-tasks-list').html,/<script>/);assert.match(els.get('pc-tasks-list').html,/&lt;script&gt;/);
  const click=id=>els.get('pc-tasks-list').onclick({target:{closest:()=>({ours:true,getAttribute:()=>id})}});
  click('road');click('arbitrary');assert.deepEqual(opened,['road']);
- visible=false;ui.pulse();assert.equal(reads,2);visible=true;input=null;ui.pulse();assert.equal(els.get('pc-tasks').hidden,true);
+ visible=false;ui.pulse();assert.equal(reads,2);visible=true;input=null;ui.pulse();assert.equal(els.get('pc-tasks').hidden,false);assert.equal(els.get('pc-tasks-summary').textContent,'等待游戏同步');
+ input={scope:'x'};ui.pulse();assert.equal(els.get('pc-tasks-summary').textContent,'暂无运行任务');assert.equal(els.get('pc-tasks').hidden,false);
  click('road');assert.deepEqual(opened,['road']);
 });

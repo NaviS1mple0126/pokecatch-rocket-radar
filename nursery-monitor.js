@@ -56,6 +56,13 @@
     const body='<div id="pc-nursery-body"><p role="status">等待游戏实时状态</p></div>',support=root.PCG_NURSERY_SUPPORT_UI?.markup()||'';
     return root.PCG_NURSERY_TASK_UI?.markup(body,support)||body+support;
   }
+  // 首屏概览只使用已读取的原生槽位和时钟，不另起预测或后台模拟。
+  function overview(v){
+    if(v.kind!=='ready')return '<span>'+escape(v.why||names[v.kind]||names.wait)+'</span>';
+    const metric=(title,value,active=false)=>'<div class="pc-nursery-metric'+(active?' needs-attention':'')+'"><small>'+title+'</small><b>'+value+'</b></div>';
+    return metric('待领蛋',v.eggWait??'待核实',v.eggWait>0)+metric('孵化就绪',v.clock?v.eggs.filter(e=>e.ready===true).length:'待核实',v.clock&&v.eggs.some(e=>e.ready===true))+
+      metric('训练位',v.residents.length+'/'+v.slots)+metric('辅助位',int(v.supportCount)?v.supportCount+'/'+v.supportSlots:'待核实');
+  }
   function meter(value,label){return value===null?'': '<progress max="100" value="'+value+'" aria-label="'+escape(label)+'"></progress>';}
   function render(v,expanded=null,rowKey=(kind,row,i)=>kind+':'+i){
     if(v.kind!=='ready')return '<p class="pc-nursery-message" role="status">'+escape(v.why||names[v.kind]||names.wait)+'</p>';
@@ -82,14 +89,14 @@
     const helpers=save?.pension?.mons?.filter(r=>r.sup&&!r.lay);
     if(!Array.isArray(helpers)||!Number.isSafeInteger(live?.supportSlots)||helpers.length!==live.supportCount)return '祈愿预测';
     const labels=helpers.map(r=>species(r.mon?.id)+(r.mon?.shiny?' ✦':''));
-    if(['b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'].includes(root.PCG_RAID_POOL?.identity?.()?.split('|').pop())&&live.clockSure===true&&int(live.gameTime)&&[...(save.mons||[]),...save.pension.mons.map(r=>r.mon)].some(m=>m?.id===385)){
+    if(live.wishMode==='daily'&&live.clockSure===true&&int(live.gameTime)&&[...(save.mons||[]),...save.pension.mons.map(r=>r.mon)].some(m=>m?.id===385)){
       const date=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris'});
       const at=Math.max(save.wish?.at||0,save.pension.prep?.wishAt||0);
       if(int(at))labels.push(at&&date.format(at)===date.format(live.gameTime)?'祈愿已用 · 巴黎零点重置':'祈愿就绪');
     }
     if(!labels.length)return '辅助空位 '+live.supportSlots+' · 祈愿预测';
     // 仅在已核实构建/原生时钟下预估冷却；无需为了摘要加载原包。
-    if(helpers.some(r=>r.mon?.id===385)&&live.clockSure===true&&int(live.gameTime)&&root.PCG_RAID_POOL?.identity?.()?.split('|').pop()==='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'){
+    if(helpers.some(r=>r.mon?.id===385)&&live.clockSure===true&&int(live.gameTime)&&live.wishMode==='support'){
       const at=save.pension?.prep?.wishAt??0;if(int(at))labels.push(at+86400000<=live.gameTime?'祈愿就绪':'祈愿 '+duration(Math.min(86400000,at+86400000-live.gameTime)));
     }
     return labels.join(' · ');
@@ -127,7 +134,7 @@
           s=root.PCG_NATIVE_NAVIGATION.nurseryStatus();scope=nativeScope;verifiedSave=live;
         }
       }catch{/* 等待新的原生数据 */}
-      if(account!==scope){account=scope;expanded=null;keys.clear();}model=project(s,scope,Date.now(),targetFor,breedingFor);if(expanded&&!model.eggs.some(e=>e.uid===expanded))expanded=null;draw();const entry=$('pc-nursery-task-support-open')?.querySelector?.('span');if(entry){const text=supportSummary(verifiedSave,s);if(entry.textContent!==text){entry.textContent=text;entry.title=text;}}
+      if(account!==scope){account=scope;expanded=null;keys.clear();}model=project(s,scope,Date.now(),targetFor,breedingFor);if(expanded&&!model.eggs.some(e=>e.uid===expanded))expanded=null;draw();const summary=$('pc-nursery-task-overview');if(summary&&summary!==box){const content=overview(model);if(summary.innerHTML!==content)summary.innerHTML=content;}const entry=$('pc-nursery-task-support-open')?.querySelector?.('span');if(entry){const text=supportSummary(verifiedSave,s);if(entry.textContent!==text){entry.textContent=text;entry.title=text;}}
     }};
   }
   function centerMarkup(berryPanel='<section id="pc-berry-panel" role="tabpanel" aria-labelledby="pc-growth-berry" hidden></section>',berryIcon=growthIcon('berry','<span class="pc-growth-icon" aria-hidden="true">◆</span>','pc-growth-icon berry')){
@@ -181,5 +188,5 @@
     }
     return {pulse,tick:()=>task?.tick(),focusRanking,showNature:()=>choose('nature'),show:tab=>{if(tabs.includes(tab)){choose(tab);pulse(true);}}};
   }
-  const api={project,markup,render,bind,centerMarkup,centerBind,materialize,duration,supportSummary};root.PCG_NURSERY_MONITOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={project,markup,render,overview,bind,centerMarkup,centerBind,materialize,duration,supportSummary};root.PCG_NURSERY_MONITOR=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

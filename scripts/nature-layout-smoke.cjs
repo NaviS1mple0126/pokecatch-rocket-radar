@@ -50,6 +50,8 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
    const closed=!get('more').open&&get('picker').hidden&&!get('selected').hidden,bill=get('plan').textContent;
    const noCover=getComputedStyle(footer).position==='static'&&[get('custom'),get('choices'),get('target-label'),get('recommendation')].every(e=>!intersects(box(footer),box(e)));
    const quoteFits=get('plan').scrollWidth<=get('plan').clientWidth+1&&get('plan').scrollHeight<=get('plan').clientHeight+1;
+   const visibleCost=get('plan').querySelector('.pc-nature-cost'),costVisible=!!visibleCost&&box(visibleCost).height>0&&!visibleCost.closest('details')&&/购买共|原地购买共/.test(visibleCost.textContent);
+   if(!costVisible||!(get('start').compareDocumentPosition(get('settings'))&Node.DOCUMENT_POSITION_FOLLOWING)||fixture.querySelectorAll('#pc-nature-back').length!==1)throw Error('费用/确认应位于高级设置之前，且费用不折叠；返回栏唯一');
    const desktopWidth=innerWidth<1200||Math.abs(box(widget).width-550)<=2;
    ui.pulse(true);get('more').open=true;get('sequence').click();get('settings').open=true;
    const cards=[...get('forecast').querySelectorAll('button')];

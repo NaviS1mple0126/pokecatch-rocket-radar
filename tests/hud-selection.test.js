@@ -209,8 +209,7 @@ test('自动追踪关闭、离线准备、外部换章、回退或换号时不�
     h.elements.get('pc-list').rows.find(r => r.dataset.id === '1').onclick();
     if (mode === 'off') h.elements.get('pc-auto-track').onchange({ target: { checked: false } });
     if (mode === 'offline') {
-      h.ctx.PCG_OFFLINE_LAUNCHER.open = () => true;
-      h.elements.get('pc-offline-open').onclick();
+      h.lifecycle('pcg-boss-pad-hold',{detail:true});
     }
     // 先在临近范围形成来源计划，再改变外部条件，避免把初始地点当作外部换章。
     if (mode === 'chapter') {

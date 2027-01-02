@@ -38,6 +38,9 @@ async function exercise(mode){
  must(T.App.current==='map','进度页被抢占');
  // 真实 MAIN/Perf + 隔离世界事务：可见窗口失焦，用户原生授权仍在，自动准备无需重拨。
  controller.cancel();let actual=G.S,adv=actual.adv;adv.paused=false;for(let i=0;i<20;i++){const n=G.S.adv.nodes[G.S.adv.node];if(!G.S.adv.battle&&!n?.phenom&&['wild','heal','item','loot','chest','berry','candy'].includes(n?.type))break;T.Adventure.step();}actual=G.S;adv=actual.adv;
+ // 巨人用最低合法档、速度优先用最高档；不用再点原生调速或反复拨学习开关。
+ const nativeSpeed=mode==='giant'?Math.min(...T.CONFIG.SPEEDS):Math.max(...T.CONFIG.SPEEDS);
+ adv.speed=nativeSpeed;
  globalThis.Event=class{constructor(type){this.type=type}};
  let mono=0;globalThis.performance={now:()=>mono};document.hasFocus=()=>false;
  document.getElementById=id=>id==='pc-padding-speed-learning'?{checked:true}:id==='pc-padding-mode'?{value:mode}:null;
@@ -51,7 +54,18 @@ async function exercise(mode){
  must(learning.active,'失焦可见自动学习未启动 '+JSON.stringify({message:learning.message,phase:N.compatStatus(),page:T.App.current,node:adv.node,type:adv.nodes[adv.node]?.type}));
  must(['atk','capture','evo','intro','reward','alive','banner'].every(k=>prefs()[k]===false),'实际动画未临时关闭');
  learning.stop();await drain();must(JSON.stringify(prefs())===JSON.stringify(before)&&!Object.keys(stored).length&&JSON.stringify(G.S)===noWrite,'学习退出偏好或存档未原样恢复');
- return {mode,prearm,restarts,stepCount,target:{id:target.id,K:target.K},page:T.App.current,visibleUnfocusedLearning:true,prefsRestored:true};
+ // 同一原生账号，在未提交目标时玩家主动换到另一地区的普通地图；不沿用原路线。
+ const beforeSwitch=N.read(true),beforeScope=PCG_BERRIES.scope(beforeSwitch),destination=beforeSwitch.adv.chapter===83?0:83;
+ const sourceTrack={...target,origin:C.anchor(beforeSwitch),lastBase:beforeSwitch.wildN,restarted:false};
+ must(Number.isSafeInteger(sourceTrack.origin.accountRevision),'实际原生账号版本未取得');
+ must(T.Adventure.setChapter(destination),'实际原生换地图失败');
+ const afterSwitch=N.read(true);
+ must(beforeScope===PCG_BERRIES.scope(afterSwitch)&&beforeSwitch.wildN===afterSwitch.wildN,'换图改变真实K或背包');
+ let reads=0;const recheck=C.recheck(sourceTrack,()=>{reads++;return N.read(true);});
+ must(recheck.kind==='replan'&&reads===2,'原生同背包换地图不应硬暂停 '+JSON.stringify(recheck));
+ C.replan(sourceTrack,recheck.save);
+ must(sourceTrack.K===target.K&&sourceTrack.id===target.id&&sourceTrack.sourceReplanPending===true&&!sourceTrack.failure,'重规划改变原目标');
+ return {mode,prearm,restarts,stepCount,target:{id:target.id,K:target.K},page:T.App.current,visibleUnfocusedLearning:true,nativeSpeed,prefsRestored:true,sourceReplan:{from:beforeSwitch.adv.chapter,to:destination,K:sourceTrack.K,reads,noOldRouteCommit:true}};
 }
 const file=process.argv[2],raw=fs.readFileSync(file);
 for(const cacheMode of (process.argv[4]?[process.argv[4]]:['public-miss','hit']))for(const mode of (process.argv[3]?[process.argv[3]]:['giant','speed'])){

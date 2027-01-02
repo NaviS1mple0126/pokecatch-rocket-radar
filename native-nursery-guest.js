@@ -5,6 +5,64 @@ const hashes=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383
 const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128,eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const unique=a=>Array.isArray(a)&&a.every(uid)&&new Set(a).size===a.length;
 const ids=rows=>rows.map(x=>x.mon.uid),setEq=(a,b)=>unique(a)&&unique(b)&&a.length===b.length&&a.every(u=>b.includes(u));
+// 只读预览和真实写入分开核对。只读副本依赖前段原生规则与尾部启动/借用；
+// 调整界面标题不影响这些规则。任何未核实的业务代码变化均不据此开放写入。
+const nativeCores=Object.freeze({
+ '452ac2a3fa23f2a9956846d32e64f69225d332e99d5db012fd09bdc1c0cba0ce':'95b6422fe0',
+ 'd5df8e48d92d5cd456599c3fb300c53e68076b04ce881b627b35e32ae6b3f01f':'b24eef4629',
+ 'd79467aa395a14a4092b92ffdaf85f58fe4408185f59711b6d75e612f05cde5b':'5af94fde34',
+ '1adee0919db262d454a1223745c455b0df4966cb57a39e9b6e597efb01d21a02':'f69a4c4cb9'
+});
+const nativeTextProfiles=Object.freeze({
+ 'fec1eb39e2ddf699527b2c84f0dc6419da42b37f2c0c98357c82b2290b757e6f':'95b6422fe0',
+ 'f3503a82935c35bc6338031360bd05580dc6ae6d3fa29619e053cbf5101d979e':'b24eef4629',
+ '94f6d8ace9346bfb2bb43b2de49fc2a49c954f3f49714b2921aafc9d23046bed':'5af94fde34',
+ '34602560b024a0936bd26b24ac35ffbbf8c55acf8f7d7d101050f115e655f74e':'f69a4c4cb9'
+});
+// 原生函数组单独核对；仅凭蛋闪接口不能给祈愿预测作证。
+const wishProfiles=Object.freeze({
+ '95b6422fe0':'df3a715bef50c7a16c5a4e4eee92df8a53ac33e8667aea5f2786642bd6eae3b4',
+ 'b24eef4629':'41289b9c1c2c589585c1f3e0a249f96fba861419f625a902ca7d9fee1e2abf1f',
+ '5af94fde34':'6b8fabf5ad756fd6388f6bb7c90d30f0239e66102dd1eb52ce1dd62247de61fc',
+ 'f69a4c4cb9':'5c03e3e10317d0a6fee2af19258fad44c303b85fb5a942b71c8dc09afdca7154'
+});
+const wishRuntimeCache=new WeakMap();
+function wishRuntime(ns,expected,demand=false){
+ try{
+  const g=ns.Game;if(!expected||!g||!root.crypto?.subtle)return false;
+  const keys='supportKey supportRank supportFor supportBlock supportLeft penOpen wishGifts fixedRoll capFor roadLast godOut sandbox time supportLift supportCopy supportId penWish twinRate supportAim nativeHome homeHere homeKey isDup eggReady canLay pensionHasDitto getMon makeWish'.split(' ');
+  if(g.wishMon)keys.push('wishMon','wishRank','wishLeft','supportOf');
+  const rows=keys.map(k=>[k,g[k]]);
+  rows.push(['Tower.eggList',ns.Tower?.eggList],['Underground.giveGeode',ns.Underground?.giveGeode],['FORMS.regionOf',ns.FORMS?.regionOf],['FORMS.single',ns.FORMS?.single],['SPECIALS.noShiny',ns.SPECIALS?.noShiny]);
+  if(rows.some(([k,f])=>typeof f!=='function'&&!(k==='penWish'&&typeof g.wishMon==='function')))return false;
+  const refs=[ns.CONFIG?.PENSION,ns.CONFIG?.PENSION?.SUPPORTS,ns.Tower,ns.Underground,ns.FORMS,ns.SPECIALS,...rows.map(row=>row[1])];
+  const previous=wishRuntimeCache.get(g);
+  if(previous?.expected===expected&&refs.length===previous.refs.length&&refs.every((f,i)=>f===previous.refs[i]))return previous.ok;
+  if(!demand)return false;
+  const checked={expected,refs,ok:false};
+  wishRuntimeCache.set(g,checked);
+  const msg=JSON.stringify(rows.map(([k,f])=>[k,typeof f==='function'?Function.prototype.toString.call(f):null]));
+  void root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(msg)).then(bytes=>{
+   checked.ok=Array.from(new Uint8Array(bytes),x=>x.toString(16).padStart(2,'0')).join('')===expected;
+  },()=>{});
+ }catch{/* 原生规则尚未完成核对 */}
+ return false;
+}
+async function compatibleSource(s,sha,hash){
+ if(hashes.has(sha))return {guest:sourceProof(s,sha),read:wishProfiles[sha.slice(0,10)]?sha:null,wish:wishProfiles[sha.slice(0,10)]||null,collect:true};
+ if(typeof s!=='string'||s.length>12000000||!/^[a-f0-9]{64}$/.test(sha)||typeof hash!=='function')return null;
+ const start=s.indexOf('.Screens='),end=s.indexOf('.FriendLend=');
+ if(start<0||end<=start||s.indexOf('.FriendLend=',end+1)!==-1)return null;
+ const enc=new TextEncoder(),prefix=s.slice(0,start),tail=s.slice(end);
+ const key=await hash(enc.encode(JSON.stringify([prefix,tail])));
+ if(!nativeCores[key])return null;
+ // 仅 14 个普通文本节点允许换文案；HTML、模板插值、函数、云端写入均按完整字节核对。
+ const text=s.slice(start,end).replace(/(\.textContent=")([\p{L}\p{N} .,!?…’:+–—-]{1,80})"/gu,'$1#"');
+ const textKey=await hash(enc.encode(prefix+text+tail.trimEnd())),profile=nativeTextProfiles[textKey];
+ const ref=profile===nativeCores[key]&&Array.from(hashes).find(h=>h.startsWith(profile));
+ const guest=ref?sourceProof(s,ref):null;
+ return {guest,read:ref?sha:null,wish:ref?wishProfiles[profile]:null,collect:!!guest};
+}
 function sourceProof(s,sha){
  try{
   if(!hashes.has(sha)||typeof s!=='string')return null;
@@ -21,7 +79,7 @@ function sourceProof(s,sha){
  }catch{return null;}
 }
 function runtime(ns,p){
- try{const g=ns.Game;return !!p&&ns.CONFIG.PENSION.SUPPORT===2&&Object.keys(p).every(k=>typeof g[k]==='function'&&g[k].name===p[k].name&&p[k].tail.startsWith(Function.prototype.toString.call(g[k])))&&root.PCG_NATIVE_EXECUTION_COMPAT.saveHooks(g)!==null&&g.inSandbox()===false;}
+ try{const g=ns.Game;const ok=!!p&&ns.CONFIG.PENSION.SUPPORT===2&&Object.keys(p).every(k=>typeof g[k]==='function'&&g[k].name===p[k].name&&p[k].tail.startsWith(Function.prototype.toString.call(g[k])))&&root.PCG_NATIVE_EXECUTION_COMPAT.saveHooks(g)!==null&&g.inSandbox()===false;if(ok&&typeof g.wishMon==='function')root.PCG_NATIVE_NURSERY_STRATEGY?.primeRuntime?.(ns);return ok;}
  catch{return false;}
 }
 function layers(ns,s){
@@ -112,5 +170,12 @@ function forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate=n
   return {known:true,source:'native-local',conditional:true,...(candidate?{candidateUid:candidate.uid}:{}),eggIndex:p.laid,boostQueued:p.bx??0,horizon,rows,actualParentUid:rows[0]?.opportunities[0]?.uid,sd,layoutKey:JSON.stringify([layers.map(x=>[x.mon.uid,x.mon.id,x.mon.shiny]),supports.map(x=>[x.mon.uid,x.mon.id,g.supportRank(x.mon),x.mon.shiny]),sd,twinChance])};
  }catch{return fail('新版未来蛋预览待核实');}
 }
-root.PCG_NATIVE_NURSERY_GUEST=Object.freeze({sourceProof,runtime,act,forecast,layers,supportCandidate,supportReplacement});
+// 摘要重绘只读取已核实证据；显式查询才启动核验，且不能绕过运行对象或镜像变更。
+function supportRead({allowed,demand,resolve,proof,old,missing,references}){
+ if(!allowed)return null;
+ if(demand)return resolve()?proof()||null:null;
+ const p=proof();if(!p||!old||missing)return null;
+ try{const refs=references();return old.every((f,i)=>f===refs[i])?p:null;}catch{return null;}
+}
+root.PCG_NATIVE_NURSERY_GUEST=Object.freeze({sourceProof,compatibleSource,supportRead,wishRuntime,runtime,act,forecast,layers,supportCandidate,supportReplacement});
 })(typeof window!=='undefined'?window:globalThis);

@@ -50,6 +50,11 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     }
     function point(key='start',minHeight=32){const el=typeof key==='string'?get(key):key,r=el.getBoundingClientRect(),hit=document.elementFromPoint(r.x+r.width/2,r.y+r.height/2);return {x:r.x+r.width/2,y:r.y+r.height/2,clickable:!el.disabled&&inClip(el)&&r.height>=minHeight&&(hit===el||el.contains(hit))};}
     function firstScreen(){return ['target','policy-open','budget','start'].every(k=>inClip(get(k)))&&scroller.scrollTop===0&&point().clickable;}
+    function policyFlow(){
+      get('policy-open').click();const panel=get('policy-panel'),r=panel.getBoundingClientRect(),q=get('budget').getBoundingClientRect();
+      const ok=!panel.hidden&&getComputedStyle(panel).position==='static'&&r.bottom<=q.top+1&&panel.scrollWidth<=panel.clientWidth+1;
+      get('policy-close').click();return ok;
+    }
     async function stickyStop(){
       get('breakdown').open=true;
       scroller.scrollTop=scroller.scrollHeight;
@@ -103,6 +108,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     ui.pulse();await drive(5);
     const initial=!get('ranked').checked&&!get('shiny').checked&&!get('legend').checked;
     const list=get('list'),singleRoster=!get('list-team')&&!get('list-all')&&!get('sort')&&!get('filter-open');
+    if(!(get('search').compareDocumentPosition(get('inventory-open'))&Node.DOCUMENT_POSITION_FOLLOWING)||!(get('inventory-open').compareDocumentPosition(get('list'))&Node.DOCUMENT_POSITION_FOLLOWING))throw Error('检索和筛选应先于库存摘要与名单');
     const hiddenStock=get('inventory-panel').hidden,summaryStock=inClip(get('stock-summary'))&&get('stock-summary').textContent==='经验糖 200 · 神奇 50';
     const rows=[...list.querySelectorAll('.pc-candy-row:not(:disabled)')];
     const firstIds=rows.slice(0,7).map(r=>r.dataset.uid).join(',')==='fixture-0,candy-layout-fixture,team-fixture-1,team-fixture-4,team-fixture-5,fixture-1,team-fixture-3';
@@ -143,7 +149,7 @@ module.exports=async function({call,game,controls,sourceSession,delay}){
     // Ordinary team battle is a stable, clickable quote but never opens a native grant.
     const waitingLabel=get('start').textContent.includes('等待战斗间隙');
     get('start').click();await drive(2);const syntheticSafe=arms===0&&actions.length===0;
-    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const p=point(),initialHotZone=firstScreen();
+    await new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)));const p=point(),initialHotZone=firstScreen();if(!policyFlow())throw Error('策略对比覆盖了报价或超出面板');
     return {bill,invalid,waitingLabel,syntheticSafe,initialHotZone,settingsSeparate,settingsReturn,point:p,fits:wrap.scrollWidth<=wrap.clientWidth+1&&body.scrollWidth<=body.clientWidth+1};};
     return {initial,singleRoster,hiddenStock,summaryStock,firstIds,fiveVisible,gray,multi,resetScroll,rowPoint:point(second)};
 

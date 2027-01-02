@@ -95,7 +95,7 @@ test('主入口明确选取目标后暂停和取消不能偷偷恢复自动补�
  const h=boot(),get=id=>h.elements.get('pc-'+id);h.setSave({...h.snapshot(),mons:[]});h.tick();
  get('road-search').value='25';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
  const row=get('road-target-results').rows.find(r=>r.dataset.id==='25');assert.ok(row&&!row.disabled);row.onclick();h.tick();
- assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);assert.equal(get('road-task-more').textContent,'停止追踪');
+ assert.equal(get('auto-track').checked,true);assert.match(get('track').innerHTML,/皮卡丘/);assert.equal(get('road-task-stop').textContent,'停止追踪');
  get('road-task-pause').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.match(get('track').innerHTML,/皮卡丘/);
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
 });
@@ -139,7 +139,7 @@ test('自动补图鉴等待安全候选时也有常驻暂停/停止，停止不�
  const h=boot({empty:true,storage:{get:async()=>({}),set:async()=>{}}}),get=id=>h.elements.get('pc-'+id);
  await new Promise(setImmediate);h.tick();assert.equal(get('road-task-actions').hidden,true);
  get('road-auto-recommend').onclick();h.tick();assert.equal(get('auto-track').checked,true);
- assert.equal(get('road-task-actions').hidden,false);assert.equal(get('road-task-stop').disabled,false);assert.equal(get('road-task-more').textContent,'停止补图鉴');assert.equal(get('road-task-stop').textContent,'确认停止');assert.match(get('road-task-confirm-message').textContent,/确认停止自动补图鉴/);
+ assert.equal(get('road-task-actions').hidden,false);assert.equal(get('road-task-stop').disabled,false);assert.equal(get('road-task-stop').textContent,'停止补图鉴');assert.match(get('road-task-stop').title,/停止自动补图鉴/);
  get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);assert.equal(get('road-task-actions').hidden,true);
  h.ready();h.tick();assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
 });
@@ -523,4 +523,24 @@ test('已经安装但从未提交的固定目标错过K，核对入包后继续�
   h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),reason==='missed');
   assert.equal(h.api.record.id,h.id);assert.equal(h.api.record.count,0);
  }
+});
+
+test('已暂停的未提交来源异常：主界面继续按钮直接核对原K与指定物种，无需取消再搜',async()=>{
+ const ctx=load(),scope=ctx.PCG_BERRIES.scope(save({})),key='pcg.roadPreferences.v1.'+scope,data={};let realRecheck,fail=true;
+ const h=boot({paddingVerified:true,storage:{get:async k=>({[k]:plain(data[k]??null)}),set:async v=>Object.assign(data,plain(v))},setup(c){
+  realRecheck=c.PCG_TRACKING_CONTROLLER.recheck;
+  c.PCG_TRACKING_CONTROLLER.recheck=(t,r)=>fail?{kind:'unsafe',save:r()}:realRecheck(t,r);
+ }});
+ const get=id=>h.elements.get('pc-'+id);const s=h.snapshot();
+ h.setSave({...s,accountRevision:1,adv:{...s.adv,node:1,runs:10,nodes:Array(10).fill({type:'wild'}),paddingRuleVerified:true}});
+ await new Promise(setImmediate);h.tick();
+ get('road-search').value='25';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
+ get('road-target-results').rows.find(r=>r.dataset.id==='25').onclick();h.tick();await new Promise(setImmediate);
+ const K=data[key].reservation.K;
+ h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,node:0}});h.tick();await new Promise(setImmediate);h.tick();
+ assert.equal(get('auto-track').checked,false);
+ assert.equal(get('road-task-pause').textContent,'重新核对并继续');
+ fail=false;get('road-task-pause').onclick();h.tick();await new Promise(setImmediate);h.tick();
+ assert.equal(get('auto-track').checked,true);assert.equal(data[key].reservation.K,K);assert.equal(data[key].reservation.id,25);assert.equal(data[key].reservation.paused,'');
+ assert.deepEqual(h.actions,[]);
 });

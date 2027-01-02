@@ -692,7 +692,71 @@ function candyLocalRuntime(ns,proof){
   return candyGameKeys.every(k=>evoSource(['S','savedAt','saveFailed'].includes(k)?Object.getOwnPropertyDescriptor(g,k)?.get:g[k])===proof.game[k]);
  }catch{return false;}
 }
-const api=Object.freeze({inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseBackground,naturePurchaseControl,purchase640Proof,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+// 当前页面的小型能力摘要：只验证该操作用到的原生入口及其依赖，不要求下载同一份 app。
+// 方法替换立即作废；异步摘要不会将旧对象的结论带回新对象。配置、目标、背包、账号及落盘仍由每次操作核对。
+const growthSurfaces={
+ candy:{Game:[...candyGameKeys,'fixedRoll','levelUp','gainXp','levelEvolution','itemEvolutions','evolveMon','addItem','baseXp','levelXp','levelCap'],STORY:['regionOf','levelCap']},
+ berry:{Game:['useBuffBerry','itemCount','buff','buffFull','time','save','S','addItem'],Roaming:['boost']},
+ shop:{Game:purchaseGameKeys,Tower:purchaseTowerKeys,'Screens.tower':['render'],STORY:['regionUnlocked']},
+ evolution:{Game:[...evoGameKeys,'levelEvolutions','capFor','shinyDexIds','shinyGot'],FORMS:evoFormsKeys,DAYTIME:['matches']}
+};
+const growthSums={"candy":["f782dfe316e9db02a9aab5a79137c87ec8f07f3e5910b5c271044a67cc0ffe81","a86731b80871a3a78057831b4b4dcca365474ec35e0d7e1433ff32d5c052b650","83b515effd24b5ea11166abf693649c7919b4d0737c8a278571163520f292de2","40fe20e1d48f51eb4e42d042abc1a4f4474cd422beebf9c206439cd802fe8de5"],"berry":["252e08bf4b7ff30b4fd14ce1e2d59c91c36dad935d46a49c8e7922b76383fe23","1484b5ab0ea04ab2738cc9fc97eeaea04dd3f18d9f2972afe63c6066c6afee1e","6e5e419ca509abc806c9a6069d3378451115824ceaf794b07232506aa4ebcc49","861fb3e328a823051a44eaf35d44770bf6895fc36aeafc46206fc473167221bd"],"shop":["d693ef0a48c20da99274d73077c196369a67eff058fa08e087b423158efc3a5a","375bbfce1f2b41129db04c0e2278cc69535f85161d78d308ee7113861a213035","fd3843504dceb165ac342038383be29254f8ad0ae23f08b877238a4a1e1d7bda","01f71482bbf1267f6bfcfa0731cd035a6575abbb1a4a16716a4328bb6bb51e6a"],"evolution":["1b19e438e92826edef640c12784d210903e2192f30dacf10ed150facb83752c7","a6724ba866364d8c6b4769711310cbef1be568a2a812bcaa109133409befb064","7deffc3cd8ef53472429d73fcd81e3d5a87aee5773a6f665c7599c59f70ce18b","3c6f9bab2e57a0fbc4fec8247f567a7d5656e6413ae28fe78a3e2e33b5a03abb"]};
+function growthSurface(ns,key){
+ if(!Object.hasOwn(growthSurfaces,key))return null;
+ const out=[];
+ for(const [owner,fields] of Object.entries(growthSurfaces[key])){
+  const api=owner==='Screens.tower'?ns?.Screens?.tower:ns?.[owner];if(!api)return null;
+  for(const k of fields){const fn=nurseryGetters.has(k)?Object.getOwnPropertyDescriptor(api,k)?.get:api[k];if(typeof fn!=='function')return null;out.push(fn);}
+ }
+ return out;
+}
+const liveGrowth=new WeakMap();
+function growthLive(ns,key){
+ try{
+  const g=ns?.Game;if(!g||g.inSandbox?.()!==false||g.saveFailed!==false||typeof root.crypto?.subtle?.digest!=='function')return null;
+  if(key==='shop'&&(!Object.isFrozen(ns.CONFIG?.TOWER?.SHOP)||!Array.isArray(ns.CONFIG?.TOWER?.SHOP)))return null;
+  const refs=growthSurface(ns,key);if(!refs)return null;
+  let byKey=liveGrowth.get(ns);if(!byKey)liveGrowth.set(ns,byKey=new Map());
+  const old=byKey.get(key);
+  if(old&&refs.length===old.refs.length&&refs.every((f,i)=>f===old.refs[i])&&(!old.retryAt||Date.now()<old.retryAt))return old.state;
+  const row={refs,state:'checking'};byKey.set(key,row);
+  const text=JSON.stringify(refs.map(evoSource));
+  if(text.length>131072){row.state=null;return null;}
+  root.crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)).then(b=>{row.state=growthSums[key]?.includes(hex(b))?'ready':null;},()=>{row.state=null;row.retryAt=Date.now()+2000;});
+  return row.state;
+ }catch{return null;}
+}
+// 诊断只观察业务入口实际用过的能力，不触发未打开模块的昂贵检查。
+function growthObserved(ns,cap){
+ const k={berryRenew:'berry',candy:'candy',growth:'candy',candyUse:'candy',naturePurchase:'shop',evolution:'evolution'}[cap];
+ try{const row=liveGrowth.get(ns)?.get(k),refs=k&&growthSurface(ns,k);
+  return row?.state==='ready'&&!!refs&&refs.length===row.refs.length&&refs.every((f,i)=>f===row.refs[i]);
+ }catch{return false;}
+}
+// 独立活体合同不得覆盖镜像完整摘要、明确来源异常、禁用或已撤销权限。
+// 已有静态合同的运行时失败必须保留；没有对应旧整包合同才走独立能力。
+const liveCaps=Object.freeze({candy:'candy',growth:'candy',candyUse:'candy',berryRenew:'berry',naturePurchase:'shop',evolution:'evolution',nature:'taste'});
+const liveSupported=cap=>Object.hasOwn(liveCaps,cap);
+function createGrowthGate({blocked,rejected,stale,hasStatic,verify,getRefs,revoke,observed}){
+ const liveRefs=new Map();
+ function allowLive(cap,observe=false){
+  if(!liveSupported(cap))return false;
+  // candyUse 由原生糖果及批量培养共同证明；购买亦不得由只读授权继承。
+  const dependencies=cap==='candyUse'?['candy','growth']:cap==='naturePurchase'?['nature']:[];
+  for(const k of [cap,...dependencies]){
+   if(blocked(k)||rejected(k))return false;
+   if(stale(k)){revoke(k);return false;}
+   if(k!=='candyUse'&&hasStatic(k)&&!verify(k,observe))return false;
+   const own=getRefs(liveCaps[k]),old=liveRefs.get(k);
+   if(old&&(!own||old.length!==own.length||old.some((v,i)=>v!==own[i]))){revoke(k);return false;}
+   if(!observe&&!old&&own)liveRefs.set(k,own);
+  }
+  return true;
+ }
+ // 诊断仅回读当前已观测结果；不启用新权限、不主动重新计算。
+ return Object.freeze({allowLive,supports:liveSupported,used:cap=>liveRefs.has(cap),observed:cap=>allowLive(cap,true)&&observed(cap)});
+}
+const api=Object.freeze({createGrowthGate,growthObserved,growthLive,growthRefs:growthSurface,inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseBackground,naturePurchaseControl,purchase640Proof,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
-if(typeof module==='object'&&module.exports)module.exports={...api,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor,towerPurchaseUi,candyContext,candyGameKeys};
+if(typeof module==='object'&&module.exports)module.exports={...api,growthSurface,growthSurfaces,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor,towerPurchaseUi,candyContext,candyGameKeys};
 })(globalThis);

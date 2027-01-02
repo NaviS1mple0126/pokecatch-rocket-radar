@@ -92,11 +92,13 @@
       if (!route) return null;
       return { ...row, ...route, K, tier, entries: route.entries, entryPool: route.entries, contextKey,
         scope: track.scope, returnChapter: track.returnChapter, lastBase: base, origin: track.origin && { ...track.origin }, restarted: false,
-        manual: row.id === track.id && !!track.manual, automaticFallback:row.id===track.id&&track.automaticFallback===true, fixedTarget:track.fixedTarget===true,allowRandom:track.allowRandom===true, queueTarget: !!track.queueTarget,
+        manual: row.id === track.id && !!track.manual, automaticFallback:row.id===track.id&&track.automaticFallback===true,wishlistTarget:row.id===track.id&&track.wishlistTarget===true, fixedTarget:track.fixedTarget===true,allowRandom:track.allowRandom===true, queueTarget: !!track.queueTarget,
         captureBefore: row.id === track.id ? track.captureBefore : root.PCG_CAPTURE_OUTCOME.snapshot(save, { id: row.id, K }),
         riskPaused: false, sourceReplanPending:false,
         handoffPending: false,
-        paddingHandedOff: !!track.paddingHandedOff,
+        // 已核实新来源并产生同目标新路线后，交由垫步控制器按新路线距离重新判断。
+        // 普通临近目标交接仍保留，不能借重新择路强行赶路。
+        paddingHandedOff: !!track.paddingHandedOff&&!track.sourceReplanPending,
         deferred: !route.natural&&route.entryK - base > lead,
         shinyPriority: row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * route.probability };
     }

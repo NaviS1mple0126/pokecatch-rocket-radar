@@ -236,9 +236,13 @@ test('性格预测是养成基地独立子页，只在打开时读取自有库�
   h.node('nature-recommendation').onclick({target:{closest:()=>({dataset:{natureRole:'support'}})}});
   assert.match(h.node('nature-recommendation').innerHTML,/辅助.*悠闲/);assert.doesNotMatch(h.node('nature-recommendation').innerHTML,/固执/);
   assert.equal(native.requests.length,readsBeforeRole);assert.equal(h.node('nature-flavor').value,'');
-  ns.Clock.sure=false;h.advance();assert.equal(h.node('nature-start').disabled,true);assert.match(h.node('nature-current').textContent,/待核实|不可核实/);assert.match(h.node('nature-plan').textContent,/重新读取/);
-  h.node('nature-refresh').onclick();assert.match(h.node('nature-inventory-note').textContent,/暂未读完/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暂无符合条件/);
+  const beforeClock=JSON.stringify(s.items),consumes=()=>native.requests.filter(r=>['natureArm','natureAct'].includes(r.command)).length,beforeRequests=consumes();
+  ns.Clock.sure=false;h.advance();assert.equal(h.node('nature-start').disabled,true);assert.match(h.node('nature-current').innerHTML,/暴飞龙/);
+  assert.equal(native.bridge.natureStatus({uid:'y',scope:native.bridge.liveScope(),horizon:1}).safe,false);
+  h.node('nature-refresh').onclick();assert.match(h.node('nature-list').innerHTML,/暴飞龙/);assert.doesNotMatch(h.node('nature-list').innerHTML,/暂无符合条件/);
+  assert.equal(consumes(),beforeRequests);assert.equal(JSON.stringify(s.items),beforeClock);
   ns.Clock.sure=true;h.advance();assert.match(h.node('nature-list').innerHTML,/暴飞龙/);
+  assert.equal(native.bridge.natureStatus({uid:'y',scope:native.bridge.liveScope(),horizon:1}).safe,true);
   // Move the user's shiny to actual nursery storage. Search finds it even with completed taste, but cannot authorize feeding.
   s.mons=s.mons.filter(x=>x.uid!=='y');m.taste={h:'atk',up:{spa:25},n:19,sw:{}};s.pension.mons.push({mon:m,candy:0});
   h.node('nature-back').onclick();filter.value='all';search.value='373';h.node('nature-shiny').checked=true;filter.onchange();
@@ -314,16 +318,19 @@ test('真实 content 首页神兽卡低频刷新，切号/失联/隐藏防旧数
 test('真实今日页展示当期限时活动，按北京时间标记截止；隐藏、跨期与切号清空，不自动参与',()=>{
  const h=dailyFixture(),t=Date.parse('2026-12-29T04:00:00Z');h.setDay(t);
  h.setLegends({normal:0,chroma:0,normalUnknown:false,chromaUnknown:false,events:[
-   {kind:'arceus',boss:493,phase:'capture',until:t+3e3},{kind:'mega',boss:73821,phase:'chroma',until:t+864e5}]});
+   {kind:'arceus',boss:493,phase:'capture',until:t+3e3},{kind:'mega',boss:73821,phase:'chroma',until:t+864e5},
+   {kind:'fete200',phase:'eligible',ready:3,claimed:1,total:6,until:t+2*864e5}]});
  h.node('launcher').onclick();h.advance();
  assert.ok(h.node('today-group-active'));assert.equal(h.node('today-event-mega').hidden,false);assert.equal(h.node('today-event-arceus-label').textContent,'阿尔宙斯');
  assert.equal(h.node('today-event-arceus-status').textContent,'可捕获阿尔宙斯');
  assert.match(h.node('today-event-arceus-detail').textContent,/捕获阶段/);
+ assert.equal(h.node('today-event-fete200').hidden,false);assert.equal(h.node('today-event-fete200-status').textContent,'3 个地区可领奖');
+ assert.match(h.node('today-event-fete200-detail').textContent,/已领 1\/6/);
  assert.equal(h.node('today-event-mega-label').textContent,'传说超级团体战');assert.equal(h.node('today-event-mega-status').textContent,'可挑战异色');
  assert.match(h.node('today-event-mega-detail').textContent,/12:00 结束（北京时间）/);assert.equal(h.node('today-event-arceus').hidden,false);
  h.advance();h.advance();assert.equal(h.node('today-event-arceus').hidden,true);assert.equal(h.node('today-event-mega').hidden,false);
  h.setLegends(null);h.setScope('new|all');h.advance();assert.equal(h.node('today-event-arceus').hidden,true);assert.equal(h.node('today-event-mega').hidden,true);
- assert.equal(h.node('today-event-mega-label').textContent,'');assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
+ assert.equal(h.node('today-event-fete200').hidden,true);assert.equal(h.node('today-event-mega-label').textContent,'');assert.deepEqual(h.actions,[]);assert.deepEqual(h.network,[]);
 });
 
 test('真实今日入口：两项日常完成、护盾用完为3/7，捕获重新待办，进度条跟随分母、过期和切号',()=>{

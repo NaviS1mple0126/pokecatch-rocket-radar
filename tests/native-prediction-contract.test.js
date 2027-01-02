@@ -71,7 +71,7 @@ if(process.env.PCG_NURSERY_NATIVE_BUNDLE)test('真实审核游戏构建蛋闪与
 });
 
 test('未知构建性质预测通过实际双世界桥显示，保留个体库存且不授权自动培养',()=>{
- const {nurseryHarness}=require('./native-navigation-harness.cjs'),h=nurseryHarness({build:'13579abcde'}),ns=h.namespace,g=ns.Game,s=h.get(),fake=tasteFixture(undefined,s);
+ const {nurseryHarness}=require('./native-navigation-harness.cjs'),h=nurseryHarness({build:'13579abcde',beforeCapture:n=>{n.PCG_GAME_COMPAT={bind:()=>Object.assign(()=>null,{allowLive:cap=>cap==='nature'})};}}),ns=h.namespace,g=ns.Game,s=h.get(),fake=tasteFixture(undefined,s);
  for(const file of ['native-prediction-contract.js','nature-planner.js','nature-forecast.js','nature-native.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),h.native);
  ns.CONFIG.TASTES={...config};ns.TASTES=fake.TASTES;ns.FORMS.baseOf=id=>id;g.DEX={4:{}};g.tastesOpen=()=>true;g.bagOk=()=>null;g.itemCount=k=>s.items[k]??0;
  g.getMon=function get(u){return s.mons.find(m=>m.uid===u);};g.fixedRoll=fake.Game.fixedRoll;g.useMystery=fake.Game.useMystery;g.feedTaste=()=>{throw Error('must not feed');};

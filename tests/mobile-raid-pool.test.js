@@ -83,7 +83,7 @@ function harness(fetcher, initialError=null) {
     crypto:require('node:crypto').webcrypto,
     navigator: { hardwareConcurrency: 2 }, matchMedia: () => ({ matches: true }),
     location: { origin: 'https://pokecatch-online.app' },
-    document: { scripts: [{ src: url }] },
+    PCG_NATIVE_NAVIGATION:{gameSource:()=>({url,sha:hash})},document: { scripts: [{ src: url }] },
     performance: { getEntriesByType: () => [] }, chrome: { runtime: { getURL: p => 'chrome-extension://test/' + p, connect } },
     fetch: async (url, options) => {
       requests.push({ url, options });
@@ -125,6 +125,12 @@ test('缓存命中时不联网；下载不兼容资源不创建可用模拟池',
   await assert.rejects(invalid.api.pool('{}', true), /SHA-256/);
 });
 
+test('缓存返回旧版本字节时按原地址匿名重取一次，不用刷新也不会装载旧字节',async()=>{
+  const h=harness(async(_,o)=>o.cache==='only-if-cached'?resp('old bundle'):resp());
+  try{await h.api.pool('{}',true);assert.deepEqual(h.requests.filter(r=>r.url===url).map(r=>r.options.cache),['only-if-cached','no-store']);}
+  finally{h.api.disposePool();}
+});
+
 test('读取可抓列表使用独立线程，关闭或超时不终止自动捕捉', async () => {
   const { api } = harness(async () => (resp()));
   const [main] = await api.pool('{}', true);
@@ -158,6 +164,7 @@ test('真实字节哈希与 URL 一致才允许模拟，拒绝多个构建和跨
  const invalid=harness(async()=>({ok:true,arrayBuffer:async()=>Buffer.from([0xff])}));
  const badHash=require('node:crypto').createHash('sha256').update(Buffer.from([0xff])).digest('hex');
  invalid.context.document.scripts=[{src:'https://pokecatch-online.app/bundle/app.'+badHash.slice(0,10)+'.js'}];
+ invalid.context.PCG_NATIVE_NAVIGATION.gameSource=()=>({url:invalid.context.document.scripts[0].src,sha:badHash});
  await assert.rejects(invalid.api.pool('{}',true),/UTF-8|encoded data/);
 });
 

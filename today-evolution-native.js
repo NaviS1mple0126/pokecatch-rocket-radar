@@ -8,7 +8,7 @@
     const g=ns?.Game,config=ns?.CONFIG;
     // The actual evoBlocked implementation calls ownedMons -> pension(), which initializes missing pension.
     // Refuse that call if the native container is not already initialized.
-    return builds.has(build)&&g?.S===s&&ns.TabLock?.lost===false&&ns.Clock?.sure===true&&g.saveFailed!==true&&
+    return (builds.has(build)||build==='evolution-native-live')&&g?.S===s&&ns.TabLock?.lost===false&&ns.Clock?.sure===true&&g.saveFailed!==true&&
       typeof g.inSandbox==='function'&&g.inSandbox()===false&&Array.isArray(s?.mons)&&s.mons.length<=20000&&
       obj(s.dex)&&Array.isArray(s.pension?.mons)&&obj(s.items)&&obj(config?.TIME_EVOLUTIONS)&&obj(ns.EVOLUTIONS)&&
       Array.isArray(ns?.FORMS?.LIST)&&typeof ns.FORMS.baseOf==='function'&&typeof ns.DAYTIME?.matches==='function'&&

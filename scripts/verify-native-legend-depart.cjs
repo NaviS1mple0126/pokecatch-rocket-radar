@@ -2,9 +2,11 @@
 // 独立历史原包中的真实游戏、原生 Screen、MAIN 与隔离桥；惰性 DOM，不是 Chrome。
 const fs=require('node:fs'),assert=require('node:assert/strict'),{openHistoricalGame}=require('./historical-game-harness.cjs'),{attach}=require('./historical-bridge-harness.cjs'),{fixture}=require('./verify-historical-road-runtime.cjs');
 function run(file){
- const raw=fs.readFileSync(file),model=fixture();model.adv.unlocked=100;model.eventTeams={'zone:150':['starter']};model.mons[0].ban=[];
+ const visual=process.argv.includes('--visual');
+ const model=fixture();model.adv.unlocked=100;model.eventTeams={'zone:150':['starter']};model.mons[0].ban=[];
  if(process.argv.includes('--six')){for(const [i,id] of [4,7,25,39,54].entries())model.mons.push({...model.mons[0],uid:'own-'+i,id,level:60+i,rank:i%3});model.eventTeams['zone:150']=model.mons.map(m=>m.uid);}
- const lab=openHistoricalGame(file,model,{fullModules:true,originalBusiness:true,clockFixture:true});
+ const lab=openHistoricalGame(file,model,{fullModules:true,originalBusiness:true,clockFixture:true,bossVisualFixture:visual});
+ const raw=visual?Buffer.from(lab.runJSON('raw')):fs.readFileSync(file);
  const init=lab.runJSON(`(()=>{const g=T.Game;T.Adventure.setChapter(0);g.save();try{T.App.show('pokedex')}catch{}return{page:T.App.current,state:T.LegendZones.state(T.LegendZones.get(150)),team:g.S.eventTeams['zone:150'],k:g.S.wildN};})()`);
  assert.equal(init.page,'pokedex');assert.equal(init.state,'open');
  const proof=attach(lab,raw,{holdout:false,modules:['native-legend-depart.js','cloud-account-epoch.js','save-store.js','legend-team.js'],probeExpression:`PCG_NATIVE_NAVIGATION.legendDepart(150,150,T.Game.S.mons.map(m=>({...m})),()=>false)`,ready:r=>r?.available===true&&r.wait===true&&r.reason==='扫荡已停止或当前页面策略变化'});

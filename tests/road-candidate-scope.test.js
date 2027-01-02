@@ -168,3 +168,16 @@ test('旧自动树果方案在家族已满后不再授权消费，原来手动�
  const out=c.PCG_TARGET_BERRIES.opportunityPlan({base,scope,track,keys:['enigma-berry']},s,{includeNonBonusForms:'all'});
  assert.equal(out.ready,false);assert.match(out.reason,/家族已满/);assert.equal(s.items['enigma-berry'],1);
 });
+
+test('自动补图鉴已明确开启时，全列表只读浏览不能关闭后台安全兜底；手动停止仍生效',async()=>{
+ const h=boot({empty:true}),get=id=>h.elements.get('pc-'+id),c=h.ctx;
+ c.PCG_CAPTURE_OUTCOME.evaluate=(_s,row)=>({state:row.id===1?'catch':'flee',withoutBerry:true,dependency:false,weight:1});
+ const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();
+ assert.deepEqual(h.selected(),['1']);
+ h.setSave({...h.snapshot(),wildN:197});h.tick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(h.actions,[0]);
+ get('road-browse-all').onclick();h.tick();
+ h.setSave({...h.snapshot(),wildN:201,mons:[{id:1,uid:'view-verified',shiny:true,wk:200}]});h.tick();await new Promise(setImmediate);h.tick();
+ assert.equal(get('auto-track').checked,true);assert.deepEqual(h.selected(),['1']);assert.match(get('track').innerHTML,/400/);
+ get('road-task-stop').onclick();h.tick();assert.equal(get('auto-track').checked,false);
+});

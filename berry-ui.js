@@ -6,7 +6,8 @@
   const berryMark='<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M10 7c-6-4-9 6-4 9 3 2 4 1 4 1s1 1 4-1c5-3 2-13-4-9Z"/><path d="M10 8c-1-4 1-6 5-6-1 4-3 5-5 5Z"/></svg>';
   const berryIcon=key=>{const html=root.PCG_MON_VISUALS?.gameIcon?.(key,berryMark,'pc-berry-item-icon');return html&&html!==berryMark?html:'';};
   const rendered=new WeakMap();
-  const priority=r=>r.blocked||r.selected&&!r.amount?0:r.selected?1:r.remaining>0?2:3;
+  const sections=['待处理','当前生效','已启用续吃','可用果子'];
+  const priority=r=>r.blocked||r.selected&&!r.amount?0:r.remaining>0?1:r.selected?2:3;
   const quantity = value => Number(value || 0).toLocaleString('zh-CN');
   function remaining(ms) {
     const sec = Math.max(0, Math.ceil(ms / 1000));
@@ -15,17 +16,19 @@
   function controls(row,state) {
     if(!row.automatic)return '';
     const cfg=row.config||{duration:60,reserve:0}, off=!state.loaded||!state.scope||state.busy?' disabled':'';
-    return `<div class="pc-berry-config"><label>续吃时长<select data-berry-duration="${escape(row.key)}" aria-label="${escape(row.name)}续吃时长"${off}>${Array.from({length:8},(_,i)=>{const v=(i+1)*60;return `<option value="${v}"${cfg.duration===v?' selected':''}>${i===0?'到期续吃':'保持 '+(i+1)+' 小时'}</option>`;}).join('')}</select></label><label>保留<input type="number" data-berry-reserve="${escape(row.key)}" aria-label="${escape(row.name)}保底库存" min="0" max="999999999" step="1" value="${cfg.reserve}"${off}></label>${row.blocked?`<button type="button" data-berry-reset="${escape(row.key)}" title="已确认实际库存与果效，解除暂停；30秒后才重新检查"${off}>核实后解除暂停</button>`:''}</div>`;
+    return `${row.blocked?`<div class="pc-berry-blocked"><button type="button" data-berry-reset="${escape(row.key)}" title="已确认实际库存与果效，解除暂停；30秒后才重新检查"${off}>核实后解除暂停</button></div>`:''}<details class="pc-berry-settings" data-pcg-key="berry-settings:${escape(row.key)}"><summary>${cfg.duration===60?'到期续吃':'保持 '+cfg.duration/60+' 小时'} · 保留 ×${quantity(cfg.reserve)}<span>设置</span></summary><div class="pc-berry-config"><label>续吃时长<select data-berry-duration="${escape(row.key)}" aria-label="${escape(row.name)}续吃时长"${off}>${Array.from({length:8},(_,i)=>{const v=(i+1)*60;return `<option value="${v}"${cfg.duration===v?' selected':''}>${i===0?'到期续吃':'保持 '+(i+1)+' 小时'}</option>`;}).join('')}</select></label><label>保留<input type="number" data-berry-reserve="${escape(row.key)}" aria-label="${escape(row.name)}保底库存" min="0" max="999999999" step="1" value="${cfg.reserve}"${off}></label></div></details>`;
   }
   function render(state) {
-    return state.rows.slice().sort((a,b)=>priority(a)-priority(b)).map(row => `<article data-pcg-key="berry:${escape(row.key)}" class="pc-berry-row${row.selected ? ' selected' : ''}">
+    const ordered=state.rows.slice().sort((a,b)=>priority(a)-priority(b)||String(a.family||'').localeCompare(String(b.family||'')));
+    let section=-1;
+    return ordered.map(row => {const p=priority(row),heading=p!==section?`<h3 class="pc-berry-group" data-pcg-key="berry-group:${p}">${sections[p]}</h3>`:'';section=p;return heading+`<article data-pcg-key="berry:${escape(row.key)}" class="pc-berry-row${row.selected ? ' selected' : ''}">
       <input class="pc-berry-switch" type="checkbox" data-berry="${escape(row.key)}"${row.selected ? ' checked' : ''}${!row.automatic || !state.loaded || !state.scope ? ' disabled' : ''} aria-label="自动续吃${escape(row.name)}" role="switch">
       <span class="pc-berry-info"><span class="pc-berry-heading"><span class="pc-berry-title">${berryIcon(row.key)}<strong>${escape(row.name)}</strong></span><span class="pc-berry-stock" title="当前背包库存">×${quantity(row.amount)}</span></span>
       <span class="pc-berry-effect">${escape(row.effect)}</span>
       ${row.other ? `<span class="pc-berry-other">另一背包 ×${quantity(row.other)}（仅展示）</span>` : ''}
       <span class="pc-berry-meta"><span class="pc-berry-state" data-active="${!!row.remaining}">${escape(row.status)}</span>
       ${row.remaining ? `<span class="pc-berry-timer">剩余 ${remaining(row.remaining)}</span>` : row.minutes ? `<span class="pc-berry-duration">每颗 ${row.minutes} 分钟</span>` : ''}</span></span>
-      ${controls(row,state)}</article>`).join('') || '<div class="pc-berry-empty">暂无可用于路闪的果子，获得后会自动显示。</div>';
+      ${controls(row,state)}</article>`;}).join('') || '<div class="pc-berry-empty">暂无可用于路闪的果子，获得后会自动显示。</div>';
   }
   function update(list,state){
     // 续吃检测独立运行；不可见的卡片不逐秒生成图标、配置选项和倒计时 DOM。

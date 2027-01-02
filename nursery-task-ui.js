@@ -16,7 +16,7 @@
   const validMarket=m=>m?.eggReference==='usual-species'&&Number.isSafeInteger(m?.eggSpecies)&&m.eggSpecies>0&&Number.isFinite(m.marketValue)&&m.marketValue>0;
   const location=m=>m.location==='nursery'?(m.support===true?'辅助位':'培育中'):m.location==='team'?'队伍 · 需先离队':m.location==='underground'?'地下通道 · 等待返回':'电脑';
   const promoted=m=>m.level<100&&Number.isSafeInteger(m.rank)&&m.rank>0;
-  function filterMembers(rows,{query='',shiny='all',levels='all',rarity='all',market='level',isParent=false,listed=[],parents=[]}={}){
+  function filterMembers(rows,{query='',shiny='all',levels='all',rarity='all',market='level',isParent=false,listed=[],parents=[],wishScore=()=>Infinity}={}){
     const q=String(query).trim().normalize('NFKC').toLowerCase(),existing=new Set(listed.map(m=>m.uid)),hasDitto=parents.some(m=>!m.autoDitto&&!m.retireOnly&&(m.ditto===true||rows.some(r=>r.uid===m.uid&&r.ditto)));
     const filtered=rows.filter(m=>configurable(m)&&!existing.has(m.uid)&&
       (isParent?(m.ditto?!hasDitto:m.breedingEligible===true&&m.familyState!=='full'):!m.ditto)&&
@@ -26,7 +26,7 @@
       (!q||name(m.id).normalize('NFKC').toLowerCase().includes(q)||String(m.id).includes(q)||
         isParent&&Number.isSafeInteger(m.eggSpecies)&&(name(m.eggSpecies).normalize('NFKC').toLowerCase().includes(q)||String(m.eggSpecies).includes(q))));
     const regular=(a,b)=>(isParent?Number(b.ditto)-Number(a.ditto):Number(promoted(b))-Number(promoted(a)))||a.level-b.level||a.id-b.id||a.uid.localeCompare(b.uid);
-    if(!isParent||!['market','top5'].includes(market))return filtered.sort(regular);
+    if(!isParent||!['market','top5'].includes(market)){const rows=filtered.sort(regular);return isParent?root.PCG_NURSERY_WISHLIST_UI?.rankRows(rows,market,wishScore)||rows:rows;}
     filtered.sort((a,b)=>Number(validMarket(b))-Number(validMarket(a))||
       (validMarket(a)&&validMarket(b)?b.marketValue-a.marketValue:0)||regular(a,b));
     if(market==='top5'){
@@ -67,13 +67,18 @@
       <div class="pc-nursery-tabs" id="pc-nursery-task-mode" role="group" aria-label="轮换方式">
         ${btn('auto','自动轮换')}${btn('train','仅训练')}${btn('breed','仅繁育')}
       </div>
+      <div id="pc-nursery-task-overview" class="pc-nursery-overview" aria-label="实时培养概览"><span>等待游戏实时状态</span></div>
+      <div class="pc-nursery-quick" aria-label="预测快捷入口">
+        ${support?'<button type="button" class="pc-nursery-entry" id="pc-nursery-task-support-open"><b>辅助与祈愿 ›</b><span>核对当前效果</span></button>':''}
+        ${root.PCG_NURSERY_WISHLIST_UI?.markup()||''}<details id="pc-nursery-task-future" class="pc-nursery-future"><summary><b>未来蛋闪预测</b><small>点击查看条件预览</small></summary><p>假设每次成功产蛋，不预设额外喂果或换位。实际结果以游戏为准。</p><div id="pc-nursery-task-future-list"></div></details>
+      </div>
       <button type="button" class="pc-nursery-entry" id="pc-nursery-task-goal-home" hidden><b>定向目标</b><span id="pc-nursery-task-goal-summary"></span>管理 ›</button>
-      <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-parent"><b>繁育名单</b><span id="pc-nursery-task-breeders"></span>管理 ›</button>
       ${monitor}
-      <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-train"><b>训练名单</b><span id="pc-nursery-task-standby"></span>管理 ›</button>
-      <button type="button" class="pc-nursery-entry" id="pc-nursery-task-options" aria-label="管理收蛋和喂果"><span id="pc-nursery-task-flags"></span>›</button>
-      ${support?'<button type="button" class="pc-nursery-entry" id="pc-nursery-task-support-open"><b>辅助位 · 智能策略</b><span>祈愿预测</span>›</button>':''}
-      <details id="pc-nursery-task-future" class="pc-nursery-future"><summary>未来蛋闪预测（条件预览）</summary><p>假设每次成功产蛋，不预设额外喂果或换位。实际结果以游戏为准。</p><div id="pc-nursery-task-future-list"></div></details>
+      <div class="pc-nursery-list-links" aria-label="名单管理">
+        <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-parent"><b>繁育名单 ›</b><span id="pc-nursery-task-breeders"></span></button>
+        <button type="button" class="pc-nursery-entry" id="pc-nursery-task-manage-train"><b>训练名单 ›</b><span id="pc-nursery-task-standby"></span></button>
+      </div>
+      <button type="button" class="pc-nursery-entry" id="pc-nursery-task-options" aria-label="管理收蛋和喂果"><span id="pc-nursery-task-flags"></span>收蛋与喂果 ›</button>
     </div>
     ${support?'<section id="pc-nursery-task-support" hidden><div class="pc-nursery-bar"><button type="button" id="pc-nursery-task-support-back">‹ 返回</button><b>辅助位管理</b></div>'+support+'</section>':''}
     <div id="pc-nursery-task-manager" hidden>
@@ -99,7 +104,7 @@
       </div>
       <div id="pc-nursery-task-pick-parent">
         ${filters('parent-','蛋亲代')}
-        <div class="pc-nursery-market-controls"><select id="pc-nursery-task-parent-market" aria-label="蛋亲代市场价值排行"><option value="level">按等级排序</option><option value="market">市场价值优先</option><option value="top5">库存热门前5</option></select><small>常规蛋种参考价值</small></div>
+        <div class="pc-nursery-market-controls"><select id="pc-nursery-task-parent-market" aria-label="蛋亲代市场价值排行"><option value="level">按等级排序</option><option value="market">市场价值优先</option><option value="top5">库存热门前5</option>${root.PCG_NURSERY_WISHLIST_UI?.orderMarkup||''}</select><small>常规蛋种参考价值</small></div>
         ${pages('parent-')}<div id="pc-nursery-task-parent-target" class="pc-nursery-choices"></div>
         <div class="pc-nursery-bar pc-nursery-picker-footer"><label>目标数量 <input type="number" id="pc-nursery-task-parent-qty" min="1" step="1" placeholder="各自上限" aria-label="新蛋种统一自定义目标数量（留空各自上限）"> 只</label>${btn('parent-add','加入繁育名单')}<small id="pc-nursery-task-parent-limit"></small></div>
       </div>
@@ -167,13 +172,12 @@
     for(const key of ['train','parent']){
       for(const action of ['manage','list'])get(action+'-'+key).onclick=()=>navigate('manager',key);
     }
-    get('goal-home').onclick=()=>navigate('manager','parent');
+    const wishUI=root.PCG_NURSERY_WISHLIST_UI?.bind(get,{scope:()=>scope,targets:()=>plan().targets,parents:()=>parents,editable:()=>loaded&&collectReady&&!editingBlocked(),commit:next=>applyEdit(queue,next,mode,orderGoals(next)),browse:()=>{navigate('picker','parent');get('parent-market').value='wish-only';picker.parent.key=null;render();},invalidate:()=>{picker.parent.key=null;futureKey='';render();}});get('goal-home').onclick=()=>navigate('manager','parent');
     get('back').onclick=get('close').onclick=()=>navigate('home');
     if(get('support-open')&&get('support-back')){get('support-open').onclick=()=>navigate('support');get('support-back').onclick=()=>navigate('home');}
     get('options').onclick=get('config').onclick=()=>navigate('settings');
     get('ordinary-setting').onclick=()=>{if(get('ordinary-setting').dataset.goal==='true'){navigate('manager','parent');return;}navigate('settings');get('training-parents').focus?.();};
-    get('pick').onclick=()=>navigate('picker');
-    get('cancel').onclick=()=>navigate('manager');
+    get('pick').onclick=()=>navigate('picker');get('cancel').onclick=()=>navigate('manager');
     get('clear').onclick=()=>{clearChoices();render();};
     get('sort').onclick=()=>{sorting=!sorting;expanded='';goalEditor=null;render();};
     for(const value of ['auto','train','breed'])get(value).onclick=()=>applyEdit(queue,parents,value,feed);
@@ -228,7 +232,6 @@
       if(!force&&key===listedKey&&now>=listedAt&&now-listedAt<2000)return;
       listedAt=now;listedKey=key;listedInventory=readTargeted(uids);
     }
-    // 选择可跨页。提交前按账号重新核对全部个体，任一失效则整批取消。
     function freshMembers(kind){
       const uids=[...selected[kind]];
       if(!uids.length||uids.length>128||new Set([...ids(),...uids]).size>128)return null;
@@ -389,14 +392,14 @@
         ...(plan().trainingParents&&mode!=='train'?queue.filter(q=>!q.retireOnly&&all.get(q.uid)?.level<q.target).map(m=>m.uid):[])]);
       const modern=b.modernForecast===true;if(modern)for(const m of view.residents||[])if(!m.ditto)eligible.add(m.uid);const uids=[...eligible].filter(u=>modern?view.residents?.some(m=>m.uid===u&&!m.ditto):all.get(u)?.breedingEligible===true&&!all.get(u)?.ditto);
       if(!uids.length){futureKey='';box.textContent='暂无可核实的授权亲代';return;}
-      const current=JSON.stringify([scope,b.eggIndex,b.boostQueued,uids,b.modernKey??null,b.opportunities?.filter(o=>eligible.has(o.uid)).map(o=>[o.uid,o.eggId,o.classification,o.deterministic])]);
+      const wish=root.PCG_NURSERY_WISHLIST_UI?.project(scope);const current=JSON.stringify([wish?.key,scope,b.eggIndex,b.boostQueued,uids,b.modernKey??null,b.opportunities?.filter(o=>eligible.has(o.uid)).map(o=>[o.uid,o.eggId,o.classification,o.deterministic])]);
       if(futureKey===current)return;if(now-futureAt<1000){box.textContent='蛋序或亲代有变化，等待更新预测';return;}
       futureAt=now;let result;try{result=native.nurseryFuture?.(uids,12);}catch{}
       if(!result||result.scope!==scope||result.eggIndex!==b.eggIndex||result.conditional!==true){box.textContent='预测数据待核实';return;}
       futureKey=current;if(result.known!==true||!Array.isArray(result.rows)){box.textContent=result.reason||'游戏结果待核实';return;}
       const labels={natural:'自然闪',preloaded:'已预存加成可闪','berry-only':'加靛莓果可闪'};
       box.innerHTML=result.rows.slice(0,12).filter(r=>nat(r.offset)&&r.offset<12&&r.eggIndex===b.eggIndex+r.offset&&Array.isArray(r.opportunities)).map(r=>{
-        const list=[...new Set(r.opportunities.filter(o=>eligible.has(o.uid)&&nat(o.eggId)&&o.eggId&&o.deterministic===true&&Object.hasOwn(labels,o.classification)).map(o=>escape(name(o.eggId))+' · '+labels[o.classification]))];
+        const list=[...new Set(r.opportunities.filter(o=>eligible.has(o.uid)&&nat(o.eggId)&&o.eggId&&o.deterministic===true&&Object.hasOwn(labels,o.classification)).map(o=>escape(name(o.eggId))+' · '+labels[o.classification]+(Number.isFinite(wish?.score(o.eggId))?' · 愿望':'')))];
         const unknown=r.opportunities.some(o=>eligible.has(o.uid)&&o.deterministic!==true);
         return '<div class="pc-nursery-future-row"><b>'+(r.offset===0?'下一枚':'+'+r.offset+' 枚')+(r.twin===true?' · 双胞胎':'')+'</b><span>'+(list.length?list.slice(0,4).join('；')+(list.length>4?' · 另 '+(list.length-4)+' 项':'')+(unknown?' · 部分待核实':''):unknown?'待核实':'无已知闪光机会')+'</span></div>';
       }).join('')||'<p>尚无可核实的预测。</p>';
@@ -482,18 +485,17 @@
       placeGoal();restoreOpen();
     }
     function render(){
-      const res=view?.residents||[],pc=view?.candidates||[];
+      const res=view?.residents||[],pc=view?.candidates||[],wish=root.PCG_NURSERY_WISHLIST_UI?.project(scope);wishUI?.render(wish);
       function select(kind,cache){
         const p=picker[kind],isParent=kind==='parent',market=isParent?get('parent-market').value||'level':'level';
         const query=get(p.prefix+'search').value,shiny=get(p.prefix+'shiny').value||'all',levels=get(p.prefix+'levels').value||'all',rarity=isParent?get('parent-rarity').value||'all':'all';
-        // Inventory snapshots and edited lists are replaced, never mutated; paging/typing still updates immediately.
-        const key=[inventory,queue,parents,query,shiny,levels,rarity,market,p.page,inventoryReady,inventoryError];if(p.key&&key.every((v,i)=>v===p.key[i]))return cache;
-        const result=filterMembers([...inventory.values()],{query,shiny,levels,rarity,market,isParent,listed:isParent?parents:queue.filter(q=>!q.retireOnly),parents});
+        const key=[inventory,queue,parents,query,shiny,levels,rarity,market,p.page,inventoryReady,inventoryError,isParent?wish?.key:null];if(p.key&&key.every((v,i)=>v===p.key[i]))return cache;
+        const result=filterMembers([...inventory.values()],{query,shiny,levels,rarity,market,isParent,listed:isParent?parents:queue.filter(q=>!q.retireOnly),parents,wishScore:wish?.score});
         const pageCount=Math.max(1,Math.ceil(result.length/PAGE));p.page=Math.max(0,Math.min(p.page,pageCount-1));
         const list=result.slice(p.page*PAGE,(p.page+1)*PAGE);visibleIds[kind]=new Set(list.map(m=>m.uid));
-        const label=result.length?(isParent?'选择百变怪或亲代':'选择训练成员'):inventoryError?'库存待核实':!inventoryReady?'正在读取库存':market==='top5'?'暂无可核实的热门蛋亲':'无符合筛选的成员';
+        const label=result.length?(isParent?'选择百变怪或亲代':'选择训练成员'):inventoryError?'库存待核实':!inventoryReady?'正在读取库存':market==='top5'?'暂无可核实的热门蛋亲':market==='wish-only'?'暂无符合愿望且可繁育的亲代':'无符合筛选的成员';
         const opts=list.map(m=>{
-          const info=isParent?(m.ditto?'':nat(m.familyRemaining)?' · 家族空位 '+m.familyRemaining+' 只':' · 家族余量待核实')+' · '+(rarityNames[tier(m,true)]||'未分类')+(validMarket(m)?' · 常规蛋 '+escape(name(m.eggSpecies))+(market!=='level'?' · 价值 '+m.marketValue.toFixed(2):''):'')+(!m.ditto&&m.familyState==='unknown'?' · 家族待核实':''):promoted(m)?' · 已升阶':'';
+          const info=isParent?(m.ditto?'':nat(m.familyRemaining)?' · 家族空位 '+m.familyRemaining+' 只':' · 家族余量待核实')+' · '+(rarityNames[tier(m,true)]||'未分类')+(validMarket(m)?' · 常规蛋 '+escape(name(m.eggSpecies))+(Number.isFinite(wish?.score(m.eggSpecies))?' · 愿望':'')+(['market','top5'].includes(market)?' · 价值 '+m.marketValue.toFixed(2):''):'')+(!m.ditto&&m.familyState==='unknown'?' · 家族待核实':''):promoted(m)?' · 已升阶':'';
           return '<label data-pcg-key="pick:'+escape(m.uid)+'"><input type="checkbox" value="'+escape(m.uid)+'"'+(selected[kind].has(m.uid)?' checked':'')+'>'+thumb(m.id,m.shiny)+'<span><b>'+escape(name(m.id))+(m.shiny?' ✦':'')+'</b><small>Lv.'+m.level+info+' · '+location(m)+'</small></span></label>';
         }).join('')||'<p>'+label+'</p>';
         if(opts!==cache)patch(get(p.target),opts);
@@ -693,8 +695,7 @@
         // Armed work takes its own fresh, permission-specific snapshot. No duplicate display/fruit read while hidden.
         if(executor.phase==='armed'){const previous=message,phase=executor.phase,s=pulseForDisplay();if(s)view=s.scope===scope?s:null;if(message!==previous||executor.phase!==phase)renderStatus();}return;
       }
-      // The executor already obtains and validates fresh native evidence on its own.
-      // Read it first only in the ordinary armed case; fallback for restore/empty plans/async pending stages.
+      // 普通托管先复用执行器已核实投影。
       const pulsed=executor.phase==='armed'&&!restore&&!transitioning&&!autoRestart&&!recovery&&!needsDiagnosis&&loaded&&collectReady&&!queue.some(x=>x.retireOnly)&&!parents.some(x=>x.retireOnly);
       const snapshot=(pulsed&&pulseForDisplay())||readCycle(ids(),false,true),next=typeof snapshot?.scope==='string'?snapshot.scope:'';
       if(next&&(next!==scope||resync))sync(next);else view=next===scope?snapshot:null;
@@ -706,8 +707,7 @@
       if(!next){inventory=new Map();scan=null;inventoryReady=false;inventoryAt=0;inventoryError=true;inventoryUnlocked=null;visibleIds={train:new Set(),parent:new Set()};listedInventory=null;listedKey='';}
       if(loadedData&&!loaded&&scope)loaded=executor.edit(scope,queue,parents,mode,feed);
       restoreWhenReady();recoverWhenReady();
-      // Once a removed member is confirmed outside the nursery, discard the one-shot return authorization.
-      // This also handles a manual retrieval while paused; never authorize later re-entry/return of that UID.
+      // 已退回的成员撤销一次性归还授权。
       if(loaded&&scope&&view?.scope===scope&&view.snapshotComplete===true&&view.sourceReady===true&&view.observedAt<=now&&now-view.observedAt<=1500&&!editingBlocked()&&queue.some(q=>q.retireOnly&&(executor.wasRetired(q.uid)||!view.residents.some(m=>m.uid===q.uid)))){
         applyEdit(queue.filter(q=>!q.retireOnly||!executor.wasRetired(q.uid)&&view.residents.some(m=>m.uid===q.uid)),parents,mode,feed);
       }
@@ -792,8 +792,7 @@
       const t={id,quantity:n,parents:[...new Set([...(old?.parents||[]),...batch.map(m=>m.uid)])],allowNormal:allowNormal??old?.allowNormal??false,...(task?{task}:{})};
       return {...base,breeding:{...breeding,targets:old?breeding.targets.map(x=>x.id===id?t:x):[...breeding.targets,t]}};
     }
-    get('goal-cancel').onclick=closeGoal;
-    get('goal-reload').onclick=()=>{if(goalEditor)verifyGoal();};
+    get('goal-cancel').onclick=closeGoal;get('goal-reload').onclick=()=>{if(goalEditor)verifyGoal();};
     get('goal-qty').oninput=()=>{if(goalEditor){goalEditor.dirty=true;goalEditor.error='';goalEditorStatus();}};
     for(const [k,to] of Object.entries({one:()=>1,max:(_,m)=>m,minus:v=>v-1,plus:v=>v+1}))get('goal-'+k).onclick=()=>{
       if(!goalEditor)return;goalEditorStatus();const el=get('goal-qty'),m=Number(el.max);if(get('goal-'+k).disabled||el.disabled||!nat(m)||m<1)return;

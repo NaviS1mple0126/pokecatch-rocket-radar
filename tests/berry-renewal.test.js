@@ -102,21 +102,21 @@ test('真弹窗期间显示等待原因，关闭后无需重新勾选便会补�
   assert.deepEqual(h.clicks, ['berry']);
 });
 
-test('离线准备仍暂停续吃，并在果子页显示恢复方式', async () => {
-  const h = boot(); await h.ready(); h.elements.get('pc-offline-open').onclick();
+test('神兽垫刀仍暂停续吃，并在果子页显示恢复方式', async () => {
+  const h = boot(); await h.ready(); h.listeners.get('pcg-boss-pad-hold')({detail:true});
   h.expire(); await h.tick();
-  assert.deepEqual(h.clicks, []); assert.match(h.elements.get('pc-berry-message').textContent, /离线/);
-  h.elements.get('pc-offline-resume').onclick(); await drain();
+  assert.deepEqual(h.clicks, []); assert.match(h.elements.get('pc-berry-message').textContent, /垫刀/);
+  h.listeners.get('pcg-boss-pad-hold')({detail:false}); await drain();
   assert.deepEqual(h.clicks, ['berry']);
 });
 
-test('预测窗关闭后解除暂停，等待真实弹窗消失，连续触发也只补吃一次', async () => {
+test('垫刀结束后解除暂停，等待真实弹窗消失，连续触发也只补吃一次', async () => {
   const h = boot({ visibleModal: true }); await h.ready();
-  h.elements.get('pc-offline-open').onclick(); h.expire();
+  h.listeners.get('pcg-boss-pad-hold')({detail:true}); h.expire();
   h.listeners.get('pageshow')({ persisted: false });
   await h.visible(); await h.tick();
-  assert.match(h.elements.get('pc-berry-message').textContent, /离线/);
-  h.popup.closed = true; await h.tick();
+  assert.match(h.elements.get('pc-berry-message').textContent, /垫刀/);
+  h.listeners.get('pcg-boss-pad-hold')({detail:false}); await h.tick();
   assert.deepEqual(h.clicks, []);
   assert.match(h.elements.get('pc-berry-message').textContent, /弹窗/);
   h.modals[0].visible = false; await h.tick(); await h.tick();
@@ -128,9 +128,9 @@ test('恢复浏览器缓存页时保留手动关闭的追踪与树果授权', as
     const h = boot({ selected }); await h.ready();
     const track = h.elements.get('pc-auto-track');
     track.checked = false; track.onchange({ target: track });
-    h.elements.get('pc-offline-open').onclick(); h.expire();
+    h.listeners.get('pcg-boss-pad-hold')({detail:true}); h.expire();
     h.listeners.get('pagehide')({ persisted: true });
-    h.listeners.get('pageshow')({ persisted: true }); await drain();
+    h.listeners.get('pageshow')({ persisted: true }); h.listeners.get('pcg-boss-pad-hold')({detail:false}); await drain();
     assert.equal(track.checked, false);
     assert.deepEqual(h.clicks, selected ? ['berry'] : []);
   }
@@ -211,7 +211,7 @@ test('原地消费必须有绑定方案的一次意图；换果、原生弹窗�
  const apply=ctx.PCG_BERRY_NATIVE.create({namespace:()=>ns,scopeOf:()=>'acct',revision:()=>revision,verified:()=>valid,sourceReady:()=>true,busy:()=>busy});
  let id=0;const args={key:'enigma-berry',scope:'acct',revision:1,until:0,amount:2,reserve:1,duration:60,stack:false};
  const act=(verb,more={})=>apply({...args,...more,command:verb,action:++id,deadline:Date.now()+480},{save:store});
- assert.equal(act('berryRenew').called,false);valid=false;assert.equal(act('berryCheck').unavailable,true);valid=true;
+ assert.equal(act('berryRenew').called,false);valid=false;const paused=act('berryCheck');assert.equal(paused.unavailable,false);assert.equal(paused.called,false);assert.equal(paused.ready,false);valid=true;
  let p=act('berryCheck');busy=true;assert.equal(act('berryRenew',{grant:p.grant}).called,false);busy=false;
  assert.equal(act('berryRenew',{grant:p.grant,reserve:0}).called,false);revision++;assert.equal(act('berryRenew',{grant:p.grant}).called,false);revision--;
  const saveBefore=store;store={buffs:{}};assert.equal(act('berryRenew',{grant:p.grant}).called,false);store=saveBefore;

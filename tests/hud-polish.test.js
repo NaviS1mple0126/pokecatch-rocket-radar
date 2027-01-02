@@ -93,13 +93,10 @@ test('两组固定子导航覆盖正文左右留白，顶部与主导航衔接�
  assert.match(nursery,/:is\(#pc-growth-panel,#pc-collection-panel\)>\.pc-growth-tabs\{margin-inline:calc\(0px - var\(--pc-subtab-gutter,14px\) - var\(--pc-subtab-panel-gutter,0px\)\);padding-inline:calc\(var\(--pc-subtab-gutter,14px\) \+ var\(--pc-subtab-panel-gutter,0px\)\);background:var\(--pc-bg\)\}/);
 });
 
-test('离线模式提示靠近切换按钮，只有实际进度和错误才显示状态，风险卡独立保留',()=>{
- const markup=require('./helpers.cjs').load().PCG_HUD_UI.markup;
- assert.match(markup,/class="pc-offline-mode-head">[\s\S]*?class="pc-offline-tabs"[\s\S]*?pc-offline-hint-manual[\s\S]*?pc-offline-hint-auto[\s\S]*?id="pc-offline-message" class="pc-offline-note" role="status"><\/p>/);
- assert.match(markup,/id="pc-offline-auto-view">[\s\S]*?自动抓取风险提示/);
- assert.match(hud,/#pc-hud #pc-offline-message:empty \{ display: none; \}/);
- assert.match(hud,/\.pc-offline-mode-head:has\(#pc-offline-tab-auto\[aria-selected="true"\]\) \.pc-offline-hint-auto \{ display: inline; \}/);
- assert.doesNotMatch(hud,/#pc-hud #pc-offline-message \{ min-height: 64px/);
+test('神兽页只展示目标与垫刀，保留旧回执只读提示',()=>{
+ const html=require('./helpers.cjs').load().PCG_HUD_UI.markup;
+ for(const k of ['tab-target','tab-pad','target','monitor','legacy'])assert.ok(html.includes('id="pc-boss-k-'+k+'"'));
+ assert.doesNotMatch(html,/id="pc-offline-(?:tab-auto|sweep|manual-view)"/);
 });
 
 test('五区映射：视图互斥，路闪和离线神兽直达，图鉴归属更多，不隐式执行',()=>{
@@ -116,15 +113,17 @@ test('兼容诊断仅在展开时读取，未取得证据不展示已兼容；�
   const ctx=require('./helpers.cjs').load(),els=new Map();let saved='',reads=0,checks=0,snap=null;
   const make=()=>({dataset:{},kids:[],events:{},textContent:'',addEventListener(k,fn){this.events[k]=fn;},append(...x){this.kids.push(...x);},replaceChildren(){this.kids=[];}});
   const get=id=>{if(!els.has(id))els.set(id,make());return els.get(id);};
-  ctx.PCG_NATIVE_NAVIGATION={compatStatus:()=>{reads++;return snap;},compatRecheck:()=>{checks++;}};
+  ctx.PCG_NATIVE_NAVIGATION={bootstrapStatus:()=>'waiting-game',compatStatus:()=>{reads++;return snap;},compatRecheck:()=>{checks++;}};
   ctx.navigator={clipboard:{writeText:async x=>{saved=x;}}};
   ctx.PCG_HUD_SHELL.bindDiagnostics({createElement:make,getElementById:get});
-  assert.equal(reads,0);let box=get('pc-compat-details');box.open=true;box.events.toggle();assert.match(get('pc-compat-build').textContent,/未取得/);
+  assert.equal(reads,0);let box=get('pc-compat-details');box.open=true;box.events.toggle();assert.match(get('pc-compat-build').textContent,/未取得.*已连接页面，等待游戏加载/);
   snap={build:'a123456789',capabilities:[{capability:'candy',state:'paused',reason:'private save path /profiles/user777',scope:'secret account',verifiedAt:0}]};
   await get('pc-compat-refresh').onclick();assert.equal(checks,1);await get('pc-compat-copy').onclick();assert.match(saved,/糖果：已暂停/);assert.doesNotMatch(saved,/secret|private|user777/);
   let wake;
   ctx.setTimeout=fn=>{wake=fn;return 1;};
   ctx.clearTimeout=()=>{wake=null;};
+  snap=null;box.events.toggle();assert.equal(typeof wake,'function','原生桥延迟注入时自动重读');
+  snap={phase:'checking',build:'ab12345678',capabilities:[]};wake();assert.equal(typeof wake,'function','核验尚未发布任何能力时继续等待');
   snap.phase='cache';
   snap.capabilities=[{capability:'ownedRoster',state:'pending'}];
   await get('pc-compat-copy').onclick();

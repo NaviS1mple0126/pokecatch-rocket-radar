@@ -63,7 +63,7 @@ function sameRule(cfg,key,family){
   Object.keys(row).every(k=>['name','family','mult','rank','only','tier'].includes(k))&&
   [row.mult,row.rank,row.only,row.tier].every((v,i)=>(v??null)===(r[i]??null));
 }
-function create({namespace,scopeOf,revision,verified,verificationReason,sourceReady,busy,targetRate}){
+function create({namespace,scopeOf,revision,verified,verificationReason,allowLive=()=>false,sourceReady,busy,targetRate}){
  let used=0, grant=null;
  const fingerprint=r=>JSON.stringify([r.scope,r.revision,r.key,r.amount,r.until,r.stack,r.reserve,r.duration,r.purpose??'renewal',r.target??null,r.strict===true]);
  // 目标授权与续果授权绝不互换：目标 K/物种/档位/轮次和具体一颗果绑定在单次凭证中。
@@ -89,8 +89,13 @@ function create({namespace,scopeOf,revision,verified,verificationReason,sourceRe
    const ns=namespace(),g=ns.Game,cfg=ns.CONFIG,key=request.key,s=c.save,family=Object.hasOwn(fruits,key)&&fruits[key];
    if(!sourceReady()||!owns(ns,g,s)||busy()||request.scope!==scopeOf(s)||request.revision!==revision())return reject('等待账号、原生弹窗和存档稳定');
    if(!verified()){
+    // 已明确暂停不能转而点击背包达到同一消费；仅合同缺少时保留原生控件路径。
+    if(!allowLive())return reject(verificationReason?.()||'原生续果授权已暂停');
+    const live=root.PCG_NATIVE_EXECUTION_COMPAT?.growthLive?.(ns,'berry');
+    if(live==='checking')return reject('正在核对当前原生续果接口');
+    if(live!=='ready'){
     const reason=verificationReason?.()||'此构建的原地续果尚未核实';
-    return reject(reason,!/运行模块已变化|已卸载|等待原生功能初始化或接口核实/.test(reason));
+    return reject(reason,!/运行模块已变化|已卸载|等待原生功能初始化或接口核实/.test(reason));}
    }
    if(!family||!sameRule(cfg,key,family))return reject('原生用果规则已变化');
    if(!targetValid(request,c,ns))return reject('目标果授权或闪点已变化，不消耗');

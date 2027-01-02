@@ -1,0 +1,1486 @@
+{
+  "samples": "隔离合成存档；真实游戏原包、正式 MAIN/隔离世界桥；无网络、未访问玩家",
+  "nature": [
+    {
+      "build": "f69a4c4cb9",
+      "bridge": {
+        "build": "f69a4c4cb9",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "normal": {
+        "build": "f69a4c4cb9",
+        "actions": [
+          "rainbow",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor"
+        ],
+        "stockOnly": true,
+        "background": true,
+        "reload": true,
+        "purchasePaused": true,
+        "fakePurchaseRefused": true,
+        "oldIntentRefused": true,
+        "realSandboxRefused": true
+      },
+      "faults": {
+        "build": "f69a4c4cb9",
+        "rows": [
+          {
+            "kind": "rainbow",
+            "fault": "success",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": false,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "packedFallback",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "denied",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "held",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "success",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "packedFallback",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "denied",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "held",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          }
+        ]
+      },
+      "offline": {
+        "forecast": 20,
+        "canWrite": false,
+        "complete": true
+      }
+    },
+    {
+      "build": "5af94fde34",
+      "bridge": {
+        "build": "5af94fde34",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "normal": {
+        "build": "5af94fde34",
+        "actions": [
+          "rainbow",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor"
+        ],
+        "stockOnly": true,
+        "background": true,
+        "reload": true,
+        "purchasePaused": true,
+        "fakePurchaseRefused": true,
+        "oldIntentRefused": true,
+        "realSandboxRefused": true
+      },
+      "faults": {
+        "build": "5af94fde34",
+        "rows": [
+          {
+            "kind": "rainbow",
+            "fault": "success",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": false,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "packedFallback",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "denied",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "held",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "success",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "packedFallback",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "denied",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "held",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          }
+        ]
+      },
+      "offline": {
+        "forecast": 20,
+        "canWrite": false,
+        "complete": true
+      }
+    },
+    {
+      "build": "b24eef4629",
+      "bridge": {
+        "build": "b24eef4629",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "normal": {
+        "build": "b24eef4629",
+        "actions": [
+          "rainbow",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor"
+        ],
+        "stockOnly": true,
+        "background": true,
+        "reload": true,
+        "purchasePaused": true,
+        "fakePurchaseRefused": true,
+        "oldIntentRefused": true,
+        "realSandboxRefused": true
+      },
+      "faults": {
+        "build": "b24eef4629",
+        "rows": [
+          {
+            "kind": "rainbow",
+            "fault": "success",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": false,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "packedFallback",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "denied",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "held",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "success",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "packedFallback",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "denied",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "held",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          }
+        ]
+      },
+      "offline": {
+        "forecast": 20,
+        "canWrite": false,
+        "complete": true
+      }
+    }
+  ],
+  "unlistedBuild": [
+    {
+      "build": "57664ecc49",
+      "bridge": {
+        "build": "57664ecc49",
+        "holdout": false,
+        "digestCount": 0
+      },
+      "normal": {
+        "build": "57664ecc49",
+        "actions": [
+          "rainbow",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor",
+          "flavor"
+        ],
+        "stockOnly": true,
+        "background": true,
+        "reload": true,
+        "purchasePaused": true,
+        "fakePurchaseRefused": true,
+        "oldIntentRefused": true,
+        "realSandboxRefused": true
+      },
+      "faults": {
+        "build": "57664ecc49",
+        "rows": [
+          {
+            "kind": "rainbow",
+            "fault": "success",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": false,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "packedFallback",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "denied",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "rainbow",
+            "fault": "held",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "success",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "packedFallback",
+            "called": true,
+            "ok": true,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "denied",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          },
+          {
+            "kind": "flavor",
+            "fault": "held",
+            "called": true,
+            "ok": false,
+            "sameMs": true,
+            "packed": true,
+            "oldIntentRefused": true,
+            "purchasePaused": true
+          }
+        ]
+      },
+      "offline": {
+        "forecast": 20,
+        "canWrite": false,
+        "complete": true
+      },
+      "changedCandy": {
+        "reviewNeeded": true,
+        "digests": 1
+      }
+    }
+  ],
+  "shop": [
+    {
+      "sha": "f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47",
+      "transport": {
+        "build": "f69a4c4cb9",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "diagnosticAccess": "in-place",
+      "actualNativeBackground": true,
+      "results": [
+        {
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "strict",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "team",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pokedex",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pension",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pendingTower",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "staleQuote",
+          "called": false,
+          "ok": false,
+          "live": {
+            "bp": 199,
+            "stock": 0
+          },
+          "disk": {
+            "bp": 199,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "legacyLedger",
+          "blocked": true
+        },
+        {
+          "fault": "lowBP",
+          "blocked": true
+        },
+        {
+          "fault": "bulk10",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 0,
+            "stock": 10,
+            "out": 200
+          },
+          "disk": {
+            "bp": 0,
+            "stock": 10
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "rainbow",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 50,
+            "stock": 1,
+            "out": 150
+          },
+          "disk": {
+            "bp": 50,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "wrongAccount",
+          "called": false,
+          "ok": false,
+          "live": {
+            "bp": 200,
+            "stock": 0
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "replayBudget",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 0,
+            "stock": 10,
+            "out": 200
+          },
+          "disk": {
+            "bp": 0,
+            "stock": 10
+          },
+          "samePage": true,
+          "noReplay": true
+        }
+      ]
+    },
+    {
+      "sha": "5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e",
+      "transport": {
+        "build": "5af94fde34",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "diagnosticAccess": "in-place",
+      "actualNativeBackground": true,
+      "results": [
+        {
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "strict",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "team",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pokedex",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pension",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pendingTower",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "staleQuote",
+          "called": false,
+          "ok": false,
+          "live": {
+            "bp": 199,
+            "stock": 0
+          },
+          "disk": {
+            "bp": 199,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "legacyLedger",
+          "blocked": true
+        },
+        {
+          "fault": "lowBP",
+          "blocked": true
+        },
+        {
+          "fault": "bulk10",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 0,
+            "stock": 10,
+            "out": 200
+          },
+          "disk": {
+            "bp": 0,
+            "stock": 10
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "rainbow",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 50,
+            "stock": 1,
+            "out": 150
+          },
+          "disk": {
+            "bp": 50,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "wrongAccount",
+          "called": false,
+          "ok": false,
+          "live": {
+            "bp": 200,
+            "stock": 0
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "replayBudget",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 0,
+            "stock": 10,
+            "out": 200
+          },
+          "disk": {
+            "bp": 0,
+            "stock": 10
+          },
+          "samePage": true,
+          "noReplay": true
+        }
+      ]
+    },
+    {
+      "sha": "b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9",
+      "transport": {
+        "build": "b24eef4629",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "diagnosticAccess": "in-place",
+      "actualNativeBackground": true,
+      "results": [
+        {
+          "fault": "success",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "strict",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "team",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pokedex",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pension",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "pendingTower",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "packedFallback",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 180,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "denied",
+          "called": true,
+          "ok": false,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "held",
+          "called": true,
+          "ok": false,
+          "live": {
+            "bp": 180,
+            "stock": 1,
+            "out": 20
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "staleQuote",
+          "called": false,
+          "ok": false,
+          "live": {
+            "bp": 199,
+            "stock": 0
+          },
+          "disk": {
+            "bp": 199,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "legacyLedger",
+          "blocked": true
+        },
+        {
+          "fault": "lowBP",
+          "blocked": true
+        },
+        {
+          "fault": "bulk10",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 0,
+            "stock": 10,
+            "out": 200
+          },
+          "disk": {
+            "bp": 0,
+            "stock": 10
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "rainbow",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 50,
+            "stock": 1,
+            "out": 150
+          },
+          "disk": {
+            "bp": 50,
+            "stock": 1
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "wrongAccount",
+          "called": false,
+          "ok": false,
+          "live": {
+            "bp": 200,
+            "stock": 0
+          },
+          "disk": {
+            "bp": 200,
+            "stock": 0
+          },
+          "samePage": true,
+          "noReplay": true
+        },
+        {
+          "fault": "replayBudget",
+          "called": true,
+          "ok": true,
+          "live": {
+            "bp": 0,
+            "stock": 10,
+            "out": 200
+          },
+          "disk": {
+            "bp": 0,
+            "stock": 10
+          },
+          "samePage": true,
+          "noReplay": true
+        }
+      ]
+    }
+  ],
+  "candy": [
+    {
+      "sha": "f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47",
+      "bridge": {
+        "build": "f69a4c4cb9",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "result": {
+        "level": 23,
+        "stock": 1,
+        "consumed": {
+          "exp-candy-big": 0,
+          "exp-candy-xl": 0,
+          "exp-candy-m": 0,
+          "exp-candy-s": 0,
+          "rare-candy": 3
+        },
+        "screen": "pokedex",
+        "wrongTargetRejected": true,
+        "replayRejected": true
+      }
+    },
+    {
+      "other": {
+        "experience": {
+          "used": {
+            "exp-candy-big": 1,
+            "exp-candy-xl": 0,
+            "exp-candy-m": 0,
+            "exp-candy-s": 0,
+            "rare-candy": 0
+          },
+          "level": 24
+        },
+        "failure": {
+          "denied": {
+            "available": true,
+            "called": false,
+            "ok": false,
+            "reason": "当前原生保存仍被占用或状态变化，未喂食"
+          },
+          "replay": {
+            "available": true,
+            "called": false,
+            "ok": false,
+            "reason": "无有效糖果授权"
+          },
+          "stock": 2,
+          "page": "pokedex"
+        }
+      }
+    },
+    {
+      "sha": "5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e",
+      "bridge": {
+        "build": "5af94fde34",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "result": {
+        "level": 23,
+        "stock": 1,
+        "consumed": {
+          "exp-candy-big": 0,
+          "exp-candy-xl": 0,
+          "exp-candy-m": 0,
+          "exp-candy-s": 0,
+          "rare-candy": 3
+        },
+        "screen": "pokedex",
+        "wrongTargetRejected": true,
+        "replayRejected": true
+      }
+    },
+    {
+      "other": {
+        "experience": {
+          "used": {
+            "exp-candy-big": 1,
+            "exp-candy-xl": 0,
+            "exp-candy-m": 0,
+            "exp-candy-s": 0,
+            "rare-candy": 0
+          },
+          "level": 24
+        },
+        "failure": {
+          "denied": {
+            "available": true,
+            "called": false,
+            "ok": false,
+            "reason": "当前原生保存仍被占用或状态变化，未喂食"
+          },
+          "replay": {
+            "available": true,
+            "called": false,
+            "ok": false,
+            "reason": "无有效糖果授权"
+          },
+          "stock": 2,
+          "page": "pokedex"
+        }
+      }
+    },
+    {
+      "sha": "b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9",
+      "bridge": {
+        "build": "b24eef4629",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "result": {
+        "level": 23,
+        "stock": 1,
+        "consumed": {
+          "exp-candy-big": 0,
+          "exp-candy-xl": 0,
+          "exp-candy-m": 0,
+          "exp-candy-s": 0,
+          "rare-candy": 3
+        },
+        "screen": "pokedex",
+        "wrongTargetRejected": true,
+        "replayRejected": true
+      }
+    },
+    {
+      "other": {
+        "experience": {
+          "used": {
+            "exp-candy-big": 1,
+            "exp-candy-xl": 0,
+            "exp-candy-m": 0,
+            "exp-candy-s": 0,
+            "rare-candy": 0
+          },
+          "level": 24
+        },
+        "failure": {
+          "denied": {
+            "available": true,
+            "called": false,
+            "ok": false,
+            "reason": "当前原生保存仍被占用或状态变化，未喂食"
+          },
+          "replay": {
+            "available": true,
+            "called": false,
+            "ok": false,
+            "reason": "无有效糖果授权"
+          },
+          "stock": 2,
+          "page": "pokedex"
+        }
+      }
+    }
+  ],
+  "berry": [
+    {
+      "build": "f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47",
+      "bridge": {
+        "build": "f69a4c4cb9",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "matrix": {
+        "keys": 11,
+        "approved": 33,
+        "refused": 33,
+        "protectedHigherRank": true
+      },
+      "knownReviewedSource": true,
+      "controlledMutation": null,
+      "reference": "f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47",
+      "actualNativeRuntime": true,
+      "zeroPageClicks": 0,
+      "consumptions": 2,
+      "success": true,
+      "sourceGuard": true,
+      "alteredPlanRejected": true,
+      "oldGrantRejected": true,
+      "lostReceiptRetained": true,
+      "noDuplicate": true,
+      "persistedReload": true
+    }
+  ],
+  "evolution": [
+    {
+      "build": "f69a4c4cb9",
+      "bridge": {
+        "build": "f69a4c4cb9",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "result": {
+        "target": 2,
+        "first": 1,
+        "afterDex": 0,
+        "pageUnchanged": true
+      }
+    },
+    {
+      "build": "5af94fde34",
+      "bridge": {
+        "build": "5af94fde34",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "result": {
+        "target": 2,
+        "first": 1,
+        "afterDex": 0,
+        "pageUnchanged": true
+      }
+    },
+    {
+      "build": "b24eef4629",
+      "bridge": {
+        "build": "b24eef4629",
+        "holdout": false,
+        "digestCount": 2
+      },
+      "result": {
+        "target": 2,
+        "first": 1,
+        "afterDex": 0,
+        "pageUnchanged": true
+      }
+    }
+  ],
+  "unitTests": {
+    "passed": 282,
+    "failed": 0
+  },
+  "realChrome": {
+    "passed": false,
+    "stage": "Chrome for Testing 启动即 SIGABRT；未进入页面、未生成截图"
+  }
+}

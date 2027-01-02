@@ -9,34 +9,55 @@
   const count = 1; // 单一隔离计算副本，不在游戏页面创建 Worker。
   const pattern = /^\/bundle\/app\.([a-f0-9]{10})\.js$/;
   let cachedGame;
-  function currentURL() {
-    const candidates=new Set();
+  const origins=['https://pokecatch-online.app','https://pokecatch-online.netlify.app','https://pokecatch-online.pages.dev'];
+  function currentSource() {
+    const proof=window.PCG_NATIVE_NAVIGATION?.gameSource?.(),candidates=new Map();
     const consider=raw=>{
       if(typeof raw!=='string'||!raw.includes('/bundle/app.'))return;
-      try{const u=new URL(raw);if(/^\/bundle\/app\.[^/]+\.js$/.test(u.pathname))candidates.add(u.href)}catch{}
+      let u;try{u=new URL(raw);}catch{return;}if(!/^\/bundle\/app\.[^/]+\.js$/.test(u.pathname))return;
+      const allowed=u.origin===location.origin||u.origin===origins[0],canonical=u.origin+u.pathname;
+      // 重试参数是游戏启动器的 BUILD，而非 app 的短摘要；值在 MAIN 世界以实际启动器核实。
+      if(!origins.includes(location.origin)||!origins.includes(u.origin)||!allowed||!pattern.test(u.pathname)||u.hash||u.username||u.password||u.search&&(!/^\?r=[a-f0-9]{10}$/.test(u.search)||proof?.url!==raw))throw Error('当前游戏构建地址无法核实');
+      if(!candidates.has(canonical))candidates.set(canonical,new Set());
+      candidates.get(canonical).add(raw);
     };
-    // 与独立预测入口一致，只把可执行脚本及 script 型资源记录作为构建证据。
     for(const s of document.scripts)if(!s.noModule&&/^(?:|module|(?:text|application)\/(?:java|ecma)script)$/i.test(s.type||''))consider(s.src);
     for(const e of performance.getEntriesByType('resource'))if(e.initiatorType==='script')consider(e.name);
     if(candidates.size>1)throw Error('当前页面同时存在多个游戏构建，已停止模拟');
-    const url=[...candidates][0];if(!url)return null;
-    const u=new URL(url);if(u.origin!==location.origin||!pattern.test(u.pathname)||u.search||u.hash||u.username||u.password)throw Error('当前游戏构建地址无法核实');
-    return url;
+    if(!candidates.size)return null;
+    const [canonical,seen]=[...candidates][0];
+    if(!proof)return null;
+    if(!seen.has(proof.url))throw Error('当前游戏构建已变化，运行来源无法核实');
+    if(!proof.sha){if(new URL(canonical).origin!==location.origin)throw Error('镜像原包缺少完整摘要');return null;}
+    if(!/^[a-f0-9]{64}$/.test(proof.sha)||!proof.sha.startsWith(pattern.exec(new URL(canonical).pathname)[1]))throw Error('当前游戏构建完整摘要无法核实');
+    return {url:proof.url,sha:proof.sha,identity:canonical+'|'+proof.sha,mirror:new URL(canonical).origin!==location.origin};
   }
   function currentIdentity() {
-    try{return cachedGame?.url===currentURL()?cachedGame?.identity||null:null;}catch{return null;}
+    try{const id=currentSource()?.identity;return id&&cachedGame?.identity===id?id:null;}catch{return null;}
   }
   function assertIdentity(expected){if(!expected||currentIdentity()!==expected)throw Error('当前游戏构建已变化，停止旧预测');}
   async function game(signal) {
-    let url;
-    for(let i=0;i<40&&!url;i++){signal.throwIfAborted();url=currentURL();if(!url)await new Promise(resolve=>setTimeout(resolve,500));}
-    if(!url)throw Error('当前页面未发现游戏脚本，未请求首页');
-    if(cachedGame?.url===url)return cachedGame;
-    let bytes;
+    let src;
+    for(let i=0;i<40&&!src;i++){signal.throwIfAborted();src=currentSource();if(!src)await new Promise(resolve=>setTimeout(resolve,500));}
+    if(!src)throw Error('当前页尚未核实原生游戏脚本完整摘要，请稍后重试');
+    const {url,identity,mirror}=src;
+    if(cachedGame?.identity===identity)return cachedGame;
+    // 缓存返回 200 也可能是前一版本。校验失败仅重取同一公开 URL 一次，不加载旧字节。
+    const verify=async res=>{
+      if(res.redirected||res.url&&res.url!==url)throw Error('原包地址已变动');
+      if(!res.ok)throw Error('HTTP '+res.status);
+      const bytes=await res.arrayBuffer();signal.throwIfAborted();
+      if(!bytes||bytes.byteLength>12000000)throw Error('当前游戏脚本大小异常');
+      const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
+      signal.throwIfAborted();
+      if(sha!==src.sha)throw Error('当前游戏脚本 SHA-256 与地址不一致');
+      return {bytes,sha};
+    };
+    let resource;
     try {
+      if(mirror)throw Error('镜像直接匿名读取官方原包');
       const res = await fetch(url, { signal, credentials: 'omit', mode: 'same-origin', cache: 'only-if-cached', redirect: 'error' });
-      if (!res.ok) throw Error();
-      bytes = await res.arrayBuffer();
+      resource=await verify(res);
     } catch (e) {
       signal.throwIfAborted();
       const controller = new AbortController();
@@ -44,9 +65,8 @@
       signal.addEventListener('abort', abort, { once: true });
       const timer = setTimeout(abort, 30000);
       try {
-        const res = await fetch(url, { signal: controller.signal, credentials: 'omit', mode: 'same-origin', cache: 'default', redirect: 'error', referrerPolicy: 'no-referrer' });
-        if (!res.ok) throw Error('HTTP ' + res.status);
-        bytes = await res.arrayBuffer();
+        const res = await fetch(url, { signal: controller.signal, credentials: 'omit', mode: mirror?'cors':'same-origin', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer' });
+        resource=await verify(res);
       } catch (error) {
         signal.throwIfAborted();
         throw Error('当前版本公开脚本读取失败，请检查网络后重试：' + (error.message || error));
@@ -56,14 +76,11 @@
       }
     }
     signal.throwIfAborted();
-    if(!bytes||bytes.byteLength>12000000)throw Error('当前游戏脚本大小异常');
-    const sha=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),n=>n.toString(16).padStart(2,'0')).join('');
-    signal.throwIfAborted();
-    if(!sha.startsWith(pattern.exec(new URL(url).pathname)[1]))throw Error('当前游戏脚本 SHA-256 与地址不一致');
+    const {bytes,sha}=resource;
     const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes);
     if(!source.includes('new Proxy(Object.create(null)'))throw Error('当前游戏脚本格式不兼容');
-    if(currentURL()!==url)throw Error('当前游戏构建已变化，停止旧预测');
-    return cachedGame={url,source,identity:url+'|'+sha};
+    if(currentSource()?.identity!==identity)throw Error('当前游戏构建已变化，停止旧预测');
+    return cachedGame={url,source,identity};
   }
 
   class Lane {

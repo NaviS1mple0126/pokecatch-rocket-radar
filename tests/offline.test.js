@@ -53,6 +53,10 @@ test('自动发现不同构建号，只匿名下载限定静态资源；接口�
   await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare(origin, fetcher), /实际游戏构建待核实/);
   const modified=sourceStub.replace('function ro(', 'function newOffline(').replace('offline:ro','offline:newOffline');
   const fetched=(script, manifest=boot(script))=>async url=>({ok:true,text:async()=>url.endsWith('boot.js')?manifest:script,arrayBuffer:async()=>Buffer.from(url===vendor?'vendor':script)});
+  const staleCalls=[];const stale=async(url,o)=>{staleCalls.push([url,o]);return fetched(sourceStub,url.endsWith('/boot.js')&&o.cache==='only-if-cached'?boot(modified):boot())(url);};
+  assert.equal((await ctx.PCG_OFFLINE_ENGINE.prepare(origin,stale,undefined,build)).version,result.version);
+  assert.deepEqual(staleCalls.filter(([url])=>url.endsWith('boot.js')).map(([,o])=>o.cache),['only-if-cached','no-store']);
+  assert.ok(staleCalls.filter(([,o])=>o.cache==='only-if-cached').every(([,o])=>o.mode==='same-origin'));
   const changed=await ctx.PCG_OFFLINE_ENGINE.prepare(origin, fetched(modified), undefined, {...build,app:app(modified)});
   assert.equal(changed.version,'app.'+digest(modified)+'.js');assert.equal(changed.compatibility.protocol,1);
   await assert.rejects(ctx.PCG_OFFLINE_ENGINE.prepare(origin,fetched(modified),undefined,build),/模板与实际运行构建不一致/);
@@ -136,10 +140,10 @@ test('扩展只增加三个游戏源静态读取权限，沙盒不能联网、�
   }
   assert.match(manifest.content_security_policy.sandbox, /connect-src 'none'/);
   assert.ok(!/allow-same-origin|allow-forms|allow-top-navigation|https:/.test(manifest.content_security_policy.sandbox));
-  const observer = manifest.content_scripts.find(entry => entry.js.includes('offline-observer.js'));
-  assert.equal(observer.match_origin_as_fallback, true);
-  assert.equal(observer.match_about_blank, true);
-  assert.ok(fs.readFileSync(path.join(root, 'offline-ui.js'), 'utf8').includes("setAttribute('sandbox', 'allow-scripts')"));
+  const active = manifest.content_scripts.flatMap(entry => entry.js);
+  for (const file of ['offline-observer.js','offline-launcher.js','offline-auto-v2.js','legend-sweep.js','elite-loader.js']) assert.ok(!active.includes(file), file+' 已退役不得注入');
+  assert.ok(!manifest.web_accessible_resources.flatMap(x=>x.resources).includes('offline.html'));
+  assert.ok(active.includes('boss-k-ui.js')&&active.includes('raid-pool.js'),'保留固定K与共享原生预测池');
 });
 
 test('每日规则必须匹配存档日期，跨日只读失效且保留3分钟日界余量', () => {
@@ -176,43 +180,13 @@ test('独立副本差异汇总为观测区间，缺失事件不伪造成100%捕�
   assert.equal(result.captures.min, 1); assert.equal(result.captures.max, 2); assert.equal(JSON.stringify([first, second]), before);
 });
 
-test('离线窗仅在初始空白页未挂载时使用备用文档，重复打开、关闭或导航均不干扰', () => {
-  for (const mode of ['未挂载', '已挂载', '已跳转', '关闭']) {
-    const timers = [], navigations = [];
-    let count = 0;
-    const popup = { closed: false, focus() {}, document: { body: { style: {} }, getElementById: () => mode === '已挂载' },
-      location: { href: 'about:blank', replace: url => navigations.push(url) } };
-    const chrome = { runtime: { getURL: file => 'chrome-extension://' + 'a'.repeat(32) + '/' + file } };
-    const ctx = load({ Blob, chrome, URL: { createObjectURL: () => 'blob:local', revokeObjectURL() {} },
-      setTimeout: fn => timers.push(fn), open(url, name) { count++; popup.name = name; return popup; } });
-    assert.ok(ctx.PCG_OFFLINE_LAUNCHER.open());
-    assert.ok(ctx.PCG_OFFLINE_LAUNCHER.open());
-    assert.equal(count, 1);
-    if (mode === '关闭') popup.closed = true;
-    if (mode === '已跳转') popup.location.href = 'https://example.org/';
-    timers.shift()();
-    assert.deepEqual(navigations, mode === '未挂载' ? ['blob:local'] : []);
-  }
-});
-
-test('备用页超过十秒未挂载时明确报错，已挂载或离开时不覆盖内容', () => {
-  for (const mode of ['未挂载', '已挂载', '已离开']) {
-    const timers = new Map(), body = { style: {} };
-    const popup = { focus() {}, document: { body, getElementById: () => popup.mounted },
-      location: { href: 'about:blank', replace(url) { this.href = url; } } };
-    const chrome = { runtime: { getURL: file => 'chrome-extension://' + 'b'.repeat(32) + '/' + file } };
-    const ctx = load({ Blob, chrome, URL: { createObjectURL: () => 'blob:owned', revokeObjectURL() {} },
-      setTimeout: (fn, delay) => timers.set(delay, fn), open(url, name) { popup.name = name; return popup; } });
-    ctx.PCG_OFFLINE_LAUNCHER.open();
-    timers.get(1500)();
-    assert.equal(popup.location.href, 'blob:owned');
-    if (mode === '已离开') popup.location.href = 'blob:other';
-    popup.mounted = mode === '已挂载';
-    body.textContent = mode;
-    timers.get(10000)();
-    if (mode === '未挂载') assert.match(body.textContent, /启动失败.*重新加载/);
-    else assert.equal(body.textContent, mode);
-  }
+test('当前正式注入路径不再创建旧离线窗或备用观察页', () => {
+  let opens=0;const timers=[];
+  const chrome={runtime:{getURL:file=>'chrome-extension://'+'a'.repeat(32)+'/'+file}};
+  const ctx=load({Blob,chrome,URL:{createObjectURL:()=>{assert.fail('已退役的备用离线页不应生成');},revokeObjectURL(){}},
+    setTimeout:fn=>timers.push(fn),open(){opens++;return null;}});
+  assert.equal(ctx.PCG_OFFLINE_LAUNCHER,undefined);
+  assert.equal(opens,0);
 });
 
 test('备用脚本仅接受同源游戏开启的指定窗口，重复加载只启动一份观察器', () => {
@@ -256,20 +230,11 @@ test('备用脚本仅接受同源游戏开启的指定窗口，重复加载只�
   }
 });
 
-test('独立预测窗的重算和停止在长说明前，不需要滚入小内框', () => {
+test('旧版独立预测窗只保留退役说明，不能再运行自动重抽或观察', () => {
   const html = fs.readFileSync(path.join(root, 'offline.html'), 'utf8');
-  const css = fs.readFileSync(path.join(root, 'offline.css'), 'utf8');
-  const actions = html.indexOf('<div class="actions">'), status = html.indexOf('id="status"');
-  assert.ok(actions > html.indexOf('</header>') && actions < status, '矮窗首屏优先展示操作，不被状态长文挤下');
-  assert.ok(html.indexOf('id="retry"') > actions && html.indexOf('id="stop"') < status);
-  assert.match(css, /\.actions\s*\{[^}]*position:\s*sticky;[^}]*top:\s*0;/s);
-  assert.doesNotMatch(css, /\.actions\s*\{[^}]*overflow(?:-y)?:\s*(?:auto|scroll|hidden)/s);
-  assert.doesNotMatch(css, /(?:^|[},])\s*(?:body|main|#results)\s*\{[^}]*overflow(?:-y)?:\s*(?:auto|hidden|scroll)/s,
-    '结果继续跟随整页滚动');
-  for (const id of ['fast', 'retry', 'stop']) assert.equal((html.match(new RegExp('id="' + id + '"', 'g')) || []).length, 1);
-  assert.match(html, /等待期间不要在其他标签或设备推进同一存档/);
-  assert.match(html, /不保证真实结算必定捕获/);
-  assert.match(css, /button\s*\{[^}]*color:\s*var\(--pc-paper\)/);
+  assert.match(html, /旧版离线预测已停用/);
+  assert.match(html, /神兽抓捕/);
+  assert.doesNotMatch(html, /<script|<iframe|onclick=|onload=|http-equiv=/i);
 });
 
 test('独立预测窗沿用主HUD黑红令牌并保留状态语义、焦点与动效降级', () => {

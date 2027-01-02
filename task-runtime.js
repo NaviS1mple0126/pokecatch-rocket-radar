@@ -19,7 +19,7 @@
       }
     };
   }
-  function start({ refresh, fast, road, flush, suspend, resume, sweep }) {
+  function start({ refresh, fast, road, flush, suspend, resume }) {
     const doc = root.document;
     let parked = false, busy = false;
     function runFast() {
@@ -30,12 +30,9 @@
     function checkRoad() {
       if (!parked && !doc.hidden) road();
     }
-    function checkSweep() {
-      if (!parked) return sweep();
-    }
     root.setInterval(() => {
       if (parked) return;
-      try { refresh(true); } finally { checkSweep(); }
+      refresh(true);
     }, 1000);
     // 高频通道只推进已有任务，不做全量扫描或界面刷新。
     root.setInterval(runFast, 75);
@@ -57,11 +54,10 @@
     });
     root.addEventListener?.('pageshow', event => {
       if (!event.persisted || !parked) return;
-      resume();
+      resume?.();
       parked = false;
       refresh(false);
     });
-    root.addEventListener?.('pcg-offline-capture-settled', checkSweep);
   }
   root.PCG_TASK_RUNTIME = { start, actionGate };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -40,11 +40,8 @@ test('迁移旧筛选项不覆盖原记录，异常配置不授权垫步、追�
 });
 const ui = load().PCG_HUD_UI;
 
-test('离线全自动开关使用有效 HTML 属性，默认关闭并复用面板开关样式', () => {
-  const label = ui.markup.match(/<label class="pc-label"[^>]*><input type="checkbox" id="pc-offline-auto-v2"><span class="pc-control-name">([^<]+)<\/span><\/label>/);
-  assert.ok(label, '开关类型、ID 和样式类必须能被浏览器正确解析');
-  assert.equal(label[1], '启用自动抓取');
-  assert.doesNotMatch(ui.markup, /(?:class|title|type|id)\s*=\s*[“”]/);
+test('神兽页无旧自动抓取授权，主操作明确为垫刀',()=>{
+ assert.doesNotMatch(ui.markup,/id="pc-offline-auto-v2"/);assert.match(ui.markup,/id="pc-boss-k-auto-stop"[^>]*>开始垫刀/);
 });
 
 test('长精灵名和章节名完整保留在独立元素，特殊字符不能注入界面', () => {
@@ -205,10 +202,10 @@ test('名称与真实稀有度组合筛选支持空白和全角，不能修改�
   assert.match(ui.candidate({ id: 328, name: '大颚蚁' }, {}), />常见<\/span>/);
 });
 
-test('路闪自动追踪与补图鉴、扫荡临时禁招与好友助战默认勾选，自动抓取仍关闭', () => {
+test('路闪自动追踪与补图鉴默认开启，旧扫荡配置不再呈现', () => {
   const checked = Array.from(ui.markup.matchAll(/<input[^>]*\bchecked[^>]*>/g), m => m[0]);
   assert.deepEqual(checked.map(tag => tag.match(/id="([^"]+)"/)[1]).sort(),
-    ['pc-auto-track', 'pc-sweep-ban', 'pc-sweep-borrow']);
+    ['pc-auto-track']);
   assert.equal(ui.defaults.autoTrack, true);
   assert.equal(ui.defaults.filterDex, true);
   assert.equal(ui.defaults.includeNonBonusForms, false);
@@ -229,14 +226,8 @@ test('路闪自动追踪与补图鉴、扫荡临时禁招与好友助战默认�
   assert.equal(ids.length, new Set(ids).size, '品牌装饰与页面元素 ID 必须唯一');
 });
 
-test('离线操作手册解释真实准备与结算流程，明确样本不是捕获率', () => {
-  assert.match(ui.markup, /id="pc-offline-guide-open"[^>]*aria-haspopup="dialog"/);
-  assert.match(ui.markup, /id="pc-offline-guide"[^>]*hidden/);
-  assert.match(ui.markup, /aria-labelledby="pc-offline-guide-title"/);
-  for (const text of ['规则已准备', '手动关闭', '保留预测窗', '不需要禁用网络', '稳定 15 秒',
-    '2/2 是样本记录', '不代表 100%', '手动重进游戏', '最多 8 小时', '巴黎日期', '恢复在线操作']) {
-    assert.ok(ui.markup.includes(text), text);
-  }
+test('神兽手册解释到点停止和原生挑战',()=>{
+ assert.match(ui.markup,/id="pc-offline-guide-open"[^>]*aria-haspopup="dialog"/);assert.match(ui.markup,/id="pc-offline-guide"[^>]*hidden/);assert.match(ui.markup,/原生挑战/);assert.doesNotMatch(ui.markup,/打开独立预测窗/);
 });
 
 test('图鉴项数与抓取只数明确区分，一只初阶可以补两个图鉴', () => {

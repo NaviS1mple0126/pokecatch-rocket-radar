@@ -123,6 +123,25 @@
     if(!scope||row?.registered!==false||row.stockState!=='evolve'||!row.evolveSource)return null;
     return {...row.evolveSource,scope};
   }
+  // 只创建独立愿望条目，不启动追踪或繁育任务。
+  function wishEntry(row,save,kind,mode){
+    if(!row||row.mode==='ordinary'||row.registered!==false||!['road','egg'].includes(kind)||!['mon','fam'].includes(mode))return null;
+    const api=root.PCG_WISHLIST;if(!api)return null;
+    if(mode==='mon'&&kind==='road'&&!root.PCG_ENCOUNTERS.hasRoadSource(row.id))return null;
+    const id=mode==='fam'?api.familyRoot(save,row.id):row.id;if(!integer(id))return null;
+    return {mode,id,name:mode==='mon'?row.name:(root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||'#'+id),origin:'dex'};
+  }
+  function wishMarkup(row,save,lists){
+    if(row.mode==='ordinary'||row.registered!==false||!lists)return '';
+    let buttons='';
+    for(const kind of ['road','egg'])for(const mode of ['mon','fam']){
+      const wish=wishEntry(row,save,kind,mode);if(!wish)continue;
+      const list=lists[kind],already=list.items.some(w=>w.mode===wish.mode&&w.id===wish.id);
+      const title=(kind==='road'?'路闪':'蛋闪')+'·'+(mode==='mon'?'这只':'家族');
+      buttons+='<button type="button" data-dex-wish="'+row.id+'" data-wish-kind="'+kind+'" data-wish-mode="'+mode+'" '+(!list.ready||already?'disabled ':'')+'>'+title+(already?' ✓':'')+'</button>';
+    }
+    return buttons?'<details class="pc-dex-wish" data-pcg-key="dexwish:'+row.id+'"><summary>加入愿望</summary><div>'+buttons+'</div></details>':'';
+  }
   function connect($,selectTab,roadBrowser,actions={}){
     const controls=['mode','region','stock','search'], get=id=>$('pc-dex-'+id);let page=0,lastKey='',model=null,lastSummary='',lastRows='',visible=[],scope='',notice=null,noticeUntil=0;
     const repaint=(el,html,kind)=>{if(!el)return;if(kind==='summary'){if(html===lastSummary)return;lastSummary=html;}else{if(html===lastRows)return;lastRows=html;}patch(el,html);};
@@ -159,13 +178,14 @@
       const status=stock==='missing'?'未登记 '+rows.length+' 项':stock==='registered'?'已登记 '+rows.length+' 项':stock==='evolve'?'库存可进化 '+rows.length+' 项':
         '已登记 '+rows.filter(r=>r.registered===true).length+' / '+rows.length;
       get('status').textContent=notice&&Date.now()<noticeUntil?notice:status+(model.stockKnown?'':' · 库存待核实');get('page').textContent=(page+1)+' / '+max;
+      const wishScope=root.PCG_WISHLIST?.scope(snapshot.live),wishLists=wishScope?{road:root.PCG_WISHLIST.get('road',wishScope),egg:root.PCG_WISHLIST.get('egg',wishScope)}:null;
       repaint(get('rows'),visible.map(row=>{
         const state=row.registered===null?'unknown':row.registered?'registered':row.stockState;
         const action=evolutionTarget(row,scope);
         const label=row.registered===null?'登记待核实':row.registered?'已登记'+(row.held?' · 持有 '+row.held+' 只':''):(row.stockState==='evolve'&&row.needsTraining?'库存待培养':stateLabels[row.stockState])+(row.held?' '+row.held+' 只':'')+(row.stockState==='evolve'&&!action?' · 待取回':'');
         return '<article class="pc-dex-row" data-pcg-key="dex:'+row.id+'"><div class="pc-dex-identity">'+(root.PCG_MON_VISUALS?.thumb?.(row.id,mode!=='ordinary',true)||'')+'<b>'+escape(row.name)+'</b><small>#'+row.id+'</small></div><div class="pc-dex-tags"><span class="pc-dex-tag" data-state="'+state+'">'+escape(label)+'</span>'+
           (row.stockState==='evolve'&&row.registered===false&&row.evolveSource?'<span class="pc-dex-tag" data-state="unknown">由 '+escape(row.evolveFrom.find(r=>r.id===row.evolveSource.id)?.name||('#'+row.evolveSource.id))+'</span>':'')+(row.stockState==='evolve'&&row.registered===false&&row.evolveHint?'<span class="pc-dex-tag" data-state="unknown">'+escape(row.evolveHint)+'</span>':'')+(mode==='forms'&&row.noBonus?'<span class="pc-dex-tag" data-state="noBonus">无新增属性加成</span>':'')+'</div>'+
-          (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">'+escape(row.evolveAction)+'</button>':'')+(exactLookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">找这只</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+'</article>';
+          (action?'<button type="button" class="pc-dex-lookup pc-dex-evolve" data-dex-evolve="'+row.id+'">'+escape(row.evolveAction)+'</button>':'')+(exactLookup(row,scope)?'<button type="button" class="pc-dex-lookup" data-dex-lookup="'+row.id+'">找这只</button>' :'')+(row.natureOwned&&actions.openNature?'<button type="button" class="pc-dex-lookup" data-dex-nature="'+row.id+'">查看性格培养</button>':'')+wishMarkup(row,snapshot.live,wishLists)+'</article>';
       }).join('')||'<p class="pc-dex-empty">没有符合条件的图鉴。</p>','rows');
       get('prev').disabled=page===0;get('next').disabled=page+1>=max;
     }
@@ -173,12 +193,22 @@
     function reset(){page=0;notice=null;pulse();}
     for(const id of controls){const el=get(id);if(el)el[id==='search'?'oninput':'onchange']=reset;}
     get('prev').onclick=()=>{page--;pulse();};get('next').onclick=()=>{page++;pulse();};
-    get('rows').onclick=e=>{
-      const target=e.target?.closest?.('[data-dex-evolve],[data-dex-lookup],[data-dex-nature]')||e.target;
-      const nature=target?.dataset?.dexNature!=null,evolve=target?.dataset?.dexEvolve!=null,id=Number(nature?target.dataset.dexNature:evolve?target.dataset.dexEvolve:target?.dataset?.dexLookup);
+    get('rows').onclick=async e=>{
+      const target=e.target?.closest?.('[data-dex-evolve],[data-dex-lookup],[data-dex-nature],[data-dex-wish]')||e.target;
+      const wish=target?.dataset?.dexWish!=null,nature=target?.dataset?.dexNature!=null,evolve=target?.dataset?.dexEvolve!=null,id=Number(wish?target.dataset.dexWish:nature?target.dataset.dexNature:evolve?target.dataset.dexEvolve:target?.dataset?.dexLookup);
       if(!integer(id))return;const current=read(),liveScope=current&&root.PCG_BERRIES.scope(current.live);
       if(liveScope!==scope){if(nature)showNotice('游戏账号已变化，请重新选择');return;}const shown=visible.find(r=>r.id===id);
       if(!shown)return;const fresh=project(current.live,current.stock).rows[shown.mode].find(r=>r.id===id);
+      if(wish){
+        if(e?.isTrusted===false||target.disabled)return;
+        const api=root.PCG_WISHLIST,kind=target.dataset.wishKind,mode=target.dataset.wishMode;
+        const signed=wishEntry(fresh,current.live,kind,mode),account=api?.scope(current.live);
+        if(!signed||!account){showNotice('图鉴或家族已变化，请重新选择');return;}
+        target.disabled=true;const result=await api.add(kind,account,signed);
+        if(api.scope(read()?.live)!==account)return;
+        showNotice(result?.ok?'已加入'+(kind==='road'?'路闪':'蛋闪')+'愿望清单':result?.reason||'愿望保存待核实');
+        pulse();return;
+      }
       if(nature){
         if(e?.isTrusted===false)return;const ref={scope,id},checked=shown.natureOwned&&fresh?.natureOwned?root.PCG_RANKING?.natureTarget?.(ref):null;
         if(!checked?.target)showNotice(checked?.reason||'当前个体或账号已变化，请重新选择');else if(actions.openNature?.(checked.target)!==true)showNotice('性格培养正在运行或页面未就绪，请稍后重试');else notice=null;
@@ -198,5 +228,5 @@
     };
     return {pulse};
   }
-  root.PCG_DEX_OVERVIEW={project,filter,lookup,exactLookup,evolutionTarget,connect};
+  root.PCG_DEX_OVERVIEW={project,filter,lookup,exactLookup,evolutionTarget,wishEntry,connect};
 })(typeof window==='undefined'?globalThis:window);

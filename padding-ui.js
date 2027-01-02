@@ -78,7 +78,7 @@
         mapKey = null; changed(enabled);
       };
     }
-    if($('pc-padding-speed-learning'))$('pc-padding-speed-learning').onchange=event=>{speedLearning=event.target.checked===true;if(!speedLearning)learning?.stop();learning?.settingChanged();changedLearning?.();};
+    if($('pc-padding-speed-learning'))$('pc-padding-speed-learning').onchange=event=>{speedLearning=event.target.checked===true;if(!speedLearning)learning?.stop();learning?.settingChanged(root.PCG_NATIVE_NAVIGATION?.liveScope?.());changedLearning?.();};
     return { render,learningPulse:(value,reason)=>learning?.pulse(value,reason),stopLearning:()=>learning?.stop(),learningReady:learning?.ready,get learningActive(){return learning?.active===true;}, settings: () => ({ ...config, enabled, customChapter, speedLearning }),
       restore(value) {
         config = root.PCG_PADDING_STRATEGY.normalize(value);

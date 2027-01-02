@@ -105,3 +105,14 @@ test('只显示已核实的原生产蛋进度差，不承诺墙钟到点一定�
    const u=M.project({...s,...changed},'same',10000);assert.equal(u.eggNeed,null);assert.doesNotMatch(M.render(u),/距下一蛋还差/);
  }
 });
+
+test('首屏概览把待领取和就绪区分，时钟未知不显示伪造的零；不依赖模拟',()=>{
+ const v=M.project({...state(),supportSlots:2,supportCount:1,eggWait:3},'same',10000),summary=M.overview(v);
+ assert.match(summary,/待领蛋<\/small><b>3/);
+ assert.match(summary,/孵化就绪<\/small><b>1/);
+ assert.match(summary,/训练位<\/small><b>2\/3/);assert.match(summary,/辅助位<\/small><b>1\/2/);
+ assert.equal((summary.match(/needs-attention/g)||[]).length,2);
+ const uncertain=M.overview(M.project({...state(),clockSure:false,eggWait:null},'same',10000));
+ assert.match(uncertain,/待领蛋<\/small><b>待核实/);assert.match(uncertain,/孵化就绪<\/small><b>待核实/);
+ assert.doesNotMatch(M.overview({kind:'wait'}),/孵化就绪/);
+});

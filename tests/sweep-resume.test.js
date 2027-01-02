@@ -326,48 +326,6 @@ test('空闲扫荡只需一次队列读取；其他标签页更新队列后立�
  assert.equal(await p.api.resume(null),null);assert.equal(p.api.restoreIdle,true);p.close();
 });
 
-test('扫荡实际进图前持久队列、共同账号锁；交接离线捕获时释放锁且保持队列屏障',async()=>{
- const s=shared(),p=page(s,false,true),scope='17:42|all',make=require('../operation-client.js').create;
- const candy=make(p.runtime,{module:'candy'}),offline=make(p.runtime,{module:'offline'});
- let permit,entered;
- const start=new Promise(r=>entered=r);
- p.context.PCG_LEGEND_TEAM_API.applyAndEnter=async id=>{
-  assert.equal(s.data[queueKey].phase,'entering');assert.equal((await candy.run(scope,()=>assert.fail('同账号不能在配队时喂糖'))).acquired,false);
-  entered();await new Promise(r=>permit=r);s.entered.push(id);s.save.adv.zone={id};return {ok:true};
- };
- p.api.setSweepList([items[0]]);const running=p.api.sweep(null,75,60000);await start;permit();await p.pumpUntil(()=>s.entered.length===1);await flush();
- assert.equal((await candy.run(scope,()=>assert.fail('扫荡结算前不能插入'))).acquired,false);
- const job0=job(items[0]);
- const done=await offline.run(scope,async()=>{p.context.PCG_OFFLINE_AUTO_V2_API.ownsExecution=key=>offline.alive(key);
-  job0.sweepToken=await p.api.bindJob(job0);assert.ok(job0.sweepToken);s.data[jobKey]={...job0};assert.equal(await p.api.captured(job0),true);s.data[jobKey]=null;s.save.adv.zone=null;return true;});
- assert.equal(done.acquired,true,JSON.stringify(done));await p.pumpUntil(()=>!p.api.sweeping);
- assert.equal((await running).done,1);assert.equal(s.data[queueKey].phase,'completed');
- assert.equal((await candy.run(scope,()=>true)).value,true);
-});
-test('扫荡准备期间后台断开，队员动作失去授权，不推进下一只或擦除当前队列',async()=>{
- const s=shared(),p=page(s,false,true);
- p.context.PCG_LEGEND_TEAM_API.applyAndEnter=async(id,team,want,opts)=>{assert.equal(opts.valid(),true);void p.coordinate.cancel();await flush();assert.equal(opts.valid(),false);throw Error('原生结果待核实');};
- p.api.setSweepList(items);const r=await p.api.sweep(null,75,60000).catch(e=>e);
- assert.match(r.message,/待核实/);assert.deepEqual(s.entered,[]);assert.equal(s.data[queueKey].index,0);
- assert.ok(['entering','stopped'].includes(s.data[queueKey].phase));
-});
-
-test('扫荡脚本先载入而协调器后就绪时可重新绑定，仍经过后台原账号锁',async()=>{
- const s=shared(),p=page(s,false,'late'),module=require('../operation-client.js');
- p.context.PCG_OPERATION_CLIENT={verifiedScope:module.verifiedScope,create:(r,o)=>module.create(r??p.runtime,o)};
- p.api.setSweepList([items[0]]);const running=p.api.sweep(null,75,60000);
- await p.pumpUntil(()=>s.entered.length===1);assert.deepEqual(s.entered,[380]);
- const other=module.create(p.runtime,{module:'candy'});
- assert.equal((await other.run('17:42|all',()=>assert.fail('扫荡队列仍在运行'))).acquired,false);
- await p.api.stop();await p.pumpUntil(()=>!p.api.sweeping);await running;p.close();
-});
-
-test('停止中断等待，不必再推进500ms轮询；重复停止共享关闭过程',async()=>{
- const s=shared(),p=page(s,false,true);p.api.setSweepList(items);
- const work=p.api.sweep(null,75,60000);await p.pumpUntil(()=>s.entered.length===1);await flush();
- await Promise.all([p.api.stop(),p.api.stop()]);const result=await work;
- assert.equal(result.stopped,true);assert.equal(s.data[queueKey].phase,'stopped');assert.deepEqual(s.entered,[380]);p.close();
-});
 test('停止先于恢复的异步队列读取返回，旧恢复不进图、不重开',async()=>{
  const s=shared(),p=page(s);s.data[queueKey]={v:1,token:'one',owner:'[42,17,null]',url:'https://pokecatch-online.app/',phase:'ready',index:0,done:0,skipped:0,list:items,winRate:75};
  const get=p.storage.get.bind(p.storage);let resume;const before=structuredClone(s.data[queueKey]);
@@ -394,16 +352,6 @@ test('保持当前页：扫荡保留同一目标，释放锁，不进图、不�
   await p.api.resume(null); assert.deepEqual(s.entered,[]);p.close();
 });
 
-test('原生直达暂不可执行只保留当前队列、等待状态可停止且有限速',async()=>{
- const s=shared(),p=page(s,false,true);let calls=0;
- p.context.PCG_LEGEND_TEAM_API.applyAndEnter=async()=>{calls++;return {ok:false,waiting:true,reason:'等待玩家输入结束'};};
- p.api.setSweepList(items);const result=await p.api.sweep(null,75,60000);
- assert.equal(result.waiting,true);assert.equal(p.api.pending,true);assert.equal(p.api.restoreIdle,true);
- assert.equal(s.data[queueKey].index,0);assert.equal(s.data[queueKey].skipped,0);assert.equal(s.data[queueKey].phase,'ready');
- assert.equal(await p.api.resume(),null);assert.equal(calls,1);await p.api.stop();
- assert.equal(p.api.pending,false);assert.equal(s.data[queueKey].phase,'stopped');p.close();
-});
-
 test('固定 K 扫荡交接持久保留预约序号；结算不能接受其他 K',async()=>{
  const s=shared(),p=page(s);s.save.bossN=4;s.save.stats={throws:20};
  p.context.PCG_NATIVE_NAVIGATION={bossState:()=>({K:s.save.bossN,scope:'17:42|all'})};
@@ -421,3 +369,25 @@ test('固定 K 垫刀期间旧扫荡入口和刷新恢复均不能抢占或写�
  assert.equal(await p.api.resume(null),null);assert.equal(s.data[queueKey],undefined);assert.deepEqual(s.entered,[]);
  p.context.PCG_BOSS_PAD_ACTIVE=false;p.close();
 });
+
+// 真实协调器回归：旧脚本可存在于未刷新的标签，但所有生产授权均被拒绝。
+for(const mode of [true,'late']){
+ test('旧扫荡生产入口 '+mode+' 拒绝原生队伍、禁招及进图；不阻塞新功能',async()=>{
+  const s=shared(),p=page(s,false,mode),C=require('../operation-client.js');
+  let calls=0;p.context.PCG_LEGEND_TEAM_API.applyAndEnter=async()=>{calls++;assert.fail('退役扫荡不得操作队伍或进入');};
+  if(mode==='late')p.context.PCG_OPERATION_CLIENT={verifiedScope:C.verifiedScope,create:(r,o)=>C.create(r??p.runtime,o)};
+  p.api.setSweepList(items);const before=structuredClone(s.data);
+  const result=await p.api.sweep(null,75,60000).catch(e=>e);
+  assert.match(result.message,/已退役/);assert.equal(calls,0);assert.deepEqual(s.entered,[]);assert.deepEqual(s.data,before);
+  const next=C.create(p.runtime,{module:'candy'});assert.equal((await next.run('17:42|all',()=>42)).value,42);p.close();
+ });
+}
+for(const phase of ['ready','preparing','entering','waiting','stopped']){
+ test('旧扫荡 '+phase+' 队列不再拥有跨页授权；保留未知结果且不抢占新路闪',async()=>{
+  const s=shared();s.data[queueKey]={v:1,phase,token:'history',owner:String(require('../road-shiny.js').hash('17:42'))+'|all',url:'https://pokecatch-online.app/',list:items,index:0,done:0,skipped:0,winRate:75};
+  const p=page(s,false,true),C=require('../operation-client.js'),before=structuredClone(s.data);
+  const old=C.create(p.runtime,{module:'sweep'});assert.equal((await old.run('17:42|all',()=>assert.fail())).acquired,false);
+  assert.equal((await C.create(p.runtime,{module:'road'}).run('17:42|all',()=>42)).value,42);
+  assert.deepEqual(s.data,before);assert.deepEqual(s.entered,[]);p.close();
+ });
+}

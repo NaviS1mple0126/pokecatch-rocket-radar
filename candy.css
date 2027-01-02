@@ -153,3 +153,14 @@
   #pc-hud #pc-candy-detail #pc-candy-target { width:4em; }
   #pc-hud #pc-candy-detail #pc-candy-max { padding-inline:4px; font-size:13px; }
 }
+
+/* 搜索和筛选先行，库存摘要随名单；策略比较展开于文档流。 */
+#pc-hud #pc-candy-picker { display:grid; gap:5px; min-width:0; }
+#pc-hud #pc-candy-picker .pc-candy-filters { margin:0; }
+#pc-hud #pc-candy-picker .pc-candy-filters label { white-space:normal; text-align:center; }
+#pc-hud #pc-candy-picker .pc-candy-filters label input { flex:0 0 auto; }
+#pc-hud #pc-candy-policy-panel { position:static; grid-column:1/-1; width:100%; max-height:none; overflow:visible; box-shadow:none; }
+#pc-hud #pc-candy-budget { margin-block:5px 2px; }
+#pc-hud .pc-candy-checkout { padding-top:2px; }
+#pc-hud .pc-candy-actions { min-width:0; }
+#pc-hud .pc-candy-actions button { min-width:0; white-space:normal; overflow-wrap:anywhere; }

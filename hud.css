@@ -1239,6 +1239,12 @@
 #pc-hud .pc-dex-evolve { background:linear-gradient(155deg,#28745f,#225746);border-color:#84d7bb;color:#f0fff8; }
 #pc-hud .pc-dex-evolve:hover:not(:disabled) { background:#338c72; }
 #pc-hud .pc-dex-lookup:focus-visible,#pc-hud .pc-dex-pagination button:focus-visible { outline:2px solid var(--pc-focus);outline-offset:1px; }
+#pc-hud .pc-dex-wish { font-size:12px; color:#d8e3f5; max-width:100%; }
+#pc-hud .pc-dex-wish summary { cursor:pointer; padding:5px; color:#e3c4ff; }
+#pc-hud .pc-dex-wish[open] { flex:1 1 100%; }
+#pc-hud .pc-dex-wish > div { display:flex;flex-wrap:wrap;gap:4px; }
+#pc-hud .pc-dex-wish button { font-size:12px;min-height:30px;padding:4px 7px;background:#3b4154;color:#f6f8ff;border:1px solid #768198;border-radius:5px;cursor:pointer; }
+#pc-hud .pc-dex-wish button:disabled { opacity:.55;cursor:default; }
 #pc-hud .pc-dex-empty { font-size:13px;color:#e4e9f3;padding:10px;text-align:center; }
 @media (max-width:500px),(hover:none) and (pointer:coarse) and (max-width:900px) {
   #pc-hud #pc-road-panel #pc-reservation-actions button { min-height:40px; }
@@ -2014,14 +2020,12 @@
 #pc-hud .pc-road-pref-page :is(.pc-help-body,.pc-journal-body) { max-height:none;overflow:visible;padding:0;margin:0; }
 #pc-hud #pc-road-panel .pc-road-pref-page[hidden], #pc-hud #pc-road-panel .pc-road-settings-menu[hidden], #pc-hud #pc-road-panel #pc-road-reselect-delay[hidden] { display:none!important; }
 #pc-hud .pc-road-task-summary { display:none;min-width:0; }
-#pc-hud .pc-road-task-menu { grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 7px;background:var(--pc-card-fill);border-radius:6px; }
-#pc-hud .pc-road-task-menu small { color:var(--pc-muted);font-size:12px;line-height:1.4;overflow-wrap:anywhere; }
-#pc-hud .pc-road-task-menu[hidden],#pc-hud #pc-reservation-cancel[hidden] { display:none!important; }
+#pc-hud #pc-reservation-cancel[hidden] { display:none!important; }
 #pc-hud #pc-road-panel[data-view="settings"] .pc-road-task-actions { grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:6px; }
 #pc-hud #pc-road-panel[data-view="settings"] .pc-road-task-summary { display:flex;flex-direction:column;gap:2px; }
 #pc-hud .pc-road-task-summary strong { color:var(--pc-text);font-size:15px;overflow-wrap:anywhere; }
 #pc-hud .pc-road-task-summary small { color:var(--pc-muted);font-size:12px; }
-#pc-hud #pc-road-panel[data-view="settings"] :is(#pc-road-task-change,#pc-road-task-more,#pc-road-task-menu) { display:none!important; }
+#pc-hud #pc-road-panel[data-view="settings"] #pc-road-task-change { display:none!important; }
 #pc-hud #pc-road-panel[data-view="settings"] .pc-road-task-actions:not([data-running="true"]) #pc-road-task-pause { display:none!important; }
 #pc-hud #pc-road-panel[data-view="settings"] #pc-road-task-pause { border-color:#b7374a;color:#ffa1b0; }
 #pc-hud #pc-road-panel:not([data-view="settings"]) #pc-road-task-pause { border-color:#b7374a;background:var(--pc-primary-fill);color:#fff; }
@@ -2132,10 +2136,8 @@
 #pc-hud :is(.pc-road-welcome,#pc-road-pick,#pc-road-auto-intent) p {margin:4px 0;color:var(--pc-muted);line-height:1.45;}
 #pc-hud #pc-road-pick:not([hidden]) {display:grid;gap:4px;}
 #pc-hud #pc-road-auto-intent {width:100%;padding:6px;border:1px solid var(--pc-border);border-radius:6px;}
-#pc-hud #pc-road-auto-intent summary {cursor:pointer;}
 #pc-hud #pc-road-panel[data-view="home"][data-task="idle"] #pc-road-near-preview {display:none;}
 #pc-hud #pc-road-auto-section {grid-template-columns:minmax(0,1fr);}
-#pc-hud .pc-road-task-menu {flex-wrap:wrap;}
 
 /* 神兽抓捕：目标卡、进度卡共用原有令牌；高级机会表不占据首屏。 */
 #pc-hud .pc-boss-tabs { display:grid;grid-template-columns:repeat(3,minmax(0,1fr)); }
@@ -2164,3 +2166,33 @@
 #pc-hud .pc-boss-advanced .pc-offline-catchable-list { max-height:270px;overflow-y:auto;margin-top:8px; }
 #pc-hud .pc-boss-advanced .pc-offline-catchable-head { margin:4px 0; }
 #pc-hud .pc-boss-pagination { justify-content:space-between; }
+
+/* 路闪/固定K：主操作常驻；只读浏览与原目标并行，沿用现有黑红主题。 */
+#pc-hud #pc-road-panel[data-view="home"][data-task="idle"] #pc-road-view-tabs { order:-4; }
+#pc-hud #pc-road-panel[data-view="home"][data-task="active"]:not([data-finding="true"]) #pc-road-view-tabs:not([hidden]) { display:flex; }
+#pc-hud #pc-road-panel:not([data-view="settings"]) #pc-road-view-tabs button { min-width:0;flex:1;min-height:38px;white-space:normal; }
+#pc-hud #pc-road-panel[data-view="home"][data-task="active"] #pc-road-current { order:-3; }
+#pc-hud #pc-road-panel[data-view="home"][data-task="active"] #pc-road-view-tabs { order:-2; }
+#pc-hud #pc-road-panel .pc-road-task-actions button { overflow-wrap:anywhere; }
+#pc-hud #pc-road-panel #pc-road-task-stop { border:1px solid var(--pc-red-line);color:#ffa1b0;background:var(--pc-card-fill);font-weight:700; }
+#pc-hud #pc-road-panel[data-view="settings"] .pc-road-task-actions { grid-template-columns:minmax(0,1fr) auto auto; }
+#pc-hud #pc-road-panel #pc-road-auto-intent { box-sizing:border-box;padding:10px; }
+#pc-hud #pc-road-panel .pc-road-auto-head { display:flex;align-items:center;justify-content:space-between;gap:8px; }
+#pc-hud #pc-road-panel #pc-road-auto-recommend { border-color:var(--pc-red-line);color:white;background:var(--pc-primary-fill);min-height:38px;padding:6px 16px;font-weight:700; }
+#pc-hud #pc-road-panel #pc-road-auto-intent small { color:var(--pc-muted);font-size:12px;line-height:1.4; }
+#pc-hud #pc-offline-panel .pc-boss-tabs { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#pc-hud #pc-offline-panel #pc-boss-k-source-row:not([hidden]) { display:grid;gap:5px;min-width:0;color:var(--pc-muted);font-size:13px; }
+#pc-hud #pc-offline-panel .pc-boss-actions button:not(.pc-boss-primary) { flex:1 1 0;min-width:0; }
+
+#pc-hud #pc-road-panel #pc-road-wish-open { margin-top:6px;min-height:34px;padding:5px 9px;width:100%;text-align:left;color:var(--pc-text);border-color:var(--pc-border);background:var(--pc-surface); }
+#pc-hud #pc-road-panel .pc-road-wishlist { display:grid;grid-template-columns:minmax(0,1fr);gap:7px;border-top:1px solid var(--pc-border);padding-top:9px; }
+#pc-hud #pc-road-panel .pc-road-wishlist header { display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:4px; }
+#pc-hud #pc-road-panel .pc-road-wishlist small,#pc-hud #pc-road-wish-note { color:var(--pc-muted);font-size:12px;line-height:1.4;margin:0; }
+#pc-hud #pc-road-panel .pc-road-wishlist label { display:grid;gap:4px; }
+#pc-hud #pc-road-panel #pc-road-wish-search { box-sizing:border-box;width:100%;min-width:0;padding:8px;background:var(--pc-surface);border:1px solid var(--pc-border);color:var(--pc-text);border-radius:6px; }
+#pc-hud #pc-road-panel .pc-road-wish-buttons { display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px; }
+#pc-hud #pc-road-panel #pc-road-wish-list { list-style:none;margin:0;padding:0;display:grid;gap:5px; }
+#pc-hud #pc-road-panel #pc-road-wish-list li { display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:5px;padding:6px;border:1px solid var(--pc-border);border-radius:6px; }
+#pc-hud #pc-road-panel #pc-road-wish-list li span { flex:1 1 140px;min-width:0;overflow-wrap:anywhere; }
+#pc-hud #pc-road-panel #pc-road-wish-list li div { display:flex;gap:4px;margin-left:auto; }
+#pc-hud #pc-road-panel #pc-road-wish-list button { min-width:34px;min-height:34px; }

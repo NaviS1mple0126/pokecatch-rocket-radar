@@ -17,15 +17,16 @@ test('不把升级、全满和零收益混为一谈',()=>{
  assert.match(u.render(variants({members:[]})),/无等级收益/);
  assert.doesNotMatch(u.render(variants({blocked:'<script>拒绝'})),/<script>/);
 });
-function harness(){
+function harness(onTimer){
  const elements=new Map(),el=id=>{if(!elements.has(id))elements.set(id,{open:true,value:'',textContent:'',innerHTML:'',options:[],replaceChildren(){this.options=[];this.value='';},appendChild(o){this.options.push(o);},ownerDocument:{createElement(){return {};}}});return elements.get(id);};
  const trainer={id:42,since:100},s={trainer,mons:[{uid:'j',id:385,rank:4},{uid:'v',id:494,rank:0},{uid:'q',id:1,level:10}],team:[],pension:{mons:[{mon:{uid:'train',id:4,level:20,reg:'kanto'}}]},adv:{badges:[]}};
  const live={complete:true,clockSure:true,lost:false,scope:'100:42|all',gameTime:3000000,residents:[{uid:'train',id:4,level:20}]};
- let release,closed=0,count=0,lastUid='',hash='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336';
+ let release,closed=0,count=0,lastUid='',hash='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336';live.nurseryRuleBuild=hash;
  const w={PCG_SAVE:{raw:()=>JSON.stringify(s),parse:JSON.parse,read:()=>s},PCG_NATIVE_NAVIGATION:{nurseryStatus:()=>live},
  PCG_RAID_POOL:{identity:()=>'/bundle/app.js|'+hash,openReader:()=>({close(){closed++;},ready:Promise.resolve([{task:async(name,a)=>{assert.equal(name,'nurserySupport');assert.deepEqual([...a.training],['q']);count++;lastUid=a.uid;await new Promise(r=>release=r);return {...variants({prize:{key:'levels',n:70},basis:[{uid:'train',id:4,reg:'kanto',lent:false,cap:100,level:20}],calendar:Array.from({length:a.horizon},(_,i)=>({k:28+i,prize:i?{key:'money',n:9}:{key:'levels',n:70}}))}),uid:a.uid,slots:2,candidates:[{uid:'j',id:385},{uid:'v',id:494}]};}}])})}};
+ if(onTimer){w.setTimeout=(cb,ms)=>{if(ms!==20000)setImmediate(()=>{onTimer(ms,live);cb();});return 1;};w.clearTimeout=()=>{};}
  vm.runInNewContext(fs.readFileSync('nursery-support-ui.js','utf8'),{window:w});
- el('pc-support-horizon').value='20';const h=w.PCG_NURSERY_SUPPORT_UI.bind(el,()=>['q']);return {el,h,s,live,release:()=>release?.(),unknown:()=>hash='unknown',count:()=>count,lastUid:()=>lastUid,closed:()=>closed};
+ el('pc-support-horizon').value='20';const h=w.PCG_NURSERY_SUPPORT_UI.bind(el,()=>['q']);return {el,h,s,live,release:()=>release?.(),unknown:(v='unknown')=>hash=v,count:()=>count,lastUid:()=>lastUid,closed:()=>closed};
 }
 const flush=()=>new Promise(setImmediate);
 test('实际绑定入口：正常训练和候补升级不重启 reader，实时更新收益',async()=>{
@@ -43,6 +44,38 @@ test('账号切换、关闭、未知构建均不显示过期的成功',async()=>
  }
 });
 
+test('实际查询：未列入旧整包名单、已核实同一原生规则即可查询；回包期间撤销则隐藏',async()=>{
+ for(const revoke of [false,true]){
+  const a=harness(),digest='e'.repeat(64);a.unknown(digest);a.live.nurseryRuleBuild=digest;
+  a.el('pc-support-preview').ontoggle();assert.equal(a.count(),0);
+  const run=a.el('pc-support-refresh').onclick();await flush();assert.equal(a.count(),1);
+  if(revoke)a.live.nurseryRuleBuild=null;
+  a.release();await run;
+  assert.equal(a.el('pc-support-result').innerHTML.includes('金币'),!revoke);
+ }
+});
+test('已打开的查询在规则稍后就绪时原地完成，无刷新、无二次点击',async()=>{
+ const digest='c'.repeat(64);let waits=0;
+ const a=harness((ms,live)=>{waits++;if(waits===2)live.nurseryRuleBuild=digest;});a.unknown(digest);
+ a.el('pc-support-preview').ontoggle();const run=a.el('pc-support-refresh').onclick();
+ for(let i=0;i<10&&!a.count();i++)await flush();
+ assert.equal(waits,2);assert.equal(a.count(),1);a.release();await run;
+ assert.match(a.el('pc-support-result').innerHTML,/金币/);
+});
+test('打开时快照未就绪，不必关闭重开面板，首次查询能初始化并完成',async()=>{
+ const a=harness();a.live.lost=true;a.el('pc-support-preview').ontoggle();a.live.lost=false;
+ const run=a.el('pc-support-refresh').onclick();await flush();assert.equal(a.count(),1);a.release();await run;
+ assert.match(a.el('pc-support-result').innerHTML,/金币/);
+});
+test('按需查询在长等待后关闭副本，规则就绪自动续接；用户收起则不再运行',async()=>{
+ for(const close of [false,true]){
+  const a=harness(()=>{}),digest='f'.repeat(64);a.unknown(digest);const box=a.el('pc-support-preview');
+  box.ontoggle();await a.el('pc-support-refresh').onclick();assert.equal(a.count(),0);assert.ok(a.closed()>0);
+  if(close){box.open=false;box.ontoggle();}
+  a.live.nurseryRuleBuild=digest;a.h.pulse();await flush();assert.equal(a.count(),close?0:1);
+  a.release();await flush();
+ }
+});
 test('祈愿日历明确区分最近升级和全100，不累计，逐项保留20条奖励',()=>{
  const rows=Array.from({length:20},(_,i)=>({k:i+28,prize:{key:'money',n:150000}}));
  rows[3]={k:31,prize:{key:'levels',n:70},delta:170,all100:false};
@@ -180,6 +213,8 @@ test('主看板摘要仅使用已核实当前辅助身份，不触发原包读�
  const M=require('../nursery-monitor.js'),s={pension:{mons:[{sup:1,mon:{id:132,shiny:true}},{sup:1,mon:{id:385}}]}};
  assert.match(M.supportSummary(s,{supportSlots:2,supportCount:2}),/#132 ✦.*#385/);
  assert.equal(M.supportSummary(s,{supportSlots:2,supportCount:1}),'祈愿预测');
+ assert.doesNotMatch(M.supportSummary(s,{supportSlots:2,supportCount:2,clockSure:true,gameTime:3000000}),/祈愿就绪/);
+ assert.match(M.supportSummary(s,{supportSlots:2,supportCount:2,clockSure:true,gameTime:3000000,wishMode:'daily'}),/祈愿就绪/);
 });
 
 test('辅助自动设置默认关、同页配置立即交给执行器，非运行持久保存后才回报',async()=>{
@@ -201,4 +236,20 @@ test('定向余量只传同账号已核实的新鲜帧及准确蛋位证明，�
  assert.deepEqual(u.supportProgressProof(view,scope,feed,1100),{scope,observedAt:1000,eggIndex:8,residentUids:['p'],supportUids:['ditto'],eggUids:['e'],rows:[row]});
  assert.equal(u.supportProgressProof(view,scope,feed,2501),undefined);assert.equal(u.supportProgressProof(view,'2:2|all',feed,1100),undefined);
  row.unknown=true;assert.equal(u.supportProgressProof(view,scope,feed,1100),undefined);
+});
+
+test('辅助首屏先列当前原生状态，保留同一搜索、对象、次数和只读查询入口',()=>{
+ const html=u.markup(),ids=['pc-support-current','pc-support-strategy-tab','pc-support-auto-box','pc-support-search','pc-support-candidate','pc-support-horizon','pc-support-refresh','pc-support-result'];
+ for(const id of ids)assert.equal(html.split('id="'+id+'"').length,2);
+ assert.ok(html.indexOf('id="pc-support-current"')<html.indexOf('id="pc-support-strategy-tab"'));
+ const day=u.render(variants({calendar:[{k:28,prize:{key:'money',n:9}}]}));
+ assert.match(day,/pc-support-calendar-summary/);assert.match(day,/查看全部 1 次奖励/);
+});
+
+test('定向蛋序协同默认关；保存开启项随原辅助授权，关闭不留下旧项',()=>{
+ assert.deepEqual(u.cleanSupportAuto({enabled:false,locked:[]}),{enabled:false,locked:[]});
+ const enabled={enabled:true,locked:['existing'],eggAware:true};
+ assert.deepEqual(u.cleanSupportAuto(enabled),enabled);
+ assert.deepEqual(u.cleanSupportAuto({...enabled,eggAware:false}),{enabled:true,locked:['existing']});
+ assert.match(u.markup(),/id="pc-support-egg-aware" role="switch" aria-checked="false"/);
 });

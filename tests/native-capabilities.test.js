@@ -51,7 +51,7 @@ test('未登记构建的真实 MAIN 桥：只恢复糖果页唯一自有库存�
 });
 test('正式 MAIN 桥验证器缺失时即使 URL 是审查版本也不能授权；未知读取不转为写权限',()=>{
  const h=nurseryHarness({build:'a01ad7ce1a',beforeCapture(n){delete n.PCG_GAME_COMPAT;}});
- assert.equal(h.bridge.compatStatus(),null);assert.equal(h.bridge.nurseryArm(h.bridge.liveScope(),[],true).ok,false);assert.deepEqual(h.calls,[]);
+ assert.equal(h.bridge.compatStatus(),null);assert.equal(h.bridge.bootstrapStatus(),'waiting-compat');assert.equal(h.bridge.nurseryArm(h.bridge.liveScope(),[],true).ok,false);assert.deepEqual(h.calls,[]);
 });
 test('撤销核验轮次后晚回包不可恢复授权，展示不泄漏原始存档',async()=>{
  const {g,source}=fixture({}),b=Buffer.from(source),build=hash(b).slice(0,10),origin='https://pokecatch-online.app',url=origin+'/bundle/app.'+build+'.js';

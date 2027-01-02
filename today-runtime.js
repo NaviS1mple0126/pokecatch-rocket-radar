@@ -133,7 +133,7 @@
           const result=root.PCG_NATIVE_NAVIGATION?.legendSummary?.();
           if(result?.scope===snapshot.scope&&Number.isSafeInteger(result.observedAt)&&Math.abs(result.observedAt-now)<=1000&&
             ['normal','chroma'].every(k=>(result[k]===null||Number.isSafeInteger(result[k])&&result[k]>=0)&&typeof result[k+'Unknown']==='boolean'))
-            legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown,events:Array.isArray(result.events)?result.events.slice(0,2).filter(e=>Number.isSafeInteger(e?.until)&&e.until>snapshot.gameTime):[]};
+            legends={normal:result.normal,chroma:result.chroma,normalUnknown:result.normalUnknown,chromaUnknown:result.chromaUnknown,events:Array.isArray(result.events)?result.events.slice(0,3).filter(e=>Number.isSafeInteger(e?.until)&&e.until>snapshot.gameTime):[]};
         }catch{}
       }else if(now-legendAt>=15000)legends=null;
       // Evolution eligibility uses the normal PC roster only; never request it while hidden.

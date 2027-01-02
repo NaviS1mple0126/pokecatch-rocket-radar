@@ -41,18 +41,18 @@ test('页面挂起后静默，往返缓存恢复先复核一次，不重复绑�
     sweep: () => calls.push('sweep'), resume: () => calls.push('resume'), flush: () => calls.push('flush')
   });
   timers.get(75)(); timers.get(1000)(); timers.get(2000)();
-  assert.deepEqual(calls.splice(0), ['fast', 'periodic', 'sweep', 'flush']);
+  assert.deepEqual(calls.splice(0), ['fast', 'periodic', 'flush']);
   document.hidden = true; events.visibilitychange(); events.focus();
   document.hidden = false; events.visibilitychange();
   assert.deepEqual(calls.splice(0), ['hidden', 'road', 'refresh']);
   events.focus();assert.deepEqual(calls.splice(0),['refresh','road']);
   events.pagehide();
   for (const tick of timers.values()) tick();
-  events.focus(); events.visibilitychange(); events['pcg-offline-capture-settled']();
+  events.focus(); events.visibilitychange(); assert.equal(events['pcg-offline-capture-settled'],undefined);
   assert.deepEqual(calls.splice(0), ['park', 'flush']);
   events.pageshow({ persisted: true }); events.pageshow({ persisted: true });
-  timers.get(75)(); events['pcg-offline-capture-settled']();
-  assert.deepEqual(calls, ['resume', 'refresh', 'fast', 'sweep']);
+  timers.get(75)(); assert.equal(events['pcg-offline-capture-settled'],undefined);
+  assert.deepEqual(calls, ['resume', 'refresh', 'fast']);
 });
 
 test('路线先选自然落点，再比较连续窗口、概率、入图序号及窗口长度', () => {

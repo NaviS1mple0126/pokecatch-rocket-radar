@@ -117,8 +117,18 @@
   const sourceOK=(env,req)=>env?.sourceReady===true&&typeof env.scope==='string'&&!!env.scope&&int(env.observedAt)&&
     (req.scope===undefined||req.scope===env.scope);
 
+  // 面板在可见时检查轻量名册标记，只有资料或能力变化才重读；不用定时遍历整份库存。
+  const rosterRef=new WeakMap();let nextRoster=0;
+  function signal(env,req){
+    if(!sourceOK(env,req)||!Array.isArray(env.save?.mons))return null;
+    const s=env.save,r=s.mons;if(!rosterRef.has(r))rosterRef.set(r,++nextRoster);
+    const stamp=JSON.stringify([rosterRef.get(r),r.length,r.at(-1)?.uid,s.pension?.mons?.length,
+      s.team,s.adv?.unlocked,env.readVerified===true,!!env.build,env.purchaseVerified===true]);
+    return {scope:env.scope,stamp};
+  }
   function inventory(env,req={}) {
-    const head=header(env), fail=reason=>({...head,complete:false,rows:[],total:null,offset:null,nextOffset:null,reason});
+    if(req.signalOnly===true)return signal(env,req);
+    const head={...header(env),...signal(env,req)}, fail=reason=>({...head,complete:false,rows:[],total:null,offset:null,nextOffset:null,reason});
     const offset=req.offset??0,limit=req.limit??100,filter=req.filter??'topup',shinyOnly=req.shinyOnly===true,ids=req.ids??[];
     if(!Array.isArray(ids)||ids.length>128||ids.some(id=>!int(id)||id<1)||filter==='search'&&!ids.length||req.shinyOnly!=null&&typeof req.shinyOnly!=='boolean'||!categories.includes(filter)||!sourceOK(env,req)||!validApi(env)||!int(offset)||!int(limit)||limit<1||limit>100)return fail('当前账号、原生接口或筛选待核实');
     const rankMax=env.config?.UNDERGROUND?.RANK_MAX,rankKnown=int(rankMax)&&rankMax>0&&typeof env.game.rankOf==='function';

@@ -75,7 +75,11 @@ test('玩家手动调整原生偏好后不自动覆盖，须重新明确开关�
  const c=Learning.create({bridge,storage,exclusive:fn=>fn(),origin:'https://example.test',enabled:()=>true,clock:()=>now,token:()=> 'manual-preference-1'}),w={scope:'1:42|all',K:500,allow:true};
  await c.ready;c.pulse(w);await new Promise(r=>setImmediate(r));override=true;c.pulse(w);await new Promise(r=>setImmediate(r));
  now+=6000;c.pulse(w);await new Promise(r=>setImmediate(r));A.equal(calls.filter(x=>x==='paddingSpeedBegin').length,1);A.match(c.message,/重新开关/);
- c.settingChanged();c.pulse(w);await new Promise(r=>setImmediate(r));A.equal(calls.filter(x=>x==='paddingSpeedBegin').length,2);c.stop();
+ const other={...w,scope:'1:77|all'};override=false;c.pulse(other);await new Promise(r=>setImmediate(r));
+ A.equal(c.active,true,'A账号的明确手动接管不应阻止B的已开启设置');c.stop();await new Promise(r=>setImmediate(r));
+ c.settingChanged(other.scope);now+=6000;c.pulse(w);await new Promise(r=>setImmediate(r));
+ A.equal(c.active,false,'B的设置变化不能解除A的手动接管');
+ c.settingChanged(w.scope);c.pulse(w);await new Promise(r=>setImmediate(r));A.equal(calls.filter(x=>x==='paddingSpeedBegin').length,3);c.stop();
 });
 test('已核实原生单项点击：只保留用户新值，其他动画恢复；未知 perf 事件保留可恢复记录',()=>{
  const click=key=>({isTrusted:true,type:'click',target:{closest(sel){if(sel==='.opt-modal')return {};if(sel==='.info-tip')return null;return {dataset:{sw:key}};}}});
@@ -133,7 +137,7 @@ test('开关勾选时显示确切等待条件，只读提示不消耗或借页',
  const f=fixture();f.advance(6000);
  f.focused(false);A.equal(f.handle('Prepare').prepared,true,'可见但窗口失焦不拦截');f.focused(true);
  f.modal(true);A.match(f.handle('Prepare').reason,/弹窗/);f.modal(false);
- f.s.adv.speed=1;A.match(f.handle('Prepare').reason,/最高速度/);f.s.adv.speed=4;
+ f.s.adv.speed=2;A.match(f.handle('Prepare').reason,/速度档尚未就绪/);f.s.adv.speed=4;
  f.setPage('team');A.match(f.handle('Prepare').reason,/保留当前页面/);f.setPage('map');
  f.foe(true);A.match(f.handle('Prepare').reason,/特殊战斗/);A.deepEqual(f.writes,[]);A.deepEqual(f.pages,[]);
 });
@@ -171,4 +175,14 @@ test('可见窗口失焦后保持或恢复学习；不伪造隐藏状态，原�
 test('原生无动画值变化的 perf 广播不触发永久人工暂停',t=>{
  const f=fixture();t.after(()=>f.handle('Stop'));f.begin();const snapshot=JSON.stringify(f.values);
  f.core.perfEvent();A.equal(f.handle('Pulse').active,true);A.equal(JSON.stringify(f.values),snapshot);
+});
+
+test('沿用原生非最高速度：准备与提交间换档不执行，运行中换档恢复，下一轮自动采用新档',t=>{
+ const f=fixture();t.after(()=>f.handle('Stop'));f.s.adv.speed=1;f.advance(6000);
+ const p=f.handle('Prepare');A.equal(p.prepared,true);f.s.adv.speed=4;
+ A.equal(f.handle('Begin',{before:p.before}).done,true);A.deepEqual(f.writes,[]);
+ f.s.adv.speed=1;A.match(f.begin().reason,/沿用当前速度档/);
+ A.equal(f.s.adv.speed,1);f.s.adv.speed=4;A.equal(f.handle('Pulse').done,true);
+ A.deepEqual(f.values,f.before);A.equal(f.s.adv.speed,4);
+ A.equal(f.begin().active,true);A.equal(f.s.adv.speed,4);
 });

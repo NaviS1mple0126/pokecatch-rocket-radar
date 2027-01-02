@@ -4,12 +4,12 @@ const fs=require('node:fs'),assert=require('node:assert/strict');
 const {openHistoricalGame}=require('./historical-game-harness.cjs'),{attach}=require('./historical-bridge-harness.cjs');
 const fixture={trainer:{id:42,since:1700000000},lastTick:1798000000000,wildN:100,money:100000,items:{'enigma-berry':2},dex:{},seen:{},buffs:{},stats:{},
  pension:{mons:[],eggs:[]},mons:[],team:[],adv:{unlocked:1,chapter:0,node:0,nodes:[],gifts:{starter:true},badges:[],speed:1,paused:false,loops:[],runs:0,kept:{},layout:6}};
-async function verify(file,berrySourceFixture=null){
+async function verify(file,berrySourceFixture=null,cold=false){
  const lab=openHistoricalGame(file,fixture,{originalBusiness:true,fullModules:true,clockFixture:true,berrySourceFixture});
  const time=lab.runJSON('(()=>{T.Game.save();return T.Game.time()})()');
  const probe='(()=>{const n=PCG_NATIVE_NAVIGATION;const s=n.read(true);return n.berryCommand(false,{scope:n.liveScope(),revision:s.accountRevision,key:"enigma-berry",amount:2,until:0,stack:false,reserve:1,duration:60})})()';
  const original=fs.readFileSync(file),bytes=berrySourceFixture?require('./berry-source-fixtures.cjs').fixtureBytes(original,berrySourceFixture):original;
- const bridge=attach(lab,bytes,{holdout:false,modules:['save-store.js','berry-native.js','cloud-account-epoch.js'],probeExpression:probe,ready:r=>r?.ready===true});
+ const bridge=attach(lab,bytes,{holdout:false,cacheMode:cold?'miss':'hit',modules:['save-store.js','berry-native.js','cloud-account-epoch.js'],probeExpression:probe,ready:r=>r?.ready===true});
  let clicks=0,commits=0,lost=false;
  const mem={},storage={async get(k){return {[k]:structuredClone(mem[k])};},async set(v){Object.assign(mem,structuredClone(v));}},
   runtime=require('../tests/operation-port-fixture.cjs').runtime(storage),client=require('../operation-client.js').create(runtime,{module:'berry'});
@@ -55,5 +55,5 @@ async function verify(file,berrySourceFixture=null){
  })()`);
  return {build:lab.sha,bridge,matrix,knownReviewedSource:!berrySourceFixture,controlledMutation:berrySourceFixture,reference:lab.referenceSha,actualNativeRuntime:true,zeroPageClicks:clicks,consumptions:commits,success:true,sourceGuard:true,alteredPlanRejected:true,oldGrantRejected:true,lostReceiptRetained:true,noDuplicate:true,persistedReload:true};
 }
-if(require.main===module)(async()=>{for(const file of process.argv.slice(2).filter(a=>a!=='--numbers'))console.log(JSON.stringify(await verify(file,process.argv.includes('--numbers')?'berry-native-numbers':null)));})().catch(e=>{console.error(e.stack);process.exitCode=1;});
+if(require.main===module)(async()=>{for(const file of process.argv.slice(2).filter(a=>!a.startsWith('--')))console.log(JSON.stringify(await verify(file,process.argv.includes('--numbers')?'berry-native-numbers':null,process.argv.includes('--cold'))));})().catch(e=>{console.error(e.stack);process.exitCode=1;});
 module.exports={verify};

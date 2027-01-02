@@ -308,7 +308,7 @@ test('公开缓存恢复拒绝错误构建正文，且不会授权原生写入',
  Object.assign(x.e,{AbortController,setTimeout,clearTimeout});
  let calls=0;x.e.fetch=async(u,o)=>{calls++;return {ok:true,status:200,url:u,headers:{get:()=>null},body:new Blob([fixture+'different build']).stream()}};
  const f=x.C.bind(x.url,ns);f('egg',ns);await wait(()=>/摘要/.test(f.reason('egg')));
- assert.equal(f('egg',ns),null);assert.equal(f('candy',ns),null);assert.equal(calls,1);
+ assert.equal(f('egg',ns),null);assert.equal(f('candy',ns),null);assert.equal(calls,1);f.dispose();
 });
 
 test('匿名源码恢复进行中卸载页面，不继承迟到的静态授权',async()=>{
@@ -333,4 +333,115 @@ test('手动重新核验在缓存等待期间立即复查，不必刷新页面�
  assert.equal(f('egg',ns),latest);assert.equal(calls,3);assert.equal(wake,null);
  ns.Game.eggRate=()=>1;assert.equal(f('egg',ns),null);f.recheck();
  assert.equal(calls,3);assert.match(f.reason('egg'),/模块已变化/);
+});
+
+test('旧正文、HTML错误页、空正文或不匹配响应均不授予旧合同，原页匿名重取后恢复',async()=>{
+ for(const mode of ['stale','html','empty','redirect']){
+  const x=env(fixture,{worker:true}),ns=modules(),make=(text,extra={})=>({url:x.url,ok:true,status:200,body:new Blob([text]).stream(),...extra});
+  Object.assign(x.e,{AbortController,setTimeout,clearTimeout});
+  x.e.caches.match=async()=>make(mode==='html'?'<html>offline</html>':mode==='empty'?'':'old',mode==='redirect'?{redirected:true}:{});
+  let respond,calls=0;x.e.fetch=async(u,o)=>{calls++;assert.equal(u,x.url);assert.equal(o.cache,'reload');assert.equal(o.credentials,'omit');assert.equal(o.mode,'same-origin');return new Promise(r=>{respond=r;});};
+  const f=x.C.bind(x.url,ns);assert.equal(f('egg',ns),null);await wait(()=>!!respond);
+  for(let i=0;i<30;i++){assert.equal(f('trade',ns),null);assert.equal(f('candy',ns),null);f.recheck();}assert.equal(calls,1);
+  respond(make(x.data));await wait(()=>f.snapshot().phase==='complete');assert.equal(f('egg',ns),latest);assert.equal(f('trade',ns),latest);f.dispose();
+ }
+});
+
+test('缓存和公开源都给错构建时，恢复网络只唤醒一次只读重查；卸载后移除监听',async()=>{
+ const x=env(fixture,{worker:true}),ns=modules(),hooks=new Map(),events=new Map();
+ Object.assign(x.e,{AbortController,setTimeout,clearTimeout,addEventListener:(k,f)=>hooks.set(k,f),removeEventListener:k=>hooks.delete(k),document:{hidden:false,addEventListener:(k,f)=>events.set(k,f),removeEventListener:k=>events.delete(k)}});
+ const make=s=>({url:x.url,ok:true,status:200,body:new Blob([s]).stream()});x.e.caches.match=async()=>make('stale');
+ let ready=false,count=0;x.e.fetch=async()=>{count++;return make(ready?x.data:'wrong');};
+ const f=x.C.bind(x.url,ns);f('trade',ns);await wait(()=>f.snapshot().phase==='cache');assert.match(f.reason('trade'),/摘要/);assert.equal(f('trade',ns),null);
+ ready=true;x.e.document.hidden=true;events.get('visibilitychange')();assert.equal(count,1);x.e.document.hidden=false;
+ for(let i=0;i<20;i++)hooks.get('online')();await wait(()=>f.snapshot().phase==='complete');assert.equal(f('trade',ns),latest);assert.equal(count,2);f.dispose();assert.equal(hooks.size+events.size,0);
+});
+
+test('仅接受本页原生 boot 第二次加载的有限参数；不转发未知参数、异源、凭据或过期构建',async()=>{
+ const x=env(),ns=modules();x.e.BUILD='7f173c6f82';const retry=x.url+'?r='+x.e.BUILD,requests=[];
+ x.e.fetch=async u=>{requests.push(u);assert.equal(u,retry);return {ok:true,status:200,url:retry,body:new Blob([x.data]).stream()};};
+ for(const url of [x.url+'?r=1234567890',retry+'&x=1',retry+'#x',x.url+'?other=1',retry.replace('https://','https://u:p@'),retry.replace('.app/','.invalid/'),x.url+'?r='+x.e.BUILD.toUpperCase()]){assert.equal(x.C.bind(url,ns)('egg',ns),null);}
+ assert.deepEqual(requests,[]);const f=x.C.bind(retry,ns);assert.equal(f('trade',ns),null);await wait(()=>f('trade',ns)===latest);assert.deepEqual(requests,[retry]);f.dispose();
+});
+
+test('两个官方镜像仅向 canonical 公共脚本匿名 CORS；完整 SRI 和本地独立规则都通过才返回能力',async()=>{
+ for(const host of ['https://pokecatch-online.netlify.app','https://pokecatch-online.pages.dev']){
+  for(const corsAvailable of [true,false]){
+   const x=env(),ns=modules(),boot='7f173c6f82',canonical=x.url+'?r='+boot,local=canonical.replace(origin,host),calls=[];
+   Object.assign(x.e,{BUILD:boot,location:{origin:host},AbortController,setTimeout,clearTimeout,atob,document:{currentScript:{src:canonical,integrity:'sha256-'+createHash('sha256').update(x.data).digest('base64')}}});
+   vm.runInNewContext(fs.readFileSync(require.resolve('../native-capabilities.js'),'utf8'),x.e);
+   x.e.fetch=async(u,o)=>{calls.push(u);assert.equal(o.credentials,'omit');assert.equal(o.referrerPolicy,'no-referrer');assert.equal(o.redirect,'error');assert.equal(o.mode,u===canonical?'cors':'same-origin');
+    if(!corsAvailable&&u===canonical)throw Error('unavailable');assert.ok(u===canonical||u===local);return {ok:true,status:200,url:u,body:new Blob([x.data]).stream()};};
+   const f=x.C.bind(canonical,ns);assert.equal(f('trade',ns),null);await wait(()=>f('trade',ns)===latest);
+   assert.deepEqual(calls,corsAvailable?[canonical]:[canonical,local]);f.dispose();
+  }
+ }
+});
+
+test('镜像域名、路径、参数、重定向和完整摘要均不可放宽；SHA 短前缀相同不能授予能力',async()=>{
+ const x=env(),ns=modules(),host='https://pokecatch-online.pages.dev',canonical=x.url;
+ Object.assign(x.e,{location:{origin:host},AbortController,setTimeout,clearTimeout,atob,document:{currentScript:{src:canonical,integrity:''}}});
+ vm.runInNewContext(fs.readFileSync(require.resolve('../native-capabilities.js'),'utf8'),x.e);
+ let calls=0;x.e.fetch=async(u,o)=>{calls++;assert.equal(u,canonical);assert.equal(o.mode,'cors');return {ok:true,status:200,url:u,body:new Blob([x.data]).stream()};};
+ const unconfirmed=x.C.bind(canonical,ns);assert.equal(unconfirmed('egg',ns),null);assert.equal(unconfirmed.snapshot().phase,'mirror-proof');assert.equal(calls,0,'非预登记版本须有原生 SRI');
+ const actual=hash(x.data),wrong=actual.slice(0,10)+('0'.repeat(54));
+ x.e.document.currentScript.integrity='sha256-'+Buffer.from(wrong,'hex').toString('base64');
+ for(const u of [canonical.replace(origin,'https://other.invalid'),canonical.replace(origin,'https://pokecatch-online.netlify.app'),canonical.replace('https','http'),canonical+'?x=1',canonical.replace('/bundle/','/other/'),canonical+'#x']){
+   assert.equal(x.C.bind(u,ns)('egg',ns),null);
+ }
+ assert.equal(calls,0);const f=x.C.bind(canonical,ns);assert.equal(f('trade',ns),null);await wait(()=>f.snapshot().phase==='cache');assert.equal(f('trade',ns),null);assert.match(f.reason('trade'),/摘要/);f.dispose();
+ x.e.document.currentScript.integrity='sha256-'+Buffer.from(actual,'hex').toString('base64');x.e.fetch=async()=>({ok:true,status:200,url:canonical,redirected:true,body:new Blob([x.data]).stream()});
+ const g=x.C.bind(canonical,ns);g('trade',ns);await wait(()=>g.snapshot().phase==='cache');assert.equal(g('trade',ns),null);g.dispose();
+});
+
+test('独立养成合同只能补空缓存，不能覆盖运行对象更换、禁用、已销毁或依赖撤销',async()=>{
+ const x=env(fixture,{cacheMiss:true}),ns=modules(),caps=['candy','growth','candyUse','nature','naturePurchase','berryRenew','evolution'];
+ const refs={candy:[ns.Game.useItem],berry:[n],shop:[n],evolution:[n]},taste=[n],registry=Object.fromEntries(caps.map(k=>[k,{kind:k==='evolution'?'read':'write'}]));
+ let observations=0;
+ x.e.PCG_NATIVE_CAPABILITIES={registry,rollout:{},marketObservations:()=>null};
+ x.e.PCG_NATIVE_EXECUTION_COMPAT={createGrowthGate:require('../native-execution-compat.js').createGrowthGate,growthRefs:(ns,k)=>refs[k],growthObserved:()=>{observations++;return true;}};
+ x.e.PCG_NATIVE_PREDICTION_CONTRACT={tasteFeedRefs:()=>taste,tasteFeedObserved:()=>true};
+ const f=x.C.bind(x.url,ns),record=k=>f.snapshot().capabilities.find(c=>c.capability===k);
+ for(const cap of caps){assert.equal(f(cap,ns),null);assert.equal(f.allowLive(cap),true,cap);}
+ await wait(()=>f.snapshot().phase==='cache');
+ for(const cap of caps)assert.equal(record(cap).state,'verified',cap);
+ ns.Game.useItem=()=>{};refs.candy=[ns.Game.useItem];
+ assert.equal(f.allowLive('candy'),false);assert.equal(f.allowLive('candyUse'),false);
+ assert.equal(record('candyUse').state,'paused');
+ refs.candy=[n];ns.Game.useItem=n;assert.equal(f.allowLive('candy'),false,'撤销不可通过换回旧引用解除');
+ x.e.PCG_NATIVE_CAPABILITIES.rollout.nature=false;
+ assert.equal(f.allowLive('naturePurchase'),false);assert.equal(record('naturePurchase').state,'paused');
+ x.e.PCG_NATIVE_CAPABILITIES.rollout.berryRenew=false;
+ assert.equal(f.allowLive('berryRenew'),false);assert.equal(record('berryRenew').state,'paused');
+ assert.equal(f.allowLive('evolution'),true);
+ f.dispose();observations=0;
+ assert.equal(f.allowLive('evolution'),false);assert.equal(record('evolution').state,'paused');assert.equal(observations,0);
+});
+
+test('镜像未获完整摘要及实际原包不符时，独立养成证据同样不可授权',async()=>{
+ const x=env(fixture,{worker:true}),ns=modules(),host='https://pokecatch-online.pages.dev',canonical=x.url;
+ Object.assign(x.e,{location:{origin:host},AbortController,setTimeout,clearTimeout,atob,document:{currentScript:{src:canonical,integrity:''}}});
+ vm.runInNewContext(fs.readFileSync(require.resolve('../native-capabilities.js'),'utf8'),x.e);
+ let observations=0;
+ x.e.PCG_NATIVE_EXECUTION_COMPAT={createGrowthGate:require('../native-execution-compat.js').createGrowthGate,growthRefs:()=>[n],growthObserved:()=>{observations++;return true;}};
+ x.e.PCG_NATIVE_PREDICTION_CONTRACT={tasteFeedRefs:()=>[n],tasteFeedObserved:()=>true};
+ const missing=x.C.bind(canonical,ns);assert.notEqual(missing.allowLive?.('nature'),true);
+ const bad=hash(x.data).slice(0,10)+'0'.repeat(54);
+ x.e.document.currentScript.integrity='sha256-'+Buffer.from(bad,'hex').toString('base64');
+ x.e.fetch=async u=>({ok:true,status:200,url:u,body:new Blob([x.data]).stream()});
+ const f=x.C.bind(canonical,ns);
+ for(const cap of ['candy','growth','candyUse','berryRenew','nature','naturePurchase','evolution']){f(cap,ns);assert.equal(f.allowLive(cap),false);}
+ await wait(()=>f.snapshot().phase==='cache');
+ for(const cap of ['candy','growth','candyUse','berryRenew','nature','naturePurchase','evolution'])assert.equal(f.allowLive(cap),false);
+ assert.equal(f.snapshot().capabilities.some(c=>c.state==='verified'),false);assert.equal(observations,0);f.dispose();
+});
+
+test('隔离预测的来源来自实际绑定脚本，未持有原包时按需校核，卸载即撤销',async()=>{
+ const x=env(),ns=modules();x.e.BUILD='7f173c6f82';
+ const url=x.url+'?r='+x.e.BUILD;let count=0;
+ x.e.fetch=async u=>{count++;return {ok:true,status:200,url:u,body:new Blob([x.data]).stream()};};
+ const f=x.C.bind(url,ns);assert.equal(f.gameSource().url,url);assert.equal(f.gameSource().sha,null);
+ await wait(()=>f.gameSource().sha===hash(x.data));assert.equal(count,1);
+ assert.equal(x.C.bind(url+'0',ns).gameSource,undefined);
+ f.dispose();assert.equal(f.gameSource(),null);
 });

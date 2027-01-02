@@ -21,7 +21,7 @@ const s=SAVE, gameTime=s.lastTick;window.readerCount=0;window.testSave=s;window.
 window.PCG_SAVE={raw:()=>JSON.stringify(s),read:()=>s,parse:JSON.parse};
 const names={1:'妙蛙种子',4:'小火龙',7:'杰尼龟',25:'皮卡丘',385:'基拉祈',494:'比克提尼',11:'铁甲蛹'};
 // 使用真实插件精灵命名与原生缩略图组件。
-window.PCG_NATIVE_NAVIGATION={nurseryStatus:()=>({scope:'1700000000:42|all',complete:true,lost:false,clockSure:true,gameTime,supportSlots:2,supportCount:s.pension.mons.filter(r=>r.sup).length,residents:window.liveTraining})};
+window.PCG_NATIVE_NAVIGATION={nurseryStatus:()=>({scope:'1700000000:42|all',complete:true,lost:false,clockSure:true,gameTime,nurseryRuleBuild:'SHA',supportSlots:2,supportCount:s.pension.mons.filter(r=>r.sup).length,residents:window.liveTraining})};
 window.PCG_RAID_POOL={identity:()=>'/bundle/app.js|SHA',openReader(raw){
  window.readerCount++;const iframe=document.createElement('iframe');iframe.hidden=true;iframe.src='/after/sandbox/raidlab.html';document.body.append(iframe);
  const ch=new MessageChannel(),id=crypto.randomUUID(),pending=new Map();let ix=0;

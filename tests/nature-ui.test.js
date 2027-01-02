@@ -1,7 +1,7 @@
 const test=require('node:test'),assert=require('node:assert/strict'),P=require('../nature-planner.js'),U=require('../nature-ui.js');
 const dispatch=(key,value)=>({target:{closest:()=>({dataset:{[key]:value}})}});
 const mk=(i,taste={h:'atk',up:{spa:23},n:8,sw:{}})=>({uid:'m'+i,id:25,baseId:25,location:'pc',level:52,rank:3,shiny:true,td:2,taste,eligible:true,needsTopUp:!!taste});
-function fixture(ms=[mk(1)],rec={output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'}},review=null){
+function fixture(ms=[mk(1)],rec={output:{kind:'single',up:'spa',dn:'atk'},support:{up:'def',dn:'spe'}},review=null,stamped=false){
  let time=4000,scope='1:2|all',phase='off',working=false,blocked=null,cfg=null,spentFlavor=0,bp=500;
  const sc={scrollTop:0},el=new Map([...U.markup().matchAll(/id="([^"]+)"/g)].map(m=>[m[1],{value:'',checked:false,hidden:false,disabled:false,dataset:{},closest:()=>sc,innerHTML:'',textContent:''}]));
  const get=id=>el.get('pc-nature-'+id),starts=[],scans=[],status=[],stock=Object.fromEntries(P.ITEMS.map(k=>[k,100]));
@@ -10,7 +10,7 @@ function fixture(ms=[mk(1)],rec={output:{kind:'single',up:'spa',dn:'atk'},suppor
  const snap=req=>{status.push(req);const m=ms.find(m=>m.uid===req.uid);if(!m)return {reason:'个体已离开'};
    return {scope,sourceReady:true,safe:true,observedAt:time,mon:m,stock,forecast:P.forecast(m,(k,n)=>((k*3+n*5)%10)/10,req.horizon),recommendation:rec,shop:{bp,prices:P.prices}};};
  const bound=U.bind(id=>el.get(id),{session:sess,planner:P,clock:()=>time,scopeRead:()=>scope,visible:()=>true,
-   inventoryRead:req=>{scans.push(req);const r=ms.filter(m=>(req.filter!=='topup'||m.needsTopUp)&&(!req.shinyOnly||m.shiny));return {scope,filter:req.filter,shinyOnly:req.shinyOnly,complete:true,rows:r,total:r.length,offset:0,nextOffset:null};},
+   inventoryRead:req=>{scans.push(req);const stamp=stamped?ms.map(m=>m.uid).join(','):undefined;if(req.signalOnly)return {scope,stamp};const r=ms.filter(m=>(req.filter!=='topup'||m.needsTopUp)&&(!req.shinyOnly||m.shiny));return {scope,stamp,filter:req.filter,shinyOnly:req.shinyOnly,complete:true,rows:r,total:r.length,offset:0,nextOffset:null};},
    statusRead:req=>{const s=snap(req);return s.mon?.eligible?s:{...s,mon:null};},previewRead:req=>({...snap(req),complete:true,readOnly:true,reason:'培育屋中，仅可查看'})});
  get('filter').value='topup';get('reserve-rainbow').value=get('reserve-flavor').value='0';bound.pulse(true);
  return {get,bound,stock,starts,scans,status,session:sess,sc,open:id=>get('list').onclick(dispatch('natureUid',id)),
@@ -118,4 +118,23 @@ test('性格操作记录首次读取失败后自动核实，不自动提交方�
  const flush=()=>new Promise(r=>setImmediate(r));await flush();f.open('m1');assert.equal(f.get('start').disabled,true);
  for(let i=0;i<16;i++){f.pulse();await flush();}
  assert.equal(reads,2);assert.equal(f.get('start').disabled,false);assert.equal(f.starts.length,0);
+});
+
+test('已完整名册只轻量核对；同页换存档后自动重读，不授权也不强刷',()=>{
+ const mons=[mk(1)],f=fixture(mons,undefined,null,true),full=()=>f.scans.filter(x=>!x.signalOnly).length;
+ assert.match(f.get('list').innerHTML,/m1/);const count=full();
+ f.pulse();assert.equal(full(),count);mons.splice(0,1,mk(2));f.pulse();
+ assert.match(f.get('list').innerHTML,/m2/);assert.doesNotMatch(f.get('list').innerHTML,/m1/);
+ assert.equal(full(),count+1);assert.equal(f.starts.length,0);
+});
+
+test('共用返回栏和可见报价：选中个体后先报价、再高级设置；费用不被计算折叠遮住',()=>{
+ const f=fixture(),{get}=f,html=U.markup(),at=k=>html.indexOf('id="pc-nature-'+k+'"');
+ assert.equal((html.match(/id="pc-nature-back"/g)||[]).length,1);
+ assert.ok(at('back')<at('picker')&&at('plan')<at('start')&&at('start')<at('settings')&&at('settings')<at('more'));
+ f.open('m1');assert.equal(get('back').hidden,false);assert.equal(get('heading').textContent,'性格培养');
+ assert.match(get('plan').innerHTML,/<\/details><div class="pc-nature-cost"><strong>不花费对战点/);
+ assert.equal(get('settings').open,false);assert.equal(get('more').open,false);
+ get('back').onclick();assert.equal(get('back').hidden,true);assert.equal(get('heading').textContent,'性格预测');
+ assert.equal(f.starts.length,0);
 });

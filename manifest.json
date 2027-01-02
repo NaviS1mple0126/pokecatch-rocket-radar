@@ -3,8 +3,8 @@
   "name": "火箭队",
   "short_name": "火箭队",
   "author": "清明上河笑",
-  "version": "8.3.9",
-  "description": "PokéCatch 游戏插件：路闪追踪、离线神兽抓取、图鉴交换、培育屋托管、糖果培养、性格培养与今日行动。",
+  "version": "8.3.10",
+  "description": "PokéCatch 游戏插件：路闪追踪、神兽固定 K 垫刀、图鉴交换、培育屋托管、糖果培养、性格培养与今日行动。",
   "permissions": [
     "storage",
     "alarms",
@@ -38,10 +38,7 @@
   "web_accessible_resources": [
     {
       "resources": [
-        "offline.html",
         "save-store.js",
-        "offline-state.js",
-        "offline-observer.js",
         "sandbox/offline.html",
         "sandbox/offline-compat.js",
         "sandbox/offline-runtime.js",
@@ -111,6 +108,7 @@
         "nursery-cycle.js",
         "nursery-resume.js",
         "nursery-executor.js",
+        "nursery-wishlist-ui.js",
         "nursery-task-ui.js",
         "nature-planner.js",
         "nature-session.js",
@@ -151,7 +149,6 @@
         "task-runtime.js",
         "hud-viewport.js",
         "hud-shell.js",
-        "offline-launcher.js",
         "update-ui.js",
         "road-preferences.js",
         "road-diagnostic.js",
@@ -164,6 +161,7 @@
         "today-alerts.js",
         "today-runtime.js",
         "title-continue.js",
+        "wishlist.js",
         "content.js"
       ],
       "run_at": "document_idle"
@@ -224,32 +222,10 @@
         "https://pokecatch-online.pages.dev/*"
       ],
       "js": [
-        "save-store.js",
-        "offline-state.js",
-        "offline-observer.js"
-      ],
-      "run_at": "document_start",
-      "match_about_blank": true,
-      "match_origin_as_fallback": true
-    },
-    {
-      "matches": [
-        "https://pokecatch-online.app/*",
-        "https://pokecatch-online.netlify.app/*",
-        "https://pokecatch-online.pages.dev/*"
-      ],
-      "js": [
-        "offline-target.js",
         "sandbox/offline-compat.js",
-        "offline-engine.js",
-        "offline-estimates.js",
         "raid-pool.js",
-        "boss-k-ui.js",
         "offline-preferences.js",
-        "offline-auto-v2.js",
-        "legend-sweep.js",
-        "legend-team.js",
-        "elite-loader.js"
+        "boss-k-ui.js"
       ],
       "run_at": "document_idle"
     }

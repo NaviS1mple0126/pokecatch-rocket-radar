@@ -6,7 +6,7 @@ const mon=(id,uid,level=100,rank=0,shiny=false)=>({id,uid,level,rank,reg:'kanto'
 s.lastTick=now;s.adv.unlocked=100;s.adv.badges=['Maître'];s.pension={pts:50000,tick:now,laid:0,bx:0,egg:0,eggGoal:240*60000,eggs:[],prep:{wishes:0},mons:[{mon:mon(25,'train',20),candy:0},{mon:mon(132,'ditto',100,0,true),sup:1,at:1,candy:0},{mon:mon(531,'old-xp'),sup:1,at:1,candy:0}]};
 s.mons.push(mon(200,'electric-xp',100,5),mon(531,'generic-xp',100,4),mon(385,'jirachi',100,5),mon(492,'spare',100,5),mon(113,'hatch',100,5));
 const lab=openHistoricalGame(file,s,{originalBusiness:true,fullModules:true,clockFixture:true});
-attach(lab,raw,{holdout:false,modules:['nursery-eta.js','native-nursery-guest.js','cloud-account-epoch.js','nursery-strategy-session.js','native-nursery-strategy.js','native-nursery-support-plan.js','native-nursery-auto-exec.js'],probeExpression:'PCG_NATIVE_NAVIGATION.nurseryCycle([])',ready:x=>x?.guestReady===true});
+attach(lab,raw,{holdout:false,modules:['nursery-eta.js','native-nursery-guest.js','cloud-account-epoch.js','nursery-strategy-session.js','native-nursery-strategy.js','native-nursery-support-plan.js','native-nursery-auto-exec.js'],probeExpression:'({view:PCG_NATIVE_NAVIGATION.nurseryCycle([]),strategy:PCG_NATIVE_NURSERY_STRATEGY.runtimeProof(T),wish:PCG_NATIVE_NAVIGATION.nurseryStatus({summary:true,supportQuery:true})?.nurseryRuleBuild})',ready:x=>x?.view?.guestReady===true&&x.strategy===true&&x.wish===lab.sha});
 const result=lab.runJSON(`(()=>{
  const N=PCG_NATIVE_NAVIGATION,g=T.Game,C=PCG_NURSERY_CYCLE,F=PCG_NURSERY_FEED,out=[],initial=JSON.stringify(g.S);
  const reset=(change)=>{runtime.restore(initial);change?.(g.S);g.S.pension.tick=g.time();g.save();try{T.App.show('pokedex')}catch{};};

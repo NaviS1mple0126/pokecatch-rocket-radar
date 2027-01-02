@@ -82,11 +82,10 @@
 #pc-hud #pc-road-panel #pc-road-task-actions[hidden],#pc-hud #pc-road-panel #pc-road-controls[hidden],#pc-hud #pc-road-auto-section[hidden] { display:none!important; }
 #pc-hud #pc-road-current button { min-height:34px;font-size:13px; }
 #pc-hud #pc-road-panel #pc-road-task-actions #pc-road-task-summary { display:none;min-width:0; }
-#pc-hud #pc-road-current #pc-road-task-more { padding-inline:8px; }
 #pc-hud #pc-road-panel[data-view="settings"] #pc-road-current { padding:5px 7px; }
 #pc-hud #pc-road-panel[data-view="settings"] #pc-road-current > :not(#pc-road-task-actions) { display:none!important; }
 #pc-hud #pc-road-panel[data-view="settings"] #pc-road-current:has(#pc-road-task-actions[hidden]) { display:none; }
-#pc-hud #pc-road-panel[data-view="settings"] #pc-road-task-actions { grid-template-columns:minmax(0,1fr) auto; }
+#pc-hud #pc-road-panel[data-view="settings"] #pc-road-task-actions { grid-template-columns:minmax(0,1fr) auto auto; }
 #pc-hud #pc-road-panel[data-view="settings"] #pc-road-task-actions #pc-road-task-summary { display:flex;flex-direction:column;gap:2px; }
 #pc-hud #pc-road-current:has(#pc-road-task-actions[hidden]):has(.pc-track-idle) { position:static;padding:4px 6px; }
 #pc-hud #pc-road-current:has(#pc-road-task-actions[hidden]):has(.pc-track-idle):not(:has(#pc-selection-note:not(:empty),#pc-arrival-risk:not(:empty),#pc-capture-last:not(:empty))) { display:none; }
@@ -245,14 +244,8 @@
 #pc-hud .pc-widget[data-panel-narrow="false"] #pc-road-panel #pc-road-browser .pc-list-title .pc-count { font-size:11.5px; }
 #pc-hud .pc-widget[data-panel-tight="true"] #pc-road-panel #pc-road-browser .pc-list-title .pc-road-search-filters { flex:1 1 auto; }
 
-/* 取消目标的明确次级动作；确认仅在原任务卡展开，返回不改变授权。 */
-#pc-hud #pc-road-current #pc-road-task-more { color:var(--pc-muted);border-color:var(--pc-line);background:var(--pc-surface); }
-#pc-hud #pc-road-current #pc-road-task-menu { display:flex;flex-wrap:wrap;gap:5px;align-items:center; }
-#pc-hud #pc-road-current #pc-road-task-menu[hidden] { display:none!important; }
-#pc-hud #pc-road-current #pc-road-task-menu small { flex:1 1 170px;font-size:12px; }
-#pc-hud #pc-road-current #pc-road-task-keep { margin-left:auto; }
 
-/* 今日先展示需要处理的提醒和常用入口，再列出每日待办与统计。 */
+/* 今日先展示优先提醒与每日待办，再列常用入口和统计。 */
 #pc-hud #pc-today-panel .pc-today-summary {
   background:linear-gradient(115deg,#1d4355,#1d2c46 70%); border:1px solid #375970;
   padding:12px; border-radius:14px; box-shadow:none;
@@ -331,3 +324,41 @@
 #pc-hud .pc-candidate-peek[open] {border-color:#688395;}
 #pc-hud .pc-candidate-decision {padding:4px 8px 8px;}
 #pc-hud .pc-candidate-decision>small {display:block;margin:3px 0;color:var(--pc-muted);}
+
+/* 全局壳：常驻五入口和任务条。只作用于导航/设置/今日行动，不修改业务页内部。 */
+#pc-hud #pc-panel:not([data-layout=wide])>.pc-nav {grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;padding-block:4px}
+#pc-hud #pc-panel:not([data-layout=wide])>.pc-nav button {min-width:0;min-height:40px;padding:3px 2px;gap:3px;font-size:14px;line-height:1.2;flex-direction:row;justify-content:center;white-space:nowrap}
+#pc-hud #pc-panel:not([data-layout=wide])>.pc-nav button>.pc-nav-icon,
+#pc-hud #pc-panel:not([data-layout=wide])>.pc-nav button>.pc-game-icon {width:20px;height:20px;flex:0 0 20px}
+#pc-hud #pc-panel[data-panel-narrow=true]:not([data-layout=wide])>.pc-nav button {flex-direction:column;gap:2px;min-height:44px;font-size:13px}
+#pc-hud #pc-panel[data-panel-narrow=true]>.pc-nav .pc-nav-long {display:none}
+#pc-hud #pc-panel[data-panel-narrow=true]>.pc-nav .pc-nav-short {display:inline}
+#pc-hud #pc-panel[data-layout=narrow]>.pc-nav {padding-bottom:max(4px,env(safe-area-inset-bottom));padding-left:28px}
+#pc-hud #pc-panel>.pc-task-status {margin-inline:8px}
+#pc-hud #pc-panel>.pc-task-status>summary {min-height:28px;justify-content:flex-start;gap:7px}
+#pc-hud #pc-panel>.pc-task-status>summary .pc-task-caption {flex:0 0 auto;white-space:nowrap}
+#pc-hud #pc-panel>.pc-task-status>summary>b {flex:0 1 auto;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#pc-hud #pc-panel #pc-tasks-next {min-width:0;flex:1 1 0;text-align:right}
+#pc-hud #pc-panel>.pc-task-status .pc-task-arrow {margin-left:auto;flex:0 0 auto;font-size:16px;line-height:1}
+#pc-hud #pc-panel>.pc-task-status[open] .pc-task-arrow {transform:rotate(90deg)}
+#pc-hud #pc-panel>.pc-task-status[data-empty=true]>summary {min-height:24px}
+#pc-hud #pc-panel>.pc-task-status[data-state=verify]>summary>b {color:var(--pc-warning);font-weight:700}
+#pc-hud #pc-panel>.pc-task-status[data-state=running]>summary>b {color:var(--pc-success)}
+#pc-hud #pc-panel[data-panel-tight=true]>.pc-task-status .pc-task-caption {display:none}
+#pc-hud #pc-panel .pc-task-status-list {max-height:min(46dvh,300px)}
+@media(max-width:350px){
+ #pc-hud #pc-panel:not([data-layout=wide])>.pc-nav button {flex-direction:column;font-size:12px;min-height:42px}
+}
+#pc-hud #pc-panel #pc-general-settings {width:min(374px,calc(100% - 16px));max-height:calc(100% - 64px);overflow-y:auto;padding:8px 10px;scrollbar-width:thin}
+#pc-hud #pc-general-settings .pc-general-heading {position:sticky;top:-8px;z-index:1;background:var(--pc-ink);padding:5px 0;margin:0 0 8px}
+#pc-hud #pc-general-settings .pc-setting-group {display:grid;gap:6px;border:1px solid var(--pc-line);padding:9px;margin-block:8px;border-radius:8px}
+#pc-hud #pc-general-settings .pc-general-group {font-size:14px;font-weight:700;margin:0;color:var(--pc-text)}
+#pc-hud #pc-general-settings .pc-general-toggle {font-size:14px;min-height:30px;justify-content:flex-start;flex-wrap:wrap}
+#pc-hud #pc-general-settings select {max-width:100%;flex:1 1 auto}
+#pc-hud #pc-general-settings .pc-setting-group>p {font-size:12px;line-height:1.4;color:var(--pc-muted);margin:0}
+#pc-hud #pc-general-settings .pc-setting-group details>summary {cursor:pointer;color:var(--pc-text);padding-block:6px}
+#pc-hud #pc-panel #pc-more-panel>.pc-hub-links {grid-template-columns:minmax(0,1fr)}
+#pc-hud #pc-panel #pc-more-panel .pc-hub-links>button {min-height:46px}
+#pc-hud #pc-panel #pc-more-panel .pc-hub-links>button::after {content:'›';color:var(--pc-muted);font-size:20px;margin-left:auto;flex-shrink:0}
+#pc-hud #pc-today-panel .pc-today-checklist {margin-top:5px}
+#pc-hud #pc-today-panel .pc-today-checklist>.pc-today-subhead {margin-top:4px}

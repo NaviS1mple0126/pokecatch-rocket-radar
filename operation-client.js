@@ -45,6 +45,11 @@
       try{
         const reply=await ask(h,'acquire',{module});
         if(h.closed||reply?.ok!==true)return {acquired:false,busy:reply?.busy===true,holderBusy:reply?.holderBusy===true,reason:reply?.reason||'等待后台协调'};
+        // 更新瞬间仍可能存活旧页的实际 WebLock。只让正在持有的旧事务结束，
+        // 不检查历史队列、等待锁或旧配置，避免升级后永久误锁。
+        const locks=await root.navigator?.locks?.query?.();
+        if(h.closed)return {acquired:false,reason:'后台操作凭证已失效'};
+        if(locks?.held?.some(l=>['pcg.offline.catch','pcg.legend.sweep'].includes(l.name)))return {acquired:false,busy:true,reason:'旧离线事务尚未退出，请稍候'};
         h.ready=true;
         return {acquired:true,value:await fn()};
       }catch(error){return {acquired:false,reason:error?.message||'等待后台操作核实'};}

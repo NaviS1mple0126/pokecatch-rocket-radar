@@ -6,17 +6,17 @@ const { boot } = require('./hud-selection-fixture.cjs');
 const read = name => fs.readFileSync(path.join(__dirname,'..',name),'utf8');
 test('关键操作在实际长列表前且旧DOM ID保持唯一',()=>{
   const html=load().PCG_HUD_UI.markup;
-  for(const id of ['pc-update-controls','pc-update-check','pc-release-go','pc-berry-stop','pc-berry-list','pc-offline-sweep','pc-offline-catchable-list','pc-offline-message'])
+  for(const id of ['pc-update-controls','pc-update-check','pc-release-go','pc-berry-stop','pc-berry-list','pc-boss-k-target','pc-boss-k-rows','pc-boss-k-monitor'])
     assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1,id);
   const at=id=>html.indexOf('id="'+id+'"');
   assert.ok(at('pc-update-controls')<at('pc-update-check')&&at('pc-release-go')<html.indexOf('class="pc-update-scroll"'));
   assert.ok(at('pc-berry-stop')<at('pc-berry-list'));
-  assert.ok(at('pc-offline-sweep')<at('pc-offline-catchable-list'));
-  assert.ok(at('pc-offline-message')<at('pc-offline-manual-view'));
+  assert.ok(at('pc-boss-k-target')<at('pc-boss-k-rows'));
+  assert.ok(at('pc-boss-k-monitor')<at('pc-boss-k-rows'));
   assert.match(html,/id="pc-release-go"[^>]*disabled/);
-  assert.match(html,/id="pc-offline-sweep"[^>]*disabled/);
+  assert.doesNotMatch(html,/id="pc-offline-sweep"/);
 });
-test('果子暂停及批量扫荡停止仍调用原安全路径，没有触发游戏操作',async()=>{
+test('果子暂停仅清除续果，不存在批量扫荡入口',async()=>{
   let clears=0, stops=0;
   const h=boot({setup(ctx){
     const create=ctx.PCG_BERRY_AUTO.create;
@@ -30,9 +30,8 @@ test('果子暂停及批量扫荡停止仍调用原安全路径，没有触发�
   h.elements.get('pc-berry-stop').onclick();
   assert.equal(clears,1);
   h.ctx.PCG_LEGEND_SWEEP_API={sweeping:true,stop:async()=>{stops++;}};
-  await h.elements.get('pc-offline-sweep').onclick();
-  assert.equal(stops,1);
-  assert.match(h.elements.get('pc-offline-message').textContent,/已请求停止扫荡/);
+  assert.equal(typeof h.elements.get('pc-offline-sweep')?.onclick,'undefined');
+  assert.equal(stops,0);
   assert.deepEqual(h.actions,[]);
 });
 test('桌面长列表保留独立滚动，短视口及手机安全回退；短控件和今日读数不溢出',()=>{

@@ -176,12 +176,34 @@ const DAILY_PROOFS=Object.freeze({
   "wishMon": "()=>Ui().filter(s=>s.id===Tn.mon).sort((s,y)=>Fn(y)-Fn(s)||!!y.shiny-!!s.shiny)[0]||null",
   "wishRank": "s=>s.rank==null?0:Fn(s)"
 });
+// 换位入口在 0.6.42 改为仅接收可入驻个体。核对实际运行的整个方法组，不以游戏版本放行。
+const methodDigests=new Set(['4ce5ce6c086c24fc03cb5dd994ce45263a9aefd07cd4db5d964ef8cd4faab549','c2855803f3e279f934abe5ea6b4bbd36cda214694ebc73890e585d38b0afcf85']);
+const verifiedGroups=new WeakMap();
+function currentGroup(n){
+ const g=n?.Game;if(!g)return null;
+ const refs=[...Object.keys(DAILY_PROOFS).map(k=>g[k]),n.FORMS?.single];
+ return refs.every(f=>typeof f==='function')?refs:null;
+}
+function prepareRuntime(n){
+ const refs=currentGroup(n);if(!refs||!root.crypto?.subtle)return null;
+ const old=verifiedGroups.get(n.Game);
+ if(old&&refs.every((f,i)=>old.refs[i]===f))return old;
+ const group={refs,ok:false};verifiedGroups.set(n.Game,group);
+ try{
+  const bytes=new TextEncoder().encode(JSON.stringify(refs.map(f=>Function.prototype.toString.call(f))));
+  void root.crypto.subtle.digest('SHA-256',bytes).then(raw=>{
+   group.ok=methodDigests.has(Array.from(new Uint8Array(raw),x=>x.toString(16).padStart(2,'0')).join(''));
+   return group.ok;
+  },()=>false);
+ }catch{/* 无可核实的方法组时不写入 */}
+ return group;
+}
 function runtimeProof(n){
  try{const g=n?.Game;
-  if(g?.wishMon)return Object.entries(DAILY_PROOFS).every(([k,body])=>typeof g[k]==='function'&&Function.prototype.toString.call(g[k])===body)&&Function.prototype.toString.call(n.FORMS.single)==="q=>Z.has(qt(q))?qt(q):null";
+  if(g?.wishMon)return prepareRuntime(n)?.ok===true||Object.entries(DAILY_PROOFS).every(([k,body])=>typeof g[k]==='function'&&Function.prototype.toString.call(g[k])===body)&&Function.prototype.toString.call(n.FORMS.single)==="q=>Z.has(qt(q))?qt(q):null";
   return !!g&&Function.prototype.toString.call(g.swapPension)===SWAP&&Function.prototype.toString.call(g.supportLeft)===LEFT&&
   Object.entries(READ_PROOFS).every(([k,source])=>typeof g[k]==='function'&&Function.prototype.toString.call(g[k])===source)&&
   typeof n.FORMS?.single==='function'&&Function.prototype.toString.call(n.FORMS.single)==='D=>_.has(Ht(D))?Ht(D):null';}catch{return false;}
 }
-root.PCG_NATIVE_NURSERY_STRATEGY=Object.freeze({create,runtimeProof,receiptTuple:tuple});
+root.PCG_NATIVE_NURSERY_STRATEGY=Object.freeze({create,runtimeProof,primeRuntime:n=>{prepareRuntime(n);},receiptTuple:tuple});
 })(typeof window!=='undefined'?window:globalThis);

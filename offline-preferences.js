@@ -236,6 +236,21 @@
     }
     return null;
   }
-  const api={CFG,JOB,QUEUE,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,restartableChroma,switchedCapture,archiveAbandoned,normalCaptureBaseline,normalCaptureReceipt,terminalNormal,captureProof,ownsNormal,target,sameWorldChroma,sequencePlan,sequenceAdvanced,preciseStart,precisePlan,preciseReceipt};
+  // 版本迁移只读。旧授权、队列与配置均不得转换成垫刀授权。
+  function legacyReceipt(data,s) {
+    const j=data?.[JOB],t=s?.trainer,l=s?.link;if(!t?.id||t.since==null)return '';
+    const owner=JSON.stringify([t.id,t.since]),side=l?JSON.stringify([l.from??null,l.to??null,l.side??null]):null;
+    const same=(job)=>job?.owner===owner&&(Object.hasOwn(job,'side')?job.side===side:!l);
+    const block=data?.['pcg.offlineAutoUncertain.v1'],account=t.since+':'+t.id+'|'+(l?l.from+'>'+l.to+':'+l.side:'all');
+    if(same(j)){
+      if(captureProof(j,s,same))return '旧离线任务：已核实本次原生捕获回执，不再执行。';
+      if(j.continueIssued||j.stoppedPending||j.conflict||['settle','return','recheck','confirmed'].includes(j.phase))return '旧离线任务：上次结果待核对，请查看游戏捕获记录。不会重发或重抽。';
+      return '旧离线计划已停用，未继承为垫刀任务。';
+    }
+    if(block?.scope===account)return '旧离线任务保留待核对记录，不会重发。';
+    if(data?.[QUEUE]?.owner===account&&data[QUEUE]?.bans?.length)return '旧扫荡保留临时禁招记录，请在原生队伍里核对；不自动改招。';
+    return '';
+  }
+  const api={CFG,JOB,QUEUE,legacyReceipt,PREFIX,key,activeJob,activeQueue,project,create,restartableMega,restartableChroma,switchedCapture,archiveAbandoned,normalCaptureBaseline,normalCaptureReceipt,terminalNormal,captureProof,ownsNormal,target,sameWorldChroma,sequencePlan,sequenceAdvanced,preciseStart,precisePlan,preciseReceipt};
   root.PCG_OFFLINE_PREFS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window!=='undefined'?window:globalThis);

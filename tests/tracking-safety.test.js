@@ -665,17 +665,21 @@ test('多丽米亚截图：同轮5164节点7→0且K未退，强制双读后同K
  assert.equal(target.sourceReplanPending,true);assert.equal(target.handoffPending,true);assert.equal(target.riskPaused,true);assert.equal(target.failure,undefined);
  assert.equal(JSON.stringify(now),old);
 });
-test('来源重新核对：确认真实K/轮次/账号回退、跨区、特殊玩法、旧提交未知，不重新规划',()=>{
+test('来源重新核对：真实K/轮次/账号回退、跨背包、特殊玩法、旧提交未知，不重新规划',()=>{
  const c=load(),C=c.PCG_TRACKING_CONTROLLER,a=save({wildN:100,accountRevision:1,adv:{chapter:0,node:7,runs:5164,unlocked:83,nodes:Array(20).fill({type:'wild'}),loops:[0],paddingRuleVerified:true}});
  const track={id:676,K:120,lastBase:100,scope:c.PCG_BERRIES.scope(a),origin:C.anchor(a)};
  const base={...a,adv:{...a.adv,node:0}};
- for(const b of [{...base,wildN:99},{...base,accountRevision:2},{...base,trainer:{id:99,since:1}},{...base,adv:{...base.adv,runs:5163}},{...base,adv:{...base.adv,chapter:83}}]){
+ for(const b of [{...base,wildN:99},{...base,accountRevision:2},{...base,trainer:{id:99,since:1}},{...base,adv:{...base.adv,runs:5163}},{...base,link:{from:'kanto',to:'unova',side:'to'}},{...base,adv:{...base.adv,chapter:83,unlocked:1}}]){
   assert.equal(C.recheck(track,()=>b).kind,'unsafe');
  }
  assert.equal(C.recheck(track,()=>({...base,adv:{...base.adv,event:{}}})).kind,'wait','特殊玩法仅等待，不能重新规划');
  for(const t of [{...track,failure:'结果待核实'},{...track,restarted:true},{...track,landingRecoveryUsed:true}])assert.equal(C.recheck(t,()=>base).kind,'unsafe');
  assert.equal(C.recheck(track,()=>null).kind,'wait');assert.equal(C.recheck(track,()=>({...base,adv:{...base.adv,paddingRuleVerified:false}})).kind,'wait');
  assert.equal(C.recheck(track,()=>a).kind,'continue');
+ const crossed={...base,adv:{...base.adv,chapter:83}};
+ assert.equal(C.recheck(track,()=>crossed).kind,'replan','同一背包地区换图应重算同K');
+ const eventOrigin={...track,origin:{...track.origin,special:true}};
+ assert.equal(C.recheck(eventOrigin,()=>base).kind,'replan','活动完成后重算同K');
  let n=0;assert.equal(C.recheck(track,()=>++n===1?{...base,wildN:101}:base).kind,'wait');
 });
 test('原生多章普通循环漏采两轮：实际环绕序列一致才接受，无证据的章节或K变化仍阻断',()=>{

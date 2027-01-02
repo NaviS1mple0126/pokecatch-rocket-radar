@@ -23,6 +23,11 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   return !!(matching(r)&&s&&a&&g?.S===s&&scopeOf(s)===r.scope&&nat(s.wildN)&&s.wildN<=r.K-r.margin-1&&
     (!exact||(s.wildN===r.base&&a.chapter===r.chapter&&a.runs===r.runs))&&!s.link);
  }
+ // 只观察游戏已列出的当前档位。较低档仍可学习，不替玩家调速。
+ function speedOf(a){
+  const levels=ns()?.CONFIG?.SPEEDS,speed=a?.speed;
+  return Array.isArray(levels)&&levels.length>0&&levels.every(x=>Number.isFinite(x)&&x>0)&&levels.includes(speed)?speed:null;
+ }
  function readinessReason(c){
   const n=ns(),s=c?.save,a=c?.adv;
   if(!s||!a)return '等待实时垫步数据';
@@ -34,7 +39,7 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   if(a.paused||a.pending||a.reward||a.event||a.zone||a.league||a.tower)return '等待游戏恢复普通垫步或完成结算';
   if(!['adventure','map'].includes(nativePage()))return '保留当前页面，回到战斗或进度页后学习';
   if(!canShow('adventure')||!canShow('map'))return '原生战斗或进度入口暂不可用';
-  if(!Array.isArray(n.CONFIG?.SPEEDS)||!n.CONFIG.SPEEDS.every(x=>Number.isFinite(x)&&x>0)||Number(a.speed)!==Math.max(...n.CONFIG.SPEEDS))return '原生战斗未处于最高速度，等待玩家选择';
+  if(speedOf(a)===null)return '原生战斗速度档尚未就绪，稍后自动复核';
   return '';
  }
  const currentReady=c=>!readinessReason(c);
@@ -139,13 +144,13 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   if(!idle())return reply('停手5秒后再学习');
   if(!battle(c))return reply('特殊战斗或非普通节点不学习，等待下一个普通节点');
   const n=ns(),before=prefs(n.Perf);if(!before)return reply('原生动画偏好待核实');
-  pending={token:request.token,scope:request.scope,K:request.K,before,at:elapsed(),perf:n.Perf,get:n.Perf.get,set:n.Perf.set};
+  pending={token:request.token,scope:request.scope,K:request.K,before,speed:speedOf(c.adv),at:elapsed(),perf:n.Perf,get:n.Perf.get,set:n.Perf.set};
   terminal=null;return reply('已读取原生动画偏好',{prepared:true,token:request.token,before});
  }
  function begin(request,c){
   const p=pending;pending=null;
   if(!authorized()||!p||request.token!==p.token||request.scope!==p.scope||request.K!==p.K||elapsed()-p.at>10000||
-   !same(request.before,p.before)||!originOK(c,request)||!currentReady(c)||!idle()||request.allow!==true||!battle(c)||!samePerf(p)||!same(prefs(p.perf),p.before))return reply('学习准备条件已变化，未改原生设置',{done:true,token:request.token});
+   p.speed!==speedOf(c?.adv)||!same(request.before,p.before)||!originOK(c,request)||!currentReady(c)||!idle()||request.allow!==true||!battle(c)||!samePerf(p)||!same(prefs(p.perf),p.before))return reply('学习准备条件已变化，未改原生设置',{done:true,token:request.token});
   const now=elapsed(),a={...p,heartbeat:now,warmAt:now,attempts:1,switches:0,lastSwitch:-Infinity,ema:1120,samples:0,steps:[],last:null,phase:'warming',note:'正在让游戏学习较快节奏，动一下就暂停'};
   session=a;terminal=null;
   if(!setPrefs(a.perf,a.before)||frames.some(k=>a.perf.get(k)!==false))return restore('动画设置未完成，已尝试原样恢复');
@@ -168,7 +173,8 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
  }
  function state(g){
   const span=g.steps.length>=6?g.steps.at(-1)-g.steps[0]:0;
-  return reply(g.note,{active:true,token:g.token,phase:g.phase,manualInput:!idle(),observedStepMs:g.samples?Math.round(g.ema):null,
+  const speedTip=g.speed<Math.max(...ns().CONFIG.SPEEDS)?'；沿用当前速度档':'';
+  return reply(g.note+speedTip,{active:true,token:g.token,phase:g.phase,manualInput:!idle(),observedStepMs:g.samples?Math.round(g.ema):null,
     samples:g.samples,stepsPerMinute:span>0?Math.round((g.steps.length-1)*60000/span):null,switches:g.switches});
  }
  function switchTo(g,page,c,request,now){
@@ -189,7 +195,7 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   const g=session;if(!g||request.token!==g.token)return terminal||reply('速度学习未开启',{done:true});
   if(!authorized()||request.scope!==g.scope||request.K!==g.K||!originOK(c,request,false)||!samePerf(g)||!verify())return restore('垫步目标或原生版本变化，恢复动画偏好');
   const n=ns(),s=c.save,tick=s.lastTick,now=elapsed();g.heartbeat=now;
-  if(Number(c.adv.speed)!==Math.max(...ns().CONFIG.SPEEDS))return restore('原生战斗速度档已改变，恢复动画偏好');
+  if(speedOf(c.adv)!==g.speed)return restore('原生战斗速度档已改变，恢复动画偏好并等待新档位');
   if(!['adventure','map'].includes(nativePage()))return restore('已离开战斗和进度页，恢复动画偏好');
   const wait=readinessReason(c),b=!wait&&battle(c);
   if(!b||!nat(tick)||request.allow!==true||!originOK(c,request)||!idle()){

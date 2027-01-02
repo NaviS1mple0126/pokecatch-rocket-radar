@@ -206,8 +206,7 @@
     const etaHint=eta?(eta[1]<1?'即将到达':'约 '+(eta[0]===eta[1]?eta[1]:eta[0]+'–'+eta[1])+' 分钟'):'';
     const scarce=Array.isArray(b.rows)?b.rows.find(x=>x?.shortage===true&&text(x.name)&&count(x.amount)):null;
     const blocked=Array.isArray(b.rows)?b.rows.find(x=>x?.blocked===true&&text(x.name)):null;
-    const sweep=o.active===true&&count(o.index)&&o.index>0&&count(o.total)&&o.index<=o.total;
-    const offlineLine=text(o.reason)||(sweep?['扫荡 '+o.index+'/'+o.total,text(o.name)].filter(Boolean).join(' · '):o.active===true&&text(o.name)?'进行中 · '+text(o.name):'');
+    const offlineLine=text(o.reason)||(o.active===true&&text(o.name)?'垫刀中 · '+text(o.name):'');
     const nursery=count(n.residents)&&count(n.capacity)&&n.capacity>0&&n.residents<=n.capacity ? n.residents+' / '+n.capacity+' 培养中' : '查看进度';
     const nurseryState=[text(n.reason)||(text(n.berryShortage?.name)&&count(n.berryShortage?.amount)?n.berryShortage.name+'已到保留量，暂停用果':''),count(n.readyEggs)&&n.readyEggs>0?'待收蛋 '+n.readyEggs:'',
       validMon(n.target?.id)&&count(n.target.obtained)&&count(n.target.quantity)?monName(n.target.id)+' '+n.target.obtained+'/'+n.target.quantity:'',
@@ -225,11 +224,17 @@
     if(!Array.isArray(raw)||!epoch(now))return [];
     const phases={'shield-sync':'护盾待同步',shield:'挑战护盾',spent:'等待全服破盾',capture:'可捕获阿尔宙斯',caught:'本期已捕获',secondWait:'等待后续护盾同步',secondSpent:'第二护盾今日次数已用完',secondShield:'后续护盾进行中',worldElite:'后续异色挑战',worldChroma:'可捕获后续异色',held:'暂不可挑战','sign-in':'登录后可挑战',
       sync:'首领待同步',choose:'选择本周对手',base:'需持有原形态',done:'本期已完成',challenge:'可挑战捕获',chroma:'可挑战异色',elite:'精英挑战'};
-    const validPhases={arceus:['shield-sync','shield','spent','capture','caught','held','sign-in','secondWait','secondSpent','secondShield','worldElite','worldChroma'],mega:['sync','choose','base','done','challenge','chroma','elite']};
+    const validPhases={fete200:['sync','eligible','done','locked'],arceus:['shield-sync','shield','spent','capture','caught','held','sign-in','secondWait','secondSpent','secondShield','worldElite','worldChroma'],mega:['sync','choose','base','done','challenge','chroma','elite']};
     const shown=new Set();
-    return raw.slice(0,2).flatMap(e=>{
+    return raw.slice(0,3).flatMap(e=>{
       if(!e||!Object.hasOwn(validPhases,e.kind)||!validPhases[e.kind].includes(e.phase)||shown.has(e.kind)||!epoch(e.until)||e.until<=now)return [];
       shown.add(e.kind);
+      if(e.kind==='fete200'){
+        const valid=count(e.ready)&&count(e.claimed)&&count(e.total)&&e.total>0&&e.ready+e.claimed<=e.total;
+        const state=!valid?'unknown':e.ready?'todo':e.claimed===e.total?'done':'locked';
+        const status=state==='todo'?e.ready+' 个地区可领奖':state==='done'?'全部地区已领取':state==='locked'?'通关更多地区后可领':'奖励资格待同步';
+        return [{kind:e.kind,label:'20 万训练家庆典',boss:null,state,status,detail:[valid?'已领 '+e.claimed+'/'+e.total+' 个地区':'',localTime(e.until,true,'Asia/Shanghai')+' 结束（北京时间）'].filter(Boolean).join(' · ')}];
+      }
       const label=e.kind==='arceus'?'阿尔宙斯':'传说超级团体战';
       const boss=count(e.boss)&&e.boss>0&&e.boss<=999999?e.boss:null;
       const typeLabels={normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
@@ -403,17 +408,6 @@
     </div>
   </section>
   <p class="pc-today-nav-note" id="pc-today-nav-note" role="status" hidden></p>
-  <h2 class="pc-today-subhead">常用功能</h2>
-  <section class="pc-today-quick-grid" aria-label="火箭队快捷与神兽状态">${QUICK.map(([id,label,icon,key],i)=>`
-    <button type="button" class="pc-today-quick" id="pc-today-quick-${id}" aria-label="打开${label}">
-      <span class="pc-today-quick-icon" ${id==='road'?'id="pc-today-quick-road-icon"':''} aria-hidden="true">${gameIcon(key,icon)}</span><span><strong id="pc-today-quick-${id}-label">${label}</strong><small id="pc-today-quick-${id}-status">查看</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
-    </button>${i===0?`<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card" aria-label="查看离线神兽">
-      <span class="pc-today-quick-icon" aria-hidden="true">${gameIcon('offline','◇')}</span>
-      <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics" id="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
-    </button>`:''}`).join('')}</section>
-  <div class="pc-launch" role="group" aria-label="养成、排行与图鉴快捷入口">
-    ${TOOLS.map(([id,label,fallback])=>`<button type="button" id="pc-today-tool-${id}"><span aria-hidden="true">${gameIcon(id,fallback)}</span>${label}</button>`).join('')}
-  </div>
   <section class="pc-today-checklist" aria-labelledby="pc-today-check-title">
     <h2 id="pc-today-check-title" class="pc-today-subhead">今日待办</h2>
     <aside id="pc-today-evolution" class="pc-today-alerts" aria-label="可进化补图鉴" hidden>
@@ -421,10 +415,21 @@
       <div id="pc-today-evolution-extra" hidden><button id="pc-today-evolution-next" type="button" class="pc-today-chip">下一种</button></div>
     </aside>
     <p id="pc-today-idle" class="pc-today-quiet" hidden></p>
-    <ul class="pc-today-tasks" id="pc-today-group-active" aria-label="待处理任务">${eventMarkup('arceus','阿尔宙斯活动')}${eventMarkup('mega','传说超级团体战活动')}${TASKS.map(rowMarkup).join('')}</ul>
+    <ul class="pc-today-tasks" id="pc-today-group-active" aria-label="待处理任务">${eventMarkup('arceus','阿尔宙斯活动')}${eventMarkup('mega','传说超级团体战活动')}${eventMarkup('fete200','20 万训练家庆典')}${TASKS.map(rowMarkup).join('')}</ul>
     <div class="pc-today-chips" role="group" aria-label="其他任务分组">${FOLDS.map(([id,label])=>`<button type="button" class="pc-today-chip" id="pc-today-summary-${id}" aria-expanded="false" aria-controls="pc-today-fold-${id}" hidden>${label}</button>`).join('')}</div>
     ${FOLDS.map(([id,label])=>`<section class="pc-today-expanded-group" id="pc-today-fold-${id}" aria-labelledby="pc-today-summary-${id}" hidden><h3>${label}</h3><ul class="pc-today-tasks" id="pc-today-group-${id}"></ul></section>`).join('')}
   </section>
+  <h2 class="pc-today-subhead">常用功能</h2>
+  <section class="pc-today-quick-grid" aria-label="火箭队快捷与神兽状态">${QUICK.map(([id,label,icon,key],i)=>`
+    <button type="button" class="pc-today-quick" id="pc-today-quick-${id}" aria-label="打开${label}">
+      <span class="pc-today-quick-icon" ${id==='road'?'id="pc-today-quick-road-icon"':''} aria-hidden="true">${gameIcon(key,icon)}</span><span><strong id="pc-today-quick-${id}-label">${label}</strong><small id="pc-today-quick-${id}-status">查看</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
+    </button>${i===0?`<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card" aria-label="查看神兽抓捕">
+      <span class="pc-today-quick-icon" aria-hidden="true">${gameIcon('offline','◇')}</span>
+      <span><strong>当前可抓神兽</strong><span class="pc-today-legend-metrics" id="pc-today-legend-metrics"><span>普通 <b id="pc-today-legend-normal">—</b></span><span>异色 <b id="pc-today-legend-chroma">—</b></span></span><small id="pc-today-legend-status">普通、异色待同步</small></span><span class="pc-today-arrow" aria-hidden="true">›</span>
+    </button>`:''}`).join('')}</section>
+  <div class="pc-launch" role="group" aria-label="养成、排行与图鉴快捷入口">
+    ${TOOLS.map(([id,label,fallback])=>`<button type="button" id="pc-today-tool-${id}"><span aria-hidden="true">${gameIcon(id,fallback)}</span>${label}</button>`).join('')}
+  </div>
   <section class="pc-today-harvest" aria-label="今日闪光收获">
     <details id="pc-today-harvest-details"><summary><strong>✦ 今日闪光收获</strong><b id="pc-today-harvest-total">等待记录</b></summary>
       <div class="pc-harvest-nav"><button type="button" data-report="today" aria-pressed="true">今天</button><button type="button" data-report="history">近七天</button><button type="button" data-report="road-log">路闪分析</button></div>
@@ -484,7 +489,7 @@
     for(const [id] of TOOLS){const button=get('tool-'+id);if(button)button.onclick=()=>jump('quick-'+id,()=>true);}
     for(const [id] of QUICK){const button=get('quick-'+id);if(button)button.onclick=()=>jump('quick-'+id,()=>true);}
     const legendButton=get('legend-card');if(legendButton)legendButton.onclick=()=>jump('quick-offline',()=>true);
-    for(const kind of ['arceus','mega']){const button=get('event-'+kind+'-jump');if(button)button.onclick=()=>jump('eventhub',()=>!!lastModel?.events.some(e=>e.kind===kind));}
+    for(const kind of ['arceus','mega','fete200']){const button=get('event-'+kind+'-jump');if(button)button.onclick=()=>jump('eventhub',()=>!!lastModel?.events.some(e=>e.kind===kind));}
     function icon(id,species,fallback='',shiny=true) {
       const el=get(id),key=species?species+':'+shiny:species;if(!el||icons.get(id)===key)return;
       icons.set(id,key);
@@ -658,7 +663,7 @@
         set(t.id + '-detail', t.detail); visible(t.id + '-detail', !!t.detail);
       }
 
-      for(const kind of ['arceus','mega']){
+      for(const kind of ['arceus','mega','fete200']){
         const row=v.events.find(e=>e.kind===kind),id='event-'+kind;visible(id,!!row);
         const el=get(id);if(el?.dataset && el.dataset.state!==(row?.state||'unknown'))el.dataset.state=row?.state||'unknown';
         const eventJump=get(id+'-jump');if(eventJump)eventJump.title=row?[row.label,row.status,row.detail].filter(Boolean).join(' · '):'';

@@ -107,7 +107,7 @@ test('绑定只建一次静态区域，秒级数据刷新更新独立文本和�
   bind.render(null,null); assert.equal(get('total-progress').hidden,true); assert.equal(get('road-met').textContent,'—');
 });
 
-test('今日首导航默认选择且七页入口保留；窄窗四列导航和唯一正文滚动，任务只提供页面跳转', () => {
+test('今日首导航默认选择且五主入口与详情保留；窄窗单行五入口和唯一正文滚动，任务只提供页面跳转', () => {
   const c=ctx(), markup=c.PCG_HUD_UI.markup, today=c.PCG_TODAY_UI.markup;
   const css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
   assert.match(markup, /id="pc-tab-today" role="tab" aria-selected="true".*aria-controls="pc-today-panel" aria-label="今日行动"/);
@@ -116,7 +116,7 @@ test('今日首导航默认选择且七页入口保留；窄窗四列导航和�
   assert.match(markup, /id="pc-today-panel" role="tabpanel".*<p role="status">/);
   assert.match(markup, /id="pc-road-panel" role="tabpanel" aria-labelledby="pc-tab-road" hidden/);
   assert.match(markup, /id="pc-growth-candy"/);assert.match(markup,/id="pc-growth-berry"/);assert.doesNotMatch(markup,/id="pc-(?:road-tabs|subtab-(?:road|berry))"/);assert.doesNotMatch(markup,/id="pc-road-berry-(?:open|back)"/);assert.doesNotMatch(markup, /id="pc-tab-berry"/); assert.match(markup, /id="pc-tab-offline"/); assert.match(markup, /id="pc-tab-dex"/); assert.match(markup, /id="pc-tab-growth"/); assert.doesNotMatch(markup, /id="pc-subtab-trade"/);assert.doesNotMatch(markup, /id="pc-tab-trade"/);
-  assert.equal((today.match(/<button type="button" class="pc-today-card-jump"/g)||[]).length,8);
+  assert.equal((today.match(/<button type="button" class="pc-today-card-jump"/g)||[]).length,9);
   assert.equal((today.match(/<button type="button" class="pc-today-quick"/g)||[]).length,3);
   assert.match(today, /<button type="button" class="pc-today-quick pc-today-legend-card" id="pc-today-legend-card"/);
   assert.doesNotMatch(today,/id="pc-today-quick-offline"|查看预测/);
@@ -321,7 +321,7 @@ test('神兽卡按已核实开放入口展示普通/异色数字，部分未知�
  assert.deepEqual(plain(legend({normal:0,chroma:2,normalUnknown:true,chromaUnknown:true})),{normal:'—',chroma:'≥2',status:'普通、异色待同步',quality:'partial'});
  assert.deepEqual(plain(legend({normal:0,chroma:0,normalUnknown:false,chromaUnknown:false})),{normal:'0',chroma:'0',status:'',quality:'confirmed'});
  const card=ui.markup.match(/<button type="button" class="pc-today-quick pc-today-legend-card"[\s\S]*?<\/button>/)[0];
- assert.match(card,/aria-label="查看离线神兽"/);assert.doesNotMatch(card,/<a\b|onclick|tabindex|当前原生开放资格/);
+ assert.match(card,/aria-label="查看神兽抓捕"/);assert.doesNotMatch(card,/<a\b|onclick|tabindex|当前原生开放资格/);
 });
 
 test('阿尔宙斯护盾次数用尽仅显示等待全服破盾，捕获另为一阶段',()=>{
@@ -377,7 +377,7 @@ test('限时活动按当前阶段动态计入今日完成、待办、未知和�
 test('限时和日常共用 36px 图标槽、定宽状态列和单个原生整卡入口；隐藏活动不能由旧焦点打开', () => {
   const ui=ctx().PCG_TODAY_UI, html=ui.markup, css=fs.readFileSync(path.join(root,'hud.css'),'utf8');
   const cards=[...html.matchAll(/<li class="pc-today-task pc-today-card"[^>]*>([\s\S]*?)<\/li>/g)];
-  assert.equal(cards.length,8);
+  assert.equal(cards.length,9);
   for(const [,inside] of cards){
     assert.match(inside,/class="pc-today-task-icon"/);assert.match(inside,/class="pc-today-state"/);
     assert.equal((inside.match(/<button\b/g)||[]).length,1);
@@ -425,9 +425,9 @@ test('收获使用独立北京日期、缺失/部分记录、未知图鉴分别�
   assert.equal(ui.model(data,null,{harvest:{...overview.harvest,recorded:false,total:0}}).harvest.total,null);
 });
 
-test('运行卡优先展示经核实的测速区间、扫荡进度及续吃阻塞',()=>{
+test('运行卡优先展示经核实的测速区间、垫刀状态及续吃阻塞',()=>{
   const ui=ctx().PCG_TODAY_UI,v=ui.model(null,null,{road:{id:25,name:'皮卡丘',auto:true,remaining:44,eta:[64000,145000]},offline:{active:true,index:1,total:3,name:'超梦'},berry:{rows:[{shortage:true,name:'靛莓果',amount:2}]}});
-  assert.match(v.quick.road,/44 场.*皮卡丘.*2–3 分钟/);assert.equal(v.quick.offlineLine,'扫荡 1/3 · 超梦');assert.equal(v.quick.berry,'靛莓果库存 2 · 无法续吃');
+  assert.match(v.quick.road,/44 场.*皮卡丘.*2–3 分钟/);assert.equal(v.quick.offlineLine,'垫刀中 · 超梦');assert.equal(v.quick.berry,'靛莓果库存 2 · 无法续吃');
   assert.doesNotMatch(ui.model(null,null,{road:{remaining:4,eta:[90000,45000]}}).quick.road,/分钟/);
 });
 
@@ -493,7 +493,7 @@ test('收获详情三视图按需渲染，保持筛选与单一首页入口，�
  view.render(snapshot([]),null,{...overview,alerts:[...overview.alerts,review]},'a');
  assert.equal(get('alert-text').textContent,'离线结算待核对　›');assert.ok(ui.markup.indexOf('id="pc-today-alerts"')<ui.markup.indexOf('id="pc-today-title"'));
  const evolution=ui.markup.indexOf('id="pc-today-evolution"');
- assert.ok(ui.markup.indexOf('id="pc-today-legend-card"')<ui.markup.indexOf('id="pc-today-check-title"'));
+ assert.ok(ui.markup.indexOf('id="pc-today-check-title"')<ui.markup.indexOf('id="pc-today-legend-card"'));
  assert.ok(ui.markup.indexOf('id="pc-today-check-title"')<evolution&&evolution<ui.markup.indexOf('id="pc-today-idle"'));
  assert.equal(get('harvest-recent').hidden,false);
  view.render(snapshot([]),null,{...overview,harvest:{...harvest,partial:true}},'a');assert.equal(get('harvest-total').textContent,'已记录 2 只');assert.equal(get('harvest-dex').textContent,'新增异色图鉴 +1');assert.match(get('harvest-coverage').textContent,/记录不完整.*可能低于实际收获/);assert.ok(ui.markup.slice(ui.markup.indexOf('id="pc-today-sources"')).includes('id="pc-today-harvest-coverage"'));

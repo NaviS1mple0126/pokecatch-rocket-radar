@@ -8,6 +8,7 @@ const manifest = JSON.parse(fs.readFileSync(path.join(root, 'manifest.json'), 'u
 const production = [...new Set([...manifest.content_scripts.flatMap(s => s.js), manifest.background.service_worker, 'update-policy.js', 'folder-update.js', 'installer.js', 'offline-engine.js', 'offline-estimates.js', 'offline-target.js', 'offline-ui.js', 'sandbox/offline-compat.js'])];
 const testFiles = fs.readdirSync(path.join(root, 'tests')).filter(f => f.endsWith('.test.js')).map(f => 'tests/' + f);
 production.push('ios/panel.js', 'offline-window.js', 'offline-window-background.js', 'today-road-ledger.js', 'today-road-background.js', 'today-harvest-ledger.js', 'today-harvest-background.js', 'operation-coordinator.js');
+testFiles.push('scripts/verify-road-export-adaptation.cjs','scripts/verify-legend-adaptive.cjs','scripts/verify-today-fete-native.cjs','scripts/inspect-growth-surfaces.cjs','scripts/verify-evolution-live.cjs','scripts/verify-growth-live.cjs','scripts/verify-nursery-compatible-source.cjs','scripts/verify-wish-runtime.cjs','scripts/verify-nursery-pool.cjs','scripts/verify-nursery-egg-aware.cjs');
 testFiles.push('scripts/build-padding-speed-proof.cjs','scripts/verify-padding-speed-history.cjs','scripts/history-padding-speed-chrome-scenario.cjs');
 testFiles.push('scripts/build-evolution-simple-proof.cjs','scripts/verify-simple-evolution.cjs','scripts/verify-evolution-extended.cjs','scripts/benchmark-evolution-summary.cjs','scripts/historical-bridge-harness.cjs');
 testFiles.push('scripts/audit-historical-nursery.cjs');

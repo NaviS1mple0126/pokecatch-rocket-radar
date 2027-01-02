@@ -68,7 +68,7 @@
     if(!track?.origin||!Number.isSafeInteger(track.id)||track.id<=0||!Number.isSafeInteger(track.K)||!Number.isSafeInteger(track.origin.accountRevision)||track.failure||track.restarted||track.landingRecoveryUsed||typeof readFresh!=='function')return {kind:'unsafe'};
     let a,b;try{a=readFresh();b=readFresh();}catch{return {kind:'wait'};}
     if(!a||!b)return {kind:'wait'};
-    const o=track.origin,data=root.PC_ENCOUNTER_DATA.chapters,old=data[o.chapter];
+    const o=track.origin,data=root.PC_ENCOUNTER_DATA.chapters;
     // 真实回退/换号优先于原生执行能力的暂缺。绝不能用规则待核实掩盖回档。
     if([a,b].some(s=>root.PCG_BERRIES.scope(s)!==track.scope||
       Number.isSafeInteger(s.accountRevision)&&s.accountRevision!==o.accountRevision||
@@ -85,12 +85,14 @@
       return Number.isSafeInteger(s.accountRevision)&&Number.isSafeInteger(o.accountRevision)&&s.accountRevision===o.accountRevision&&
         root.PCG_BERRIES.scope(s)===track.scope&&Number.isSafeInteger(s.wildN)&&s.wildN>=track.lastBase&&s.wildN>=o.base&&
         liveRule(s)&&Number.isSafeInteger(o.runs)&&Number.isSafeInteger(x.runs)&&x.runs>=o.runs&&
-        old&&!old.league&&Number.isSafeInteger(x.chapter)&&data[x.chapter]&&!data[x.chapter].league&&data[x.chapter].region===old.region&&
-        Array.isArray(x.nodes)&&Number.isInteger(x.node)&&x.node>=0&&x.node<x.nodes.length&&!o.special&&!x.event&&!x.zone&&!x.league&&!x.tower;
+        Number.isSafeInteger(x.chapter)&&x.chapter>=0&&Number.isSafeInteger(x.unlocked)&&x.chapter<=x.unlocked&&data[x.chapter]&&!data[x.chapter].league&&
+        Array.isArray(x.nodes)&&Number.isInteger(x.node)&&x.node>=0&&x.node<x.nodes.length&&!x.event&&!x.zone&&!x.league&&!x.tower;
     };
+    // 同一实时账号及背包的野遇序号是原目标依据；上一地图不是权限边界。
+    // 玩家换普通地图、跨地区（同背包）或活动结束，只允许重新规划，不继承旧路线。
     if(!actual(a)||!actual(b))return {kind:'unsafe',save:b};
     if(!source({...track,lastBase:a.wildN,origin:anchor(a)},b,b.wildN))return {kind:'wait'};
-    if(source(track,b,b.wildN))return {kind:'continue',save:b};
+    if(!o.special&&source(track,b,b.wildN))return {kind:'continue',save:b};
     if(b.wildN>track.K)return {kind:'unsafe',save:b};
     if(a.adv.pending||a.adv.reward||b.adv.pending||b.adv.reward)return {kind:'wait'};
     return {kind:'replan',save:b};

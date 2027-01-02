@@ -65,3 +65,15 @@ test('已发辅助动作仍按原单据核验，关闭等待回执后即时续�
  await h.advance();await h.advance();assert.equal((await change).ok,true);assert.equal(h.calls.length,1);assert.equal(h.executor.phase,'armed');
  assert.equal((await h.journal.read(h.scope)).session,h.rec.session);assert.equal((await h.journal.read(h.scope)).pending,null);
 });
+
+test('定向蛋序协同独立保存并同步原辅助授权，不启新托管、不消耗资源',async()=>{
+ const h=await fixture(),next={...policy(true),eggAware:true};
+ const r=await h.set(next);assert.equal(r.ok,true);
+ assert.deepEqual(h.arms.at(-1),next);
+ assert.equal(JSON.parse((await h.journal.read(h.scope)).signature).feed.supportAuto.eggAware,true);
+ assert.equal((await h.journal.read(h.scope)).session,h.rec.session);
+ assert.equal(h.calls.length,0);
+ const disabled=await h.set(policy(true));assert.equal(disabled.ok,true);
+ assert.equal(h.arms.at(-1).eggAware,undefined);
+ assert.equal(h.calls.length,0);
+});

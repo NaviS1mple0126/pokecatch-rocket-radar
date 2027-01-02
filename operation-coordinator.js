@@ -25,25 +25,10 @@
     if(old.v!==1||!Array.isArray(old.jobs)||!old.plan||!Array.isArray(old.plan.jobs)||old.pending&&!['prepared','sent'].includes(old.pending.phase))return old;
     return old.pending?.phase==='sent'?{...old,active:false}:null;
   }
-  const offlineJobKey='pcg.offlineAutoJob.v2',offlineCfgKey='pcg.offlineAutoCfg.v1',queueKey='pcg.legendSweepQueue.v1';
-  const activeQueue=q=>q?.v===1&&['ready','preparing','entering','waiting'].includes(q.phase);
-  function jobOwned(j,scope){
-    try{const a=JSON.parse(j.owner);return Array.isArray(a)&&a.length===2&&account(scope)===String(a[1])+':'+String(a[0]);}catch{return false;}
-  }
-  function queueOwned(q,scope,hash){return typeof hash==='function'&&typeof q?.owner==='string'&&q.owner.split('|')[0]===String(hash(account(scope)));}
-  function create({storage,validRecord,records={},hash=root.PCG_ROAD_SHINY?.hash}){
-    const domains={trade:{key,legacy,project,validRecord},...records,offline:{lockOnly:true},sweep:{lockOnly:true}};
-    let crossPageOwner=null;
+  const retired=type=>type==='offline'||type==='sweep';
+  function create({storage,validRecord,records={}}){
+    const domains={trade:{key,legacy,project,validRecord},...records};
     async function barrier(scope,type){
-      const data=await storage.get([offlineJobKey,offlineCfgKey,queueKey]),j=data?.[offlineJobKey],q=data?.[queueKey];
-      if(type==='offline'||type==='sweep'){
-        if(crossPageOwner)return '另一页面正在处理离线或扫荡任务';
-        if(j&&j.phase!=='failed'&&!jobOwned(j,scope))return '存在其他账号的离线待核实任务';
-        if(activeQueue(q)&&!queueOwned(q,scope,hash))return '存在其他账号的扫荡队列';
-        return '';
-      }
-      if(data?.[offlineCfgKey]?.on===true&&j&&j.phase!=='failed'&&jobOwned(j,scope))return '离线神兽或团战任务尚未核实，等待任务结束';
-      if(data?.[offlineCfgKey]?.on!==false&&activeQueue(q)&&queueOwned(q,scope,hash))return '扫荡任务尚未结束，等待实际捕获及恢复';
       if(type==='nursery'&&domains.nurseryStrategy?.key){const k=domains.nurseryStrategy.key(scope);if((await storage.get(k))?.[k]!=null)return '上次辅助安排待核实，请先进入辅助策略核对';}
       if(type==='nurseryStrategy'&&domains.nursery?.key){
         const k=domains.nursery.key(scope),pause=k+'.manual-pause',all=await storage.get([k,pause]),r=all?.[k],marker=all?.[pause];
@@ -67,23 +52,17 @@
       return {current,old,...(domain.canReplace?{exists}:{})};
     }
     function connect(port){
-      let closed=false,scope=null,identity=null,expected=null,domain=null,watching=false,unwatch=null;
+      let closed=false,scope=null,identity=null,expected=null,domain=null;
       const owns=()=>!closed&&identity!==null&&owners.get(identity)?.port===port;
       const reply=(id,value)=>{if(!closed)try{port.postMessage({id,...value});}catch{/* 已断开，不能授予前台执行 */}};
       async function handle(m){
         if(closed)return;
         if(!Number.isSafeInteger(m?.id)||m.id<1)return;
-        // 等待专用端口不授予操作权，也不读取账本。按账号监听当下持有者，避免刚释放时丢通知。
-        if(watching)return;
-        if(m.kind==='watch-release'){
-          if(scope!==null||!scopeOK(m.scope)||!['offline','sweep'].includes(m.module))return reply(m.id,{ok:false});
-          watching=true;
-          const h=owners.get(account(m.scope)),notify=()=>reply(m.id,{released:true});
-          if(!h)return notify();
-          (h.waiters??=new Set()).add(notify);unwatch=()=>h.waiters.delete(notify);return;
-        }
+        // 旧监听端口不再复活退役客户端。
+        if(m.kind==='watch-release')return reply(m.id,{ok:false});
         if(m.kind==='acquire'){
           const type=m.module??'trade';
+          if(retired(type))return reply(m.id,{ok:false,reason:'旧离线抓取与扫荡已退役'});
           if(scope!==null||!scopeOK(m.scope)||typeof type!=='string'||!Object.hasOwn(domains,type)||!domains[type]?.lockOnly&&typeof domains[type]?.validRecord!=='function')return reply(m.id,{ok:false,reason:'操作账号或凭证无效'});
           identity=account(m.scope);
           const holder=owners.get(identity);
@@ -94,7 +73,7 @@
           const blocked=await barrier(m.scope,type);
           if(closed)return;
           if(blocked){identity=null;return reply(m.id,{ok:false,busy:true,reason:blocked});}
-          scope=m.scope;domain=domains[type];owners.set(identity,{port,type});if(domain.lockOnly)crossPageOwner=port;
+          scope=m.scope;domain=domains[type];owners.set(identity,{port,type});
           return reply(m.id,{ok:true});
         }
         if(!owns()||m.scope!==scope)return reply(m.id,{ok:false,reason:'操作凭证已失效'});
@@ -125,10 +104,9 @@
         closed=true;
         // 写入已经开始时必须等它完成/失败，再让下个页面读取，避免迟到写入覆盖新账本。
         void serial(()=>{
-          unwatch?.();const h=owners.get(identity);
+          const h=owners.get(identity);
           if(h?.port!==port)return;
-          owners.delete(identity);if(crossPageOwner===port)crossPageOwner=null;
-          for(const wake of h.waiters||[])wake();
+          owners.delete(identity);
         });
       });
     }

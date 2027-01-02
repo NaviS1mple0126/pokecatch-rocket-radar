@@ -20,13 +20,15 @@ const hashes=new Set([
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171']);
 const root=path.resolve(__dirname,'..');
-function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,nativeClock=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false,roadQuietHoldout=false,berrySourceFixture=null,candySourceFixture=null,roadFamilyProbe=false,xpSourceFixture=false,roadHabitatProbe=false,dayfile=null}={}){
+function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalBusiness=false,clockFixture=false,nativeClock=false,cloudMigration=false,sdkLifecycle=null,officialEvolutionFreeze=false,roadQuietHoldout=false,bossVisualFixture=false,berrySourceFixture=null,candySourceFixture=null,roadFamilyProbe=false,xpSourceFixture=false,roadHabitatProbe=false,dayfile=null}={}){
  assert(fs.statSync(file).size<12000000,'原包超过上限');
  const original=fs.readFileSync(file),referenceSha=crypto.createHash('sha256').update(original).digest('hex');assert(hashes.has(referenceSha),'非审查原包不执行');
- assert([candySourceFixture,berrySourceFixture,xpSourceFixture].filter(Boolean).length<=1,'不得叠加原包执行变异');
+ assert([candySourceFixture,berrySourceFixture,xpSourceFixture,bossVisualFixture].filter(Boolean).length<=1,'不得叠加原包执行变异');
  let raw=candySourceFixture?require('./candy-source-fixtures.cjs').fixtureBytes(original,candySourceFixture):berrySourceFixture?require('./berry-source-fixtures.cjs').fixtureBytes(original,berrySourceFixture):original;
  if(xpSourceFixture){assert.equal(xpSourceFixture,true);assert(!berrySourceFixture);let text=raw.toString('utf8');for(const [a,b] of [['XP_SCALE:3','XP_SCALE:4'],['RANK_XP:1.5','RANK_XP:2'],['johto:1.25,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35','johto:1.5,hoenn:1.25,sinnoh:1.35,unova:1.35,kalos:1.35']]){assert.equal(text.split(a).length,2);text=text.replace(a,b);}raw=Buffer.from(text);}
- const sha=candySourceFixture||berrySourceFixture||xpSourceFixture?crypto.createHash('sha256').update(raw).digest('hex'):referenceSha;
+ if(bossVisualFixture){assert.equal(bossVisualFixture,true);const text=original.toString('utf8'),a=/(\.ICON_REV="\?i=)\d+"/g,b=/(\.CHANGELOG=\[\{date:"\d{4}-\d\d-\d\d",title:")/g;
+  assert.equal([...text.matchAll(a)].length,1);assert.equal([...text.matchAll(b)].length,1);raw=Buffer.from(text.replace(a,(_v,k)=>k+'999982"').replace(b,(_v,k)=>k+'UI · '));}
+ const sha=candySourceFixture||berrySourceFixture||xpSourceFixture||bossVisualFixture?crypto.createHash('sha256').update(raw).digest('hex'):referenceSha;
 
  const c=vm.createContext(Object.create(null),{codeGeneration:{strings:true,wasm:false},microtaskMode:'afterEvaluate'});
  const run=(src)=>vm.runInContext(src,c,{timeout:60000,displayErrors:false});

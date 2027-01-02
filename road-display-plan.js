@@ -91,6 +91,65 @@
     // 优先未持有（即使图鉴已点亮），然后当前可靠路线；只改变自动兜底任务，不扩大列表范围。
     return exact[0]||null;
   }
+  // 愿望优先级仅参与已授权的后续自动推荐；复用普通安全兜底的实际投球与家族核验。
+  const unmetWishes=(items,inventory,save)=>items.filter(x=>{
+    if(x.origin==='dex'&&root.PCG_WISHLIST?.completion?.(save,x)==='complete')return false;
+    if(x.mode!=='mon')return true;const held=inventory.inspect(x.id);return !held?.held&&!held?.otherHeld;
+  });
+  function wishedRow(rows,base,K,save,odds,filter,inventory,items=[],prefiltered=false){
+    const wishes=root.PCG_WISHLIST;
+    if(!wishes||!items.length||save.adv?.capture?.on!==true||save.adv?.capture?.shiny!==true)return null;
+    const unmet=prefiltered?items:unmetWishes(items,inventory,save);
+    if(!unmet.length)return null;
+    const ranked=new Map();
+    const matches=rows.filter(r=>{const rank=wishes.priority(unmet,r.id,wishes.familyRoot(save,r.id));if(!Number.isFinite(rank))return false;ranked.set(r.id,rank);return true;});
+    // 同一项有多条路线时仍使用原生家族余量、可达性及必出条件；绝不为愿望擅自授权用果。
+    for(const rank of [...new Set(ranked.values())].sort((a,b)=>a-b)){
+      const row=fallbackRow(matches.filter(r=>ranked.get(r.id)===rank),base,K,save,odds,filter||{},inventory);
+      if(row)return {...row,wishlistTarget:true,wishPriority:rank};
+    }
+    return null;
+  }
+  // 清单仅编辑扩展偏好，不调用任何追踪、消费或原生执行入口。
+  function bindWishUI({get,read}){
+    const box=get('pc-road-wishlist'),query=get('pc-road-wish-search'),choices=get('pc-road-wish-match'),mon=get('pc-road-wish-add'),fam=get('pc-road-wish-family'),list=get('pc-road-wish-list'),note=get('pc-road-wish-note'),doc=box?.ownerDocument,W=root.PCG_WISHLIST;
+    if(!doc||!W||![query,choices,mon,fam,list,note].every(Boolean))return null;
+    let currentScope='',signature='',busy=false;
+    const fill=(el,text)=>{if(el.textContent!==text)el.textContent=text;},readScope=()=>W.scope(read());
+    function option(value,name){const el=doc.createElement('option');el.value=String(value);el.textContent=name;return el;}
+    function suggestionsNow(){const rows=suggestions(query.value,12),previous=choices.value;choices.replaceChildren(...(rows.length?rows.map(x=>option(x.id,x.name+' #'+x.id)):[option('','输入精灵名或编号')]));
+      if(rows.some(x=>String(x.id)===previous))choices.value=previous;
+      mon.disabled=fam.disabled=busy||!rows.length||!currentScope;}
+    query.oninput=suggestionsNow;
+    async function edit(fn){const scope=readScope();if(!scope||scope!==currentScope||busy||!W.get('road',scope).ready)return;busy=true;suggestionsNow();let reason='';
+      try{const result=await fn(scope);if(result?.ok===false)reason=result.reason||'愿望清单未保存，请稍后重试。';}
+      catch{reason='愿望清单未保存，请稍后重试。';}
+      finally{busy=false;signature='';render(read());if(reason&&scope===currentScope)fill(note,reason);}}
+    function add(mode){const id=Number(choices.value),s=read(),rootId=mode==='fam'?W.familyRoot(s,id):id;
+      if(!knownId(id)||!Number.isSafeInteger(rootId)||rootId<=0)return;
+      void edit(scope=>W.add('road',scope,{mode,id:rootId,name:nameOf(rootId)}));}
+    mon.onclick=()=>add('mon');fam.onclick=()=>add('fam');
+    function render(save){
+      const scope=W.scope(save),state=scope?W.get('road',scope):{ready:false,items:[]};
+      if(scope!==currentScope){currentScope=scope;query.value='';signature='';suggestionsNow();}
+      const inv=save?root.PCG_SHINY_INVENTORY.create(save):null,items=state.items||[];
+      const rows=items.map(e=>{const stock=inv?.inspect(e.id),family=inv?.roadFamily(e.id,save?.adv?.chapter);
+        const dex=e.origin==='dex'?W.completion?.(save,e):null;
+        const status=dex==='complete'?'图鉴已补齐':e.mode==='fam'?(family?.remaining===0?'当前家族已满':Number.isSafeInteger(family?.remaining)?'当前家族剩 '+family.remaining+' 只':'家族余量待核实'):
+          stock?.held||stock?.otherHeld?'已满足 · 已持有':stock?.registered?'已登记 · 尚未持有':'未登记';
+        return {entry:e,status:dex==='pending'?'待补图鉴 · '+status:dex==='unknown'?'图鉴待核实 · '+status:status};});
+      const key=JSON.stringify([scope,state.ready,busy,rows]);
+      if(signature===key)return;signature=key;
+      query.disabled=!state.ready;choices.disabled=!state.ready;mon.disabled=fam.disabled=busy||!state.ready||!Number(choices.value);
+      fill(note,!state.ready?'等待读取当前账号愿望清单。':items.length?'按列表从上往下优先，仅影响后续自动推荐。':'暂无愿望，可在此搜索或从闪光图鉴添加。');
+      list.replaceChildren(...rows.map(({entry:e,status},i)=>{const row=doc.createElement('li'),label=doc.createElement('span'),buttons=doc.createElement('div');
+        label.textContent=(i+1)+'. '+e.name+(e.mode==='fam'?'（家族）':'')+(e.origin==='dex'?' · 图鉴愿望':'')+' · '+status;row.append(label,buttons);
+        for(const [title,aria,disabled,fn] of [['↑','上移',i===0,scope=>W.move('road',scope,e,-1)],['↓','下移',i===rows.length-1,scope=>W.move('road',scope,e,1)],['删除','删除愿望',false,scope=>W.remove('road',scope,e)]]){
+          const btn=doc.createElement('button');btn.type='button';btn.textContent=title;btn.setAttribute('aria-label',aria+' '+e.name);btn.disabled=busy||disabled;btn.onclick=()=>void edit(fn);buttons.append(btn);
+        }return row;}));
+    }
+    suggestionsNow();return {render};
+  }
   function browser({ get, changed, remember, visible, running = ()=>false }) {
     const UI = root.PCG_HUD_UI;
     let recentOpen=false,recent=[],savedQuery=null,queryText='',queryScope='',allMode=false,scheduled=false;
@@ -513,7 +572,7 @@
       view(k, base, id = null, explicit=false) { if(explicit){setMode('browser');root.PCG_ROAD_VIEW?.show('browser');lookup=null;} lastBrowse = browse = { k, base, id, source:'explicit' }; if(!lookup)browseMessage='';remember(); },
       selected(k,base,id=null) { lookup=suspendedLookup=null;queryMessage='';rememberBrowse(k,base,id); },
       lookup(query){return query?.exact?selectExact(query.id,query.scope,query):startLookup(query);},
-      bindSearch, showPick, setMode, localInput, clearQuery, selectExact, suggestions, nearPreview, get allMode(){return allMode;},get recent(){return [...recent];},get savedQuery(){return savedQuery;},get exact(){return lookup?.exact===true;},get exactRunning(){return lookup?.existingAutomation===true;}, get active() { return !!browse||!!lookup; }, get inspecting() { return inspectK!==null||!!lookup||browse?.source==='explicit' && browse.id==null; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
+      bindSearch, showPick, setMode, localInput, clearQuery, selectExact, suggestions, nearPreview, get allMode(){return allMode;},get recent(){return [...recent];},get savedQuery(){return savedQuery;},get exact(){return lookup?.exact===true;},get exactRunning(){return lookup?.existingAutomation===true;}, get looking(){return !!lookup;}, get active() { return !!browse||!!lookup; }, get inspecting() { return inspectK!==null||!!lookup||browse?.source==='explicit' && browse.id==null; }, get displayK() { return previousDisplayK; }, get snapshot() { return lastBrowse; } };
   }
   // 游标只越过已排除的闪点；“找到”还不代表预约已接稳该点。
   function createFixedSearch(clock=Date.now){
@@ -547,7 +606,7 @@
       return null;
     };
   }
-  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, nearFilter, includeNonBonusForms, allowFallback = false, routingFor, inventoryFor = () => root.PCG_SHINY_INVENTORY.create(save) }) {
+  function planNext({ save, base, scan, odds, ignoreCurrent = false, track, nearFilter, includeNonBonusForms, allowFallback = false, wishItems = [], routingFor, inventoryFor = () => root.PCG_SHINY_INVENTORY.create(save) }) {
     const first = odds.next(scan);
     if (!first) return { next: null, routing: { species: [] } };
     const keepCurrent = !ignoreCurrent && track && (track.restarted || track.manual || !track.captureOutcome ||
@@ -556,22 +615,27 @@
       odds.next({ ...scan, merged: [hit] }));
     if (preferred) return { next: preferred, routing: routingFor(preferred) };
     // 上限物种仍会脱球的 K 无需扫描全图；这里只换推荐，不改或跳写真实序号。
-    const inventory = inventoryFor();let fallback=null,partial=null;
+    const inventory = inventoryFor();wishItems=unmetWishes(wishItems,inventory,save);let fallback=null,partial=null,normal=null,wish=null;
     for (const hit of (scan.merged || []).slice(0, 12)) {
       if (!odds.next({ ...scan, merged: [hit] }) || root.PCG_CAPTURE_OUTCOME.evaluate(save,
         { id: 10, rate: 255 }, base + hit.gap, odds).state !== 'catch') continue;
       const routing = routingFor(hit);
+      if(wishItems.length){
+        const row=wishedRow(routing.species.filter(r=>odds.eligible(r.chId,hit.tier)),base,base+hit.gap,save,odds,nearFilter||{},inventory,wishItems,true);
+        if(row&&(!wish||row.wishPriority<wish.wish.wishPriority))wish={next:hit,routing,wish:row};
+        if(wish?.wish.wishPriority===0)return wish;
+      }
       const rows=autoRows(nearFilter?root.PCG_HUD_UI.filterCandidates(routing.species,nearFilter):routing.species,base,inventory)
         .filter(row=>root.PCG_HUD_UI.displayDexPass({...row,collection:inventory.inspect(row.id),shinyBonusGain:inventory.bonusGain(row.id)},includeNonBonusForms)&&
         root.PCG_CAPTURE_OUTCOME.evaluate(save,row,base+hit.gap,odds).state==='catch');
-      if(rows.some(row=>row.familyOwned===0))return {next:hit,routing};
+      if(rows.some(row=>row.familyOwned===0)){if(!wishItems.length)return {next:hit,routing};normal??={next:hit,routing};}
       if(rows.length&&!partial)partial={next:hit,routing};
       if(allowFallback&&(!fallback||fallback.owned>0)){
         const row=fallbackRow(routing.species.filter(r=>odds.eligible(r.chId,hit.tier)).map(r=>({...r,collection:inventory.inspect(r.id)})),base,base+hit.gap,save,odds,nearFilter||{},inventory);
         if(row&&(!fallback||row.familyOwned===0))fallback={next:hit,routing,owned:row.familyOwned};
       }
     }
-    return partial||fallback||{ next: first, routing: routingFor(first) };
+    return wish||normal||partial||fallback||{ next: first, routing: routingFor(first) };
   }
   function buildRouting(cache, save, base, K, engine, odds, tier) {
     const eligibility = root.PC_ENCOUNTER_DATA.chapters.map((_, ch) => Number(odds.eligible(ch, tier))).join('');
@@ -592,5 +656,5 @@
     return !!track?.fixedTarget&&!track.failure&&!track.restarted&&base<=track.K&&
       (checked.state==='missed'||checked.recoverable&&checked.state==='paused'||checked.state==='deferred'&&base+lead>=track.entryK);
   }
-  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, suggestions, exactRow, familyChance, acceptsManualChance, recommendedRow, autoRows, fallbackRow, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
+  root.PCG_ROAD_DISPLAY_PLAN = { create, browser, suggestions, exactRow, familyChance, acceptsManualChance, recommendedRow, autoRows, fallbackRow, wishedRow, bindWishUI, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
 })(typeof window !== 'undefined' ? window : globalThis);

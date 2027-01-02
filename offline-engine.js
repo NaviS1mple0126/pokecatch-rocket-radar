@@ -11,7 +11,7 @@
     if (!build?.app || !build?.vendor) throw new Error('实际游戏构建待核实，请保留游戏页重新准备');
     const appPath = pathOf(build.app, /^\/bundle\/app\.[a-f0-9]{10}\.js$/);
     const vendorPath = pathOf(build.vendor, /^\/bundle\/vendor-supabase\.[a-f0-9]{10}\.js$/);
-    const get = async (path, digestPrefix) => {
+    const get = async (path, digestPrefix, validate) => {
       const url = new URL(path, origin);
       if (url.origin !== origin || !/^\/(?:boot\.js|bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js)$/.test(url.pathname)) throw new Error('拒绝非公开规则资源');
       const controller = root.AbortController ? new root.AbortController() : null;
@@ -20,7 +20,12 @@
       signal?.addEventListener('abort', abort, { once: true });
       const timer = controller && root.setTimeout ? root.setTimeout(abort, 30000) : null;
       const readResponse = async response => {
-        if (!digestPrefix) return response.text();
+        if (!digestPrefix) {
+          const text=await response.text();
+          if(text.length>12000000)throw Error('规则资源大小异常');
+          validate?.(text);
+          return text;
+        }
         const bytes = await response.arrayBuffer();
         if (bytes.byteLength > 12000000) throw new Error('规则资源大小异常');
         const sha = Array.from(new Uint8Array(await root.crypto.subtle.digest('SHA-256', bytes)), n => n.toString(16).padStart(2, '0')).join('');
@@ -31,10 +36,11 @@
         // 游戏页面已加载这些脚本，优先从浏览器缓存读，失败再回退网络下载
         let text = null;
         try {
-          const cached = await fetcher(url.href, { credentials: 'omit', cache: 'only-if-cached', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller?.signal || signal });
+          const cached = await fetcher(url.href, { credentials: 'omit', mode: 'same-origin', cache: 'only-if-cached', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller?.signal || signal });
           if (cached.ok) text = await readResponse(cached);
         } catch { /* 缓存未命中，走网络下载 */ }
         if (text == null) {
+          if(signal?.aborted||controller?.signal.aborted)throw Error('已取消规则准备');
           const response = await fetcher(url.href, { credentials: 'omit', cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer', signal: controller?.signal || signal });
           if (!response.ok) throw new Error('公开规则下载失败：' + response.status);
           text = await readResponse(response);
@@ -46,11 +52,14 @@
         signal?.removeEventListener('abort', abort);
       }
     };
-    const boot = await get('/boot.js');
-    const paths = [...new Set(boot.match(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g) || [])];
-    const apps = paths.filter(p => /\/app\.[a-f0-9]+\.js$/.test(p));
-    if (paths.length !== 2 || apps.length !== 1) throw new Error('公开资源清单不兼容，已停止装载');
-    if (!paths.includes(origin + appPath) || !paths.includes(origin + vendorPath)) throw new Error('公开规则模板与实际运行构建不一致，请回游戏刷新后重新准备');
+    let paths,apps;
+    // boot 是可变 URL。旧缓存与当前页面不一致时重取 boot，不混用脚本、不刷新页面。
+    const boot=await get('/boot.js',null,text=>{
+      paths=[...new Set(text.match(/https:\/\/[^"'\s]+\/bundle\/(?:app|vendor-supabase)\.[a-f0-9]+\.js/g)||[])];
+      apps=paths.filter(p=>/\/app\./.test(p));
+      if(paths.length!==2||apps.length!==1)throw Error('公开资源清单不兼容，已停止装载');
+      if(!paths.includes(origin+appPath)||!paths.includes(origin+vendorPath))throw Error('公开规则模板与实际运行构建不一致，未加载其他版本');
+    });
     const templates = [...boot.matchAll(/=\s*`((?:[^`\\]|\\.)*)`/g)].filter(m => /<div\s+id="app"/.test(m[1]));
     if (templates.length !== 1 || templates[0][1].includes('${')) throw new Error('游戏页面模板已变化，已停止装载');
     const html = templates[0][1].replace(/\\([`\\$])/g, '$1');

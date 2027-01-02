@@ -94,47 +94,37 @@ test('培育哈希账本碰撞或缺少账号证明拒绝覆盖；旧长凭证�
  assert.equal(h.mem.get(k),null);
 });
 
-test('离线与扫荡长期记录跨后台重建仍按账号保护；明确关闭不误锁在线功能',async()=>{
- const mem={'pcg.offlineAutoCfg.v1':{on:true},'pcg.offlineAutoJob.v2':{owner:'[200,100]',phase:'settle'}},storage={async get(k){return Object.fromEntries((Array.isArray(k)?k:[k]).map(x=>[x,structuredClone(mem[x])]));},async set(o){Object.assign(mem,structuredClone(o));}};
- const make=()=>runtime(storage,create({storage,validRecord:T.validRecord,records,hash:require('../road-shiny.js').hash}));
- let rt=make(),online=client(rt,{module:'berry'}),offline=client(rt,{module:'offline'});
- assert.equal((await online.run(scope,()=>assert.fail())).acquired,false);
- assert.equal((await online.run(other,()=>assert.fail())).acquired,false);
- assert.equal((await online.run('100:201|all',()=>true)).value,true);
- assert.equal((await offline.run('100:201|all',()=>assert.fail())).acquired,false);
- rt=make();online=client(rt,{module:'berry'});assert.equal((await online.run(scope,()=>assert.fail())).acquired,false);
- delete mem['pcg.offlineAutoJob.v2'];mem['pcg.legendSweepQueue.v1']={v:1,phase:'waiting',owner:String(require('../road-shiny.js').hash('100:200'))+'|all'};
- assert.equal((await online.run(scope,()=>assert.fail())).acquired,false);
- mem['pcg.offlineAutoCfg.v1'].on=false;assert.equal((await online.run(scope,()=>true)).value,true);
+test('历史离线回执与扫荡队列只读保留，不会阻塞新功能；旧客户端一律拒绝授权',async()=>{
+ const mem={'pcg.offlineAutoCfg.v1':{on:true},'pcg.offlineAutoJob.v2':{owner:'[200,100]',phase:'settle'},'pcg.legendSweepQueue.v1':{v:1,phase:'waiting'}};
+ const storage={async get(k){return Object.fromEntries((Array.isArray(k)?k:[k]).map(x=>[x,structuredClone(mem[x])]));},async set(o){Object.assign(mem,structuredClone(o));}};
+ const make=()=>runtime(storage,create({storage,validRecord:T.validRecord,records}));
+ for(const phase of ['away','retry','settle','return','confirmed','failed']){
+   mem['pcg.offlineAutoJob.v2'].phase=phase;
+   const before=structuredClone(mem),rt=make();
+   for(const module of ['road','candy','nature','berry','nursery'])assert.equal((await client(rt,{module}).run(scope,()=>42)).value,42,module+' '+phase);
+   for(const module of ['offline','sweep'])for(const s of [scope,'100:201|all'])assert.equal((await client(rt,{module}).run(s,()=>assert.fail('退役客户端不得执行'))).acquired,false);
+   assert.deepEqual(mem,before);
+ }
 });
-
-test('同一账号互斥时按端口标明本页、另一标签页或未知来源，交接后再放行',async()=>{
+test('同一账号现有功能互斥时按端口标明本页、另一标签页或未知来源，交接后再放行',async()=>{
   const {service}=fixture();
   const make=(tab,module)=>client({connect:()=>require('./operation-port-fixture.cjs').pair(service,tab)},{module});
-  const held=await make(7,'sweep').hold(scope);
+  const held=await make(7,'road').hold(scope);
   assert.ok(held.acquired);
   for(const [tab,place] of [[7,'本页'],[8,'另一标签页'],[undefined,'同账号']]){
-    const result=await make(tab,'offline').run(other,()=>assert.fail('占用期间禁止执行'));
+    const result=await make(tab,'candy').run(other,()=>assert.fail('占用期间禁止执行'));
     assert.equal(result.busy,true);
-    assert.equal(result.reason,place+'正在核实神兽扫荡，请稍候');
+    assert.equal(result.reason,place+'正在核实路闪追踪，请稍候');
   }
   await held.release();
-  assert.equal((await make(7,'offline').run(scope,()=>42)).value,42);
+  assert.equal((await make(7,'candy').run(scope,()=>42)).value,42);
 });
-
-test('释放通知只发给同账号订阅者，取消订阅和释放另一账号都不唤醒；通知本身没有执行权',async()=>{
-  const h=fixture(),rt=runtime(h.storage,h.service),a=client(rt,{module:'offline'}),b=client(rt,{module:'sweep'});
-  const holder=await h.a.hold(scope),alien=await h.b.hold('77:88|all');let calls=0,canceled=0;
-  const close=a.watchRelease(other,()=>{calls++;assert.equal(a.alive(other),false);});
-  const off=b.watchRelease(scope,()=>{canceled++;});await flush();off();await alien.release();await flush();
-  assert.equal(calls,0);assert.equal(canceled,0);await holder.release();await flush();assert.equal(calls,1);assert.equal(canceled,0);
-  close();assert.equal((await a.run(other,()=>42)).value,42);
-});
-test('持有者早于订阅释放也会唤醒；多页醒来仍须重新申请且只有一方获得凭证',async()=>{
-  const h=fixture(),rt=runtime(h.storage,h.service),a=client(rt,{module:'offline'}),b=client(rt,{module:'sweep'});
-  const old=await h.a.hold(scope);await old.release();const second=await Promise.all([a,b].map(c=>new Promise(resolve=>{
-    c.watchRelease(scope,()=>resolve(c.hold(scope)));
-  })));assert.equal(second.filter(x=>x.acquired).length,1);await second.find(x=>x.acquired).release();
+test('旧释放通知不复活旧执行器，即使现有持有者退出',async()=>{
+ const h=fixture(),rt=runtime(h.storage,h.service),a=client(rt,{module:'offline'}),b=client(rt,{module:'sweep'});
+ const holder=await h.a.hold(scope);let calls=0;
+ a.watchRelease(scope,()=>calls++); b.watchRelease(scope,()=>calls++);
+ await flush();await holder.release();await flush();
+ assert.equal(calls,0);assert.equal((await a.run(scope,()=>assert.fail())).acquired,false);
 });
 
 test('原生垫步、糖果和口味方块交替取得同一账号短事务锁，不并发提交、不永久占用',async()=>{
@@ -149,4 +139,14 @@ test('原生垫步、糖果和口味方块交替取得同一账号短事务锁�
  }
  assert.deepEqual(calls,['padding','candy','nature','padding']);
  const last=await road.hold(scope);assert.equal(last.acquired,true);await last.release();
+});
+
+test('扩展更新时真正存活的旧 WebLock 让现有新事务暂缓；仅等待的旧锁不拦截',async()=>{
+ const vm=require('node:vm'),fs=require('node:fs'),h=fixture();
+ let held=true;
+ const context=vm.createContext({navigator:{locks:{query:async()=>({held:held?[{name:'pcg.offline.catch'}]:[],pending:[{name:'pcg.legend.sweep'}]})}},setTimeout,clearTimeout});
+ vm.runInContext(fs.readFileSync(require.resolve('../operation-client.js'),'utf8'),context);
+ const c=context.PCG_OPERATION_CLIENT.create(runtime(h.storage,h.service),{module:'road'});
+ assert.equal((await c.run(scope,()=>assert.fail('旧锁未释放'))).acquired,false);
+ held=false;assert.equal((await c.run(scope,()=>42)).value,42);
 });

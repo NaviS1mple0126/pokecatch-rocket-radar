@@ -115,7 +115,7 @@ test('原创火箭队像素 R 在浏览器16/32/48/128图标与HUD两个徽章�
   const hex=(x,y)=>'#'+Buffer.from(grid[y][x].slice(0,3)).toString('hex');
   assert.ok(contrast(hex(3,7),hex(7,6))>=4.5,'R stem/hole readable');
   assert.ok(contrast(hex(11,12),hex(7,12))>=4.5,'diagonal leg readable');
-  assert.match(manifest.description,/PokéCatch 游戏插件：.*路闪追踪.*离线神兽抓取.*图鉴交换.*培育屋托管.*性格培养.*今日行动/);
+  assert.match(manifest.description,/PokéCatch 游戏插件：.*路闪追踪.*神兽固定 K 垫刀.*图鉴交换.*培育屋托管.*性格培养.*今日行动/);
   assert.ok([...manifest.description].length<=132);
 });
 test('真实 content 入口应用原版像素城市剪影与同款 R，展开/收起、拖动辅助按钮仍存在且无游戏动作',()=>{

@@ -397,3 +397,15 @@ test('0.6.42 独立钱包果效的旧 side 标记不再屏蔽当前果效',()=>{
   assert.equal(rules.active({...s,link:{from:'kanto',to:'johto',side:'to'}},'shiny',now),null);
   assert.equal(rules.active({...s,buffs:{}},'shiny',now),null);
 });
+
+test('果子首屏按待处理、生效、已启用、库存分组，设置默认折叠但解锁入口不折叠',()=>{
+ const ui=load().PCG_BERRY_UI;
+ const base={automatic:true,amount:4,effect:'果效',family:'shiny',config:{duration:480,reserve:2},status:'等待'};
+ const rows=[{...base,key:'starf-berry',name:'星桃果',selected:true},{...base,key:'enigma-berry',name:'谜芝果',blocked:true},{...base,key:'bluk-berry',name:'墨莓果',remaining:50000},{...base,key:'cheri-berry',name:'樱子果'}];
+ const html=ui.render({scope:'a',loaded:true,rows}),keys=['待处理','当前生效','已启用续吃','可用果子'];
+ assert.deepEqual([...html.matchAll(/class="pc-berry-group"[^>]*>([^<]+)/g)].map(x=>x[1]),keys);
+ assert.equal((html.match(/role="switch"/g)||[]).length,4);
+ assert.match(html,/data-berry-reset="enigma-berry"[^>]*>核实后解除暂停<\/button><\/div><details class="pc-berry-settings"/);
+ assert.match(html,/<details class="pc-berry-settings" data-pcg-key="berry-settings:starf-berry"><summary>保持 8 小时 · 保留 ×2/);
+ assert.doesNotMatch(html,/<details[^>]*\bopen\b/);
+});

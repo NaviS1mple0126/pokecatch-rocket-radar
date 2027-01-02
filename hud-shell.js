@@ -108,7 +108,7 @@
     let current='home', back='home', focusBack=null,listScroll=0,onMode=null,onFindReturn=null;const list=doc.getElementById('pc-list'),scroll={home:0,browser:0,settings:0,detail:0};
     const get=id=>doc.getElementById(id), groupNames={dex:'自动补图鉴',route:'赶路方式',fruit:'自动用果',interrupt:'中断处理',display:'候选显示',journal:'追踪记录与排查',help:'使用说明'};
     const menu=get('pc-road-settings-menu'), modern=!!menu?.querySelector;let group='',menuScroll=0;
-    const actions=get('pc-road-task-actions'),more=get('pc-road-task-more'),taskMenu=get('pc-road-task-menu'),pause=get('pc-road-task-pause');
+    const actions=get('pc-road-task-actions'),pause=get('pc-road-task-pause');
     // 首页和设置复用同一组控件，避免重复绑定或切页时覆盖偏好。
     function placePadding(){
       const controls=get('pc-route-controls'),home=get('pc-home-padding');
@@ -154,14 +154,12 @@
       if(tabBar)tabBar.hidden=mode==='settings';
       if(controls)controls.hidden=mode==='settings';
       if(autoSection)autoSection.hidden=mode==='settings';
-      if(mode==='browser'&&get('pc-road-auto-intent')?.open)get('pc-road-auto-intent').open=false;
       const browse=mode==='browser';
       get('pc-road-browse-all')?.setAttribute?.('aria-selected',String(browse));
       get('pc-road-browser-back')?.setAttribute?.('aria-selected',String(!browse));
       if(get('pc-road-settings-open'))get('pc-road-settings-open').hidden=browse;
       if(get('pc-road-browser-settings'))get('pc-road-browser-settings').hidden=!browse;
     }
-    function closeTaskMenu(){if(taskMenu)taskMenu.hidden=true;more?.setAttribute?.('aria-expanded','false');}
     function settingsGroup(next='',focus=true){
       if(!modern||next&&!groupNames[next])return false;
       if(next&&!group)menuScroll=body.scrollTop||0;
@@ -212,13 +210,10 @@
     if(modern){const summary=get('pc-road-task-summary');if(summary)summary.hidden=false;
       for(const key of Object.keys(groupNames)){const el=get('pc-road-pref-'+key);if(el)el.onclick=()=>settingsGroup(key);}
       pages.settings.addEventListener('change',refreshSettings);pages.settings.addEventListener('click',()=>root.queueMicrotask?.(refreshSettings));
-      if(more)more.onclick=()=>{if(taskMenu.hidden){taskMenu.hidden=false;more.setAttribute('aria-expanded','true');}else closeTaskMenu();};
-      get('pc-road-task-stop')?.addEventListener?.('click',closeTaskMenu);pause?.addEventListener?.('click',closeTaskMenu);
-      const keep=get('pc-road-task-keep');if(keep)keep.onclick=()=>{closeTaskMenu();more?.focus?.({preventScroll:true});};
     }
     function show(next,focus=true,source=null) {
       if(!pages[next]||next===current)return false;
-      closeTaskMenu();saveDisclosures(current);if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停追踪':'继续追踪';}}
+      saveDisclosures(current);if(current==='settings'){if(modern&&group)settingsGroup('',false);if(pause){pause.removeAttribute?.('aria-label');pause.textContent=actions?.dataset?.running==='true'?'暂停追踪':'继续追踪';}}
       scroll[current]=body.scrollTop||0;if(current==='browser'&&list)listScroll=list.scrollTop||0;if(current==='detail'){const run=doc.getElementById('pc-padding-options');if(run)run.open=false;panel.dataset.runInline='false';}
       if(next==='settings'||next==='detail'){back=current==='detail'||current==='settings'?back:current;if(back!=='home'&&back!=='browser')back='home';focusBack=source||doc.activeElement;}
       current=next;road.dataset.view=next;const mode=next==='detail'?back:next;syncTabs(mode);placePadding();restoreDisclosures(next);
@@ -245,13 +240,14 @@
     }
     function returnPage(){const previous=back==='settings'||back==='detail'?'home':back;show(previous,false);focusBack?.focus?.({preventScroll:true});focusBack=null;return true;}
     const bind=(id,fn)=>{const el=doc.getElementById(id);if(el)el.onclick=fn;};
-    for(const id of ['pc-road-settings-open','pc-road-browser-settings','pc-road-task-settings'])bind(id,()=>show('settings',true,doc.getElementById(id)));
+    for(const id of ['pc-road-settings-open','pc-road-browser-settings'])bind(id,()=>show('settings',true,doc.getElementById(id)));
     bind('pc-road-settings-done',returnPage);
+    bind('pc-road-wish-open',()=>{if(current!=='settings')show('settings',false,get('pc-road-wish-open'));settingsGroup('dex',false);get('pc-road-wish-search')?.focus?.({preventScroll:true});});
     bind('pc-road-task-detail',()=>current==='detail'?returnPage():show('detail',true,doc.getElementById('pc-road-task-detail')));bind('pc-road-browse-all',()=>show('browser'));
     bind('pc-road-task-change',()=>beginFind());bind('pc-road-replace-back',finishFind);
-    bind('pc-road-browser-back',()=>{show('home',false);get('pc-road-browser-back')?.focus?.({preventScroll:true});});bind('pc-road-settings-close',()=>modern&&group?settingsGroup(''):returnPage());bind('pc-road-detail-back',returnPage);
+    bind('pc-road-browser-back',()=>{const returning=current!=='home';if(returning)show('home',false);if(actions&&!actions.hidden){if(returning){switching=true;syncTask();}else beginFind(false);}get('pc-road-browser-back')?.focus?.({preventScroll:true});});bind('pc-road-settings-close',()=>modern&&group?settingsGroup(''):returnPage());bind('pc-road-detail-back',returnPage);
     bind('pc-road-run-close',returnPage);
-    const view={show,refreshSettings,beginFind,finishFind,onMode(fn){onMode=fn;},onFindReturn(fn){onFindReturn=fn;},openJournal(source){if(current!=='settings')show('settings',false,source);settingsGroup('journal',false);get('pc-road-settings-done')?.focus?.({preventScroll:true});},get current(){return current;},get mode(){return current==='settings'||current==='detail'?back:current;},escape(){if(taskMenu&&!taskMenu.hidden){closeTaskMenu();more?.focus?.();return true;}if(current==='settings'&&modern&&group)return settingsGroup('');if(current==='settings'||current==='detail')return returnPage();if(current==='browser')return show('home');if(switching){finishFind();return true;}return false;}};
+    const view={show,refreshSettings,beginFind,finishFind,onMode(fn){onMode=fn;},onFindReturn(fn){onFindReturn=fn;},openJournal(source){if(current!=='settings')show('settings',false,source);settingsGroup('journal',false);get('pc-road-settings-done')?.focus?.({preventScroll:true});},get current(){return current;},get mode(){return current==='settings'||current==='detail'?back:current;},escape(){if(current==='settings'&&modern&&group)return settingsGroup('');if(current==='settings'||current==='detail')return returnPage();if(current==='browser')return show('home');if(switching){finishFind();return true;}return false;}};
     placePadding();syncTabs(current);road.dataset.view=current;for(const [key,el] of Object.entries(pages))el.hidden=key!==current;const details=doc.getElementById('pc-road-settings');if(details)details.open=false;
     return view;
   }
@@ -325,13 +321,16 @@
       const snap=read(),rows=Array.isArray(snap?.capabilities)?snap.capabilities.filter(row=>!['tradeExecute','withdraw','timing'].includes(row?.capability)).slice(0,64):[],build=typeof snap?.build==='string'&&/^[a-f0-9]{6,64}$/i.test(snap.build)?snap.build:'待核验';
       by('build').textContent='游戏构建：'+build+(rows.length?'':' · 未取得能力记录，不代表已兼容');by('list').replaceChildren();
       const lines=['游戏构建：'+build];
+      const boot=!snap?root.PCG_NATIVE_NAVIGATION?.bootstrapStatus?.():null,stage={'waiting-bridge':'等待火箭队页面桥接就绪','waiting-game':'已连接页面，等待游戏加载','waiting-compat':'已连接游戏，等待兼容模块就绪','waiting-save':'已连接游戏，等待存档就绪'}[boot];if(stage){lines.push(stage);by('build').textContent+=' · '+stage;}
+      if(snap?.phase==='mirror-proof'){lines.push('镜像缺少此构建的完整摘要，请直接打开 pokecatch-online.app');by('build').textContent+=' · 当前镜像缺少完整摘要，请打开主站';}
       if(snap?.phase==='cache')lines.push('未读到游戏缓存，自动恢复当前构建源码后复查');
+      if(snap?.source==='revalidated'){lines.push('旧缓存不匹配，已在本页重新取得并核实原包');by('build').textContent+=' · 已自动修复缓存读取';}
       if(snap?.phase==='busy')lines.push('其他构建正在核验，等待复查');
       if(snap?.phase==='checking')lines.push('正在核验当前游戏构建');
       if(box.open&&root.setTimeout&&root.clearTimeout&&attempt<18&&
-         (['cache','busy'].includes(snap?.phase)||rows.some(row=>row?.state==='checking'))){
+         (stage||!snap||['waiting','checking','cache','busy'].includes(snap?.phase)||rows.some(row=>row?.state==='checking'))){
         attempt++;
-        timer=root.setTimeout(paint,['cache','busy'].includes(snap?.phase)?2500:500);
+        timer=root.setTimeout(paint,!snap||['waiting','cache','busy'].includes(snap.phase)?2500:500);
       }
       for(const row of rows){if(!row||!Object.hasOwn(states,row.state))continue;
         const key=typeof row.capability==='string'&&/^[a-z][a-zA-Z0-9.-]{0,64}$/.test(row.capability)?row.capability:'unknown';
@@ -363,7 +362,7 @@
     const lock = doc.getElementById('pc-panel-lock');
     const guide = doc.getElementById('pc-offline-guide'), guideOpen = doc.getElementById('pc-offline-guide-open');
     const guideClose = doc.getElementById('pc-offline-guide-close'), guideDone = doc.getElementById('pc-offline-guide-done');
-    const background = ['pc-header', 'pc-nav', 'pc-body'].map(id => doc.getElementById(id)).filter(Boolean);
+    const background = ['pc-header', 'pc-nav', 'pc-tasks', 'pc-body'].map(id => doc.getElementById(id)).filter(Boolean);
     let guideFocus = null, previousInert = [];
     function closeGuide(restoreFocus = true) {
       if (!guide || guide.hidden) return;

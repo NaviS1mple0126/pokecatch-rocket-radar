@@ -1,7 +1,9 @@
 // 同一存档的标题页自动继续：只点击游戏原生入口，不登录、不选档。
 (function (root) {
   'use strict';
-  const PREF = 'pcg.titleContinue.v1.', JOB = 'pcg.offlineAutoJob.v2', QUEUE = 'pcg.legendSweepQueue.v1', CFG = 'pcg.offlineAutoCfg.v1';
+  const PREF = 'pcg.titleContinue.v1.', JOB = 'pcg.offlineAutoJob.v2', UNCERTAIN = 'pcg.offlineAutoUncertain.v1';
+  // 退役任务只保留历史已提交/结果未知的回执边界，不恢复排队、离线或继续旧任务。
+  const pendingRetiredJob=j=>!!j&&j.terminalMiss!==true&&(j.stoppedPending===true||j.continueIssued===true||j.phase==='return'||j.phase==='confirmed'||(['settle','recheck'].includes(j.phase)||j.conflict===true)&&j.continueIssued!==false);
   const selector = '.title-fx .ti-go';
   const validRecord=(r,s)=>r?.v===1&&r.scope===s&&Number.isFinite(r.tick)&&r.tick>0&&Number.isSafeInteger(r.at)&&r.at>0;
   const labels = /^(?:继续(?:游戏)?|繼續(?:遊戲)?|continue|continuer|continuar|fortsetzen|weiter|계속(?:하기)?|つづきから|続きから|つづける|続ける|続き)$/iu;
@@ -87,14 +89,13 @@
       }else if(overlays.length)return no('游戏弹窗未关闭，请先处理');
       return b;
     }
-    const ownJob=(j,s)=>!j?.owner||j.owner===JSON.stringify([s?.trainer?.id,s?.trainer?.since]);
-    const ownQueue=(q,s)=>!q?.owner||q.owner===root.PCG_BERRIES?.scope(s);
-    function blocked(v,s){
-      const j=v[JOB],q=v[QUEUE],cfg=v[CFG];
-      // 已停止/失败的旧任务不再拥有标题；仍在执行或待确认的离线任务必须让位。
-      return (j&&ownJob(j,s)&&j.phase!=='failed'&&cfg?.on!==false) ||
-        (q&&ownQueue(q,s)&&((!['completed','stopped'].includes(q.phase)&&cfg?.on!==false)||q.bans?.length));
-    }
+    const ownJob=(j,s)=>{
+      const l=s?.link,side=l?JSON.stringify([l.from??null,l.to??null,l.side??null]):null;
+      return (!j?.owner||j.owner===JSON.stringify([s?.trainer?.id,s?.trainer?.since]))&&
+        (Object.hasOwn(j,'side')?j.side===side:side===null);
+    };
+    const blocked=(v,s)=>(nativeScope(s)&&v[UNCERTAIN]?.scope===nativeScope(s))||
+      pendingRetiredJob(v[JOB])&&ownJob(v[JOB],s)&&!root.PCG_OFFLINE_PREFS?.captureProof?.(v[JOB],s,ownJob);
     // 首帧可用即检查，在游戏正文不做快速轮询。DOM 变化只监听 body
     // 的直接子节点/标题标记以及当前标题自身，不扫描战斗区的动画子树。
     function schedule(delay=0){
@@ -121,7 +122,7 @@
         const s=read(),k=account(s);
         if(!k){key='';enabled=false;box.checked=false;box.disabled=true;status('等待读取当前存档');retrySoon=title;return;}
         // One account/preference/job read instead of a separate settings refresh.
-        const v=await storage.get([k,JOB,QUEUE,CFG]);
+        const v=await storage.get([k,JOB,UNCERTAIN]);
         if(left||writes||account()!==k){retrySoon=title;return;}
         key=k;enabled=v[k]===true;box.checked=enabled;box.disabled=false;
         if(!enabled){status('已关闭');return;}
@@ -129,7 +130,8 @@
         if(issued){status('已点击继续');return;}
         if(cancelled){status('已交给手动操作');return;}
         if(root.PCG_UPDATE_UI?.riskAccepted?.()!==true){status('请先确认版本风险提示');retrySoon=true;return;}
-        if(blocked(v,s)||offlineHeld()||root.PCG_OFFLINE_AUTO_V2_API?.busy||root.PCG_LEGEND_SWEEP_API?.sweeping){status('离线神兽操作中，暂停');return;}
+        if(blocked(v,s)){status('历史离线结果待核实，请手动继续');return;}
+        if(offlineHeld()){status('垫刀操作中，暂停');return;}
         const b=button(true);
         if(!b){
           const options=[...doc.querySelectorAll(selector)];
@@ -138,22 +140,21 @@
         }
         // 和伊布一样首次发现可用按钮就准备继续；不再额外等 1.5 秒。
         // 后台预测窗口检查后，再核对当前 Web Locks，保持原先的互斥顺序。
-        if(await rt.sendMessage({type:'pcg-title-continue-idle'})!==true){status('等待离线预测结束');return;}
+        if(await rt.sendMessage({type:'pcg-title-continue-idle'})!==true){status('等待后台就绪');return;}
         const locks=await root.navigator?.locks?.query?.();
-        if(locks&&[...locks.held,...locks.pending].some(l=>['pcg.offline.catch','pcg.legend.sweep'].includes(l.name))){status('等待离线神兽操作结束');return;}
-        const stillValid=latest=>latest[k]===true&&!blocked(latest,s)&&!left&&!cancelled&&!writes&&account()===k&&button()===b&&!offlineHeld()&&
-          !root.PCG_OFFLINE_AUTO_V2_API?.busy&&!root.PCG_LEGEND_SWEEP_API?.sweeping&&root.PCG_UPDATE_UI?.riskAccepted?.()===true;
-        if(!coordRequired){const latest=await storage.get([k,JOB,QUEUE,CFG]);if(stillValid(latest)){issued=true;status('已点击继续');b.click();}return;}
+        if(locks&&locks.held.some(l=>['pcg.offline.catch','pcg.legend.sweep'].includes(l.name))){status('等待离线神兽操作结束');return;}
+        const stillValid=latest=>latest[k]===true&&!blocked(latest,s)&&!left&&!cancelled&&!writes&&account()===k&&button()===b&&!offlineHeld()&&root.PCG_UPDATE_UI?.riskAccepted?.()===true;
+        if(!coordRequired){const latest=await storage.get([k,JOB,UNCERTAIN]);if(stillValid(latest)){issued=true;status('已点击继续');b.click();}return;}
         const scope=nativeScope(s),stamp=s?.lastTick;
         if(!scope||!Number.isFinite(stamp)||stamp<=0||!coordinate){status('存档时间或后台继续凭证未核实，请手动继续');return;}
         const result=await coordinate.run(scope,async()=>{
           const previous=await coordinate.load(scope);
           if(previous!==null&&(!validRecord(previous,scope)||previous.tick>=stamp)){issued=true;status('本次标题已发出继续或待核实，请手动继续');return;}
-          const latest=await storage.get([k,JOB,QUEUE,CFG]);
+          const latest=await storage.get([k,JOB,UNCERTAIN]);
           if(!stillValid(latest)||read()?.lastTick!==stamp)return;
           // 同一账号同一次落盘只允许一份自动继续，跨刷新/镜像/标签也不重发。
           await coordinate.save(scope,{v:1,scope,tick:stamp,at:Date.now()});
-          const after=await storage.get([k,JOB,QUEUE,CFG]),idleNow=await rt.sendMessage({type:'pcg-title-continue-idle'});
+          const after=await storage.get([k,JOB,UNCERTAIN]),idleNow=await rt.sendMessage({type:'pcg-title-continue-idle'});
           if(!coordinate.alive(scope))return;
           if(!stillValid(after)||idleNow!==true||read()?.lastTick!==stamp){await coordinate.save(scope,previous);return;}
           issued=true;status('已点击继续');b.click();
@@ -171,10 +172,10 @@
       bodyObserver.observe(doc.body,{childList:true,attributes:true,attributeFilter:['class']});
     }
     root.chrome?.storage?.onChanged?.addListener?.((changes,area)=>{
-      if(area==='local'&&syncTitle()&&(Object.hasOwn(changes,key)||[JOB,QUEUE,CFG].some(k=>Object.hasOwn(changes,k))||Object.keys(changes).some(k=>k.startsWith('pcg.risk.accepted.')))){fastUntil=Date.now()+2000;schedule();}
+      if(area==='local'&&syncTitle()&&(Object.hasOwn(changes,key)||[JOB,UNCERTAIN].some(k=>Object.hasOwn(changes,k))||Object.keys(changes).some(k=>k.startsWith('pcg.risk.accepted.')))){fastUntil=Date.now()+2000;schedule();}
     });
     root.setInterval(tick,1500);schedule();
   }
-  root.PCG_TITLE_CONTINUE={bind,validRecord};
+  root.PCG_TITLE_CONTINUE={bind,validRecord,pendingRetiredJob};
   if(typeof module==='object'&&module.exports)module.exports=root.PCG_TITLE_CONTINUE;
 })(typeof window!=='undefined'?window:globalThis);

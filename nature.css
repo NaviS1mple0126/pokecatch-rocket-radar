@@ -189,3 +189,19 @@
 #pc-hud .pc-nature-mixed-group>b{grid-column:1/-1;font-size:12px;color:#d7e0ee}
 #pc-hud .pc-nature-mixed-group button{overflow-wrap:anywhere}
 #pc-hud .pc-widget[data-panel-tight="true"] .pc-nature-mixed-group{grid-template-columns:minmax(0,1fr)}
+
+/* 名单与培养共用返回栏；报价先于非必要设置，避免二次滚动。 */
+#pc-hud .pc-nature-header { justify-content:space-between; flex-wrap:wrap; }
+#pc-hud .pc-nature-header>strong { flex:1; min-width:0; text-align:start; }
+#pc-hud .pc-nature-header>button { min-height:34px; flex:0 0 auto; }
+#pc-hud .pc-nature-list-head { display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:3px 8px; }
+#pc-hud .pc-nature-list-head>small { font-size:12px; color:var(--pc-muted); }
+#pc-hud .pc-nature-footer .pc-nature-cost { padding-block:3px; border-top:1px solid var(--pc-line); }
+@container (min-width:430px) {
+  #pc-hud #pc-nature-choices:has(>button+button) { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  #pc-hud #pc-nature-choices>button { min-width:0; align-content:start; }
+}
+/* 原窄屏二级导航退让后，由共用返回栏继续提供可点击的固定入口。 */
+#pc-hud .pc-widget[data-panel-narrow="true"] #pc-growth-nature-body:not([hidden]) .pc-nature-wrap:has(#pc-nature-selected:not([hidden]))>.pc-nature-header {
+  display:flex; position:sticky; top:0; z-index:3; min-height:40px; padding-block:3px; background:var(--pc-card-fill);
+}
