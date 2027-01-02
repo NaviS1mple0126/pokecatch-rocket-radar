@@ -1,0 +1,123 @@
+name: Isolated Rocket Windows acceptance
+on:
+  push:
+    branches: [dot-validation-8311]
+permissions:
+  contents: read
+concurrency:
+  group: rocket-test-8311
+  cancel-in-progress: false
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 70
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Validate and package candidate
+        run: |
+          $ErrorActionPreference='Stop'
+          $env:TEMP=$env:RUNNER_TEMP
+          $env:TMP=$env:RUNNER_TEMP
+          node scripts/restore-source-bytes.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/check.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $cases = Get-ChildItem -LiteralPath tests -Filter '*.test.js' | ForEach-Object { $_.FullName }
+          node --test --test-concurrency=4 --test-reporter=tap @cases
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/package.cjs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Prepare audited originals and official Chrome for Testing
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=Join-Path $env:RUNNER_TEMP 'rocket-fixtures'
+          New-Item -ItemType Directory -Path $d -Force | Out-Null
+          $specs=@{
+            'f69a4c4cb9'='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'
+            '95b6422fe0'='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
+          }
+          foreach($build in $specs.Keys) {
+            $file=Join-Path $d "app.$build.js"
+            Invoke-WebRequest "https://pokecatch-online.app/bundle/app.$build.js" -OutFile $file
+            if((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $specs[$build]) { throw "Game digest mismatch: $build" }
+          }
+          $boot=(Invoke-WebRequest 'https://pokecatch-online.app/boot.js').Content
+          if($boot -notmatch 'app\.f69a4c4cb9\.js') { throw 'Current game changed; review current build before release' }
+          $zip=Join-Path $d 'chrome-win64.zip'
+          Invoke-WebRequest 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-win64.zip' -OutFile $zip
+          Expand-Archive -LiteralPath $zip -DestinationPath $d
+          $chrome=Join-Path $d 'chrome-win64/chrome.exe'
+          if(!(Test-Path $chrome)) {throw 'Chrome not found'}
+          "PCG_BROWSER_EXE=$chrome" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "ROCKET_FIXTURES=$d" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          python -m pip install playwright
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $baseline=Join-Path $env:RUNNER_TEMP 'rocket-baseline'
+          git worktree add --detach $baseline 05fb4538ea8a8d613d6beed15cf04f79d8310cdb
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          "ROCKET_BASELINE=$baseline" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Original game isolated regression
+        run: |
+          $g=Join-Path $env:ROCKET_FIXTURES 'app.f69a4c4cb9.js'
+          foreach($case in @('road-padding-cycle','nursery-egg-aware','nursery-auto-native','growth-live','wish-runtime','legend-adaptive','nursery-page-trace')) {
+            node "scripts/verify-$case.cjs" $g
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+          node scripts/verify-boss-rotom-auto.cjs $g --pension
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome functional and visual acceptance
+        run: |
+          $env:PYTHONUTF8='1'
+          $env:PYTHONIOENCODING='utf-8'
+          $g=Join-Path $env:ROCKET_FIXTURES 'app.f69a4c4cb9.js'
+          $n=Join-Path $env:ROCKET_FIXTURES 'app.95b6422fe0.js'
+          $c=$env:PCG_BROWSER_EXE
+          $b=$env:ROCKET_BASELINE
+          $o=Join-Path $env:GITHUB_WORKSPACE 'validation-evidence'
+          New-Item -ItemType Directory -Path $o -Force | Out-Null
+          python -X utf8 scripts/verify-compat-source-chrome.py $c $g
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-road-speed-ui.py $c
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-growth-ui-chrome.py --chrome $c --screenshot "$o/growth.png"
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-today-fete-chrome.py "$o/fete" --chrome $c
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-road-target-layout.py $c "$o/road"
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-shell-layout-chrome.py $c "$o/shell"
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-nursery-support-chrome.py $b $n $c "$o/support"
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-nursery-support-chrome.py $b $n $c "$o/support-locked" --locked
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-nursery-strategy-chrome.py $b $n $c "$o/strategy"
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-nursery-strategy-chrome.py $b $n $c "$o/strategy-locked" --locked
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node scripts/browser-smoke.cjs --coordination
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node scripts/browser-smoke.cjs "--root=$b" --release-upgrade
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node scripts/browser-smoke.cjs --release-soak --soak-ms=1800000 "--soak-output=$o/soak.json"
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - name: Preserve isolated synthetic evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: rocket-validation-evidence
+          path: validation-evidence
+          if-no-files-found: ignore
+          retention-days: 7
