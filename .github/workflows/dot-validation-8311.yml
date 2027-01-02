@@ -75,6 +75,11 @@ jobs:
             node "scripts/verify-$case.cjs" $g
             if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           }
+          # The original fixture is 2026-12-31 12:00 UTC, corresponding to 20:00 Beijing.
+          # Native DAYTIME.phase uses the browser's local Date.getHours(), not UTC.
+          $env:TZ='Asia/Shanghai'
+          node -e "require('node:assert/strict').equal(new Date('2026-12-31T12:00:00Z').getHours(),20)"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-boss-rotom-auto.cjs $g --pension
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Chrome functional and visual acceptance
