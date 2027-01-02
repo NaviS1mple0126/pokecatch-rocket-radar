@@ -19,7 +19,7 @@ testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/nursery-layout-smoke.cjs');
 testFiles.push('scripts/operation-browser-smoke.cjs');
 testFiles.push('scripts/release-soak-smoke.cjs');
-testFiles.push('scripts/verify-candy-large-native.cjs','scripts/verify-nursery-wish-schedule.cjs','scripts/verify-road-family-member-native.cjs','scripts/boss-recovery-browser-smoke.cjs','tests/nursery-task-ui-fixture.cjs','scripts/verify-road-wish-market-native.cjs','scripts/verify-boss-target-auto.cjs');
+testFiles.push('scripts/verify-candy-large-native.cjs','scripts/verify-nursery-wish-schedule.cjs','scripts/verify-road-family-member-native.cjs','scripts/boss-recovery-browser-smoke.cjs','tests/nursery-task-ui-fixture.cjs','scripts/verify-road-wish-market-native.cjs','scripts/verify-boss-target-auto.cjs','scripts/verify-boss-target-mega.cjs','scripts/verify-nursery-spiky.cjs');
 testFiles.push('scripts/release-ui-smoke.cjs','scripts/ui-page-proof.cjs');
 testFiles.push('scripts/release-benchmark.cjs');
 testFiles.push('scripts/release-startup.cjs');

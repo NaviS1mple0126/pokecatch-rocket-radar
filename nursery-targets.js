@@ -17,13 +17,13 @@
     }
     const temp=value.temporaryParents,temporaryParents=temp&&typeof temp.enabled==='boolean'&&temp.home!==temp.borrow&&used.has(temp.home)&&used.has(temp.borrow)?{enabled:temp.enabled,home:temp.home,borrow:temp.borrow}:null;
     const order=value.wishAuto===true&&Array.isArray(value.wishOrder)?[...new Set(value.wishOrder.filter(x=>species.has(x)))]:[];
-    return {trainingParents:value.trainingParents,targets,...(value.wishAuto===true?{wishAuto:true,wishOrder:order}:{}),...(temporaryParents?{temporaryParents}:{})};
+    return {trainingParents:value.trainingParents,targets,...(value.wishAuto===true?{wishAuto:true,wishOrder:order}:{}),...(temporaryParents?{temporaryParents}:{}),...(value.spiky&&typeof value.spiky.enabled==='boolean'&&uid(value.spiky.uid)&&typeof value.spiky.shiny==='boolean'?{spiky:{enabled:value.spiky.enabled,uid:value.spiky.uid,shiny:value.spiky.shiny,bridge:value.spiky.bridge===true}}:{})};
   }
   function validConfig(value,parents){
     if(value===undefined)return true;
     const n=normalize(value);if(!n||!equal(n,value)||!Array.isArray(parents))return false;
     const set=new Set(parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>p.uid));
-    return n.targets.every(t=>t.parents.every(u=>set.has(u)));
+    return n.targets.every(t=>t.parents.every(u=>set.has(u)))&&(!n.spiky||set.has(n.spiky.uid));
   }
   function orderedGoals(options){
     const goals=options?.targets||[],order=options?.wishAuto===true?options.wishOrder||[]:[],rank=new Map(order.map((id,i)=>[id,i]));

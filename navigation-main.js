@@ -354,7 +354,7 @@
     const reject=reason=>({available:true,called:false,reason}),retry=reason=>({available:true,called:false,retryable:true,reason});
     if(!nurseryInt(request.action)||request.action<=usedNurseryReturn||!nurseryInt(request.deadline)||request.deadline<now||request.deadline-now>500)return reject('请求已过期');
     usedNurseryReturn=request.action;
-    if(!nurseryGrantIdentity(request,c,now)||!nurseryGrant.collectEggs||!['resolve','collect'].includes(request.kind)||!nurseryUid(request.uid)||
+    if(!nurseryGrantIdentity(request,c,now)||!nurseryGrant.collectEggs&&!(request.kind==='collect'&&root.PCG_NATIVE_NURSERY_GUEST?.spikyCollect(targetContext(c),nurseryGrant.feed?.breeding?.spiky,request.uid))||!['resolve','collect'].includes(request.kind)||!nurseryUid(request.uid)||
       typeof game.time!=='function'||typeof game.pensionUnlocked!=='function')return reject('收蛋授权或原生入口已变化');
     if(!Array.isArray(p?.eggs)||!Array.isArray(p?.mons)||game.pensionUnlocked()!==true)return retry('等待蛋位或培育屋状态恢复');
     const idleReason=nurseryIdleReason(c,'collect');
@@ -550,7 +550,7 @@
   function targetPreview(request,c){
     const P=root.PCG_NURSERY_TARGET_PREDICTION,T=root.PCG_NURSERY_TARGETS,g=nurseryGrant?.scope===scope(c.save)?nurseryGrant:null,b=g?.feed?.breeding;
     const preview=request.preview===true||namespace.CONFIG?.PENSION?.SUPPORT===2&&g?.mode!=='train'&&g?.parents?.length||g?.mode!=='train'&&(b?.trainingParents===true||b?.targets?.length||g?.feed?.shinyPolicy==='smart');if(!P||!preview&&!(Array.isArray(request.watchUids)&&request.watchUids.length))return {};
-    const projection=P.project({...targetContext(c),parentUids:preview?request.uids:[],watchUids:request.watchUids||[]});
+    const projection=P.project({...targetContext(c),parentUids:preview?request.uids:[],watchUids:request.watchUids||[],spikyUid:b?.spiky?.enabled===true?b.spiky.uid:request.preview===true&&nurseryUid(request.spikyUid)&&request.uids?.includes(request.spikyUid)?request.spikyUid:null});
     return {breeding:{...projection,...(preview&&g?.mode==='auto'&&b?.targets?.length?{bridges:P.bridges?.(targetContext(c),{...projection,opportunities:projection.opportunities.filter(o=>b.targets.some(t=>t.parents.includes(o.uid)&&t.id===o.eggId))})||[]}:{}),...(b&&T?.validProgress(request.progress,b)?{progress:request.progress}:{})}};
   }
   // 条件预测仅按蛋序与亲代计算，不以校时判定就绪；执行、云核实、页锁和结算保护保持原样。

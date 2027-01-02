@@ -115,7 +115,7 @@
       phase='off';release();notice('托管已暂停');return saved;
     }
     function snapshot(ownLock=false){
-      const s=read([...new Set([...(pending?.stage==='sent'&&pending.intent.kind==='supportAuto'?[pending.intent.uid,pending.intent.replacement].filter(Boolean):[]),...cfg.queue.map(q=>q.uid),...cfg.parents.map(q=>q.uid)])].slice(0,128),cfg.collectEggs===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||!!cfg.feed.breeding||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock,held);
+      const s=read([...new Set([...(pending?.stage==='sent'&&pending.intent.kind==='supportAuto'?[pending.intent.uid,pending.intent.replacement].filter(Boolean):[]),...cfg.queue.map(q=>q.uid),...cfg.parents.map(q=>q.uid)])].slice(0,128),cfg.collectEggs===true||cfg.feed?.breeding?.spiky?.enabled===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||!!cfg.feed.breeding||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock,held);
       return {...s,operationIdle:g?.operationIdle===true,trackingIdle:g?.trackingIdle===true,offlineIdle:g?.offlineIdle===true,userIdle:clock()-lastUser>=1000};
     }
     const freshView=(s,at=clock())=>Number.isSafeInteger(s?.observedAt)&&s.observedAt>=0&&s.observedAt<=at&&at-s.observedAt<=1500;

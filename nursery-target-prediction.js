@@ -627,7 +627,7 @@ function bind(url,ns){
    }
    if(['candy','candyUse','growth'].includes(cap)&&profiles?.candy640&&!root.PCG_NATIVE_CAPABILITIES?.candy640Runtime?.(ns,profiles.candy640,profiles.ownedRoster,profiles.xpRead)){missing.add(cap);return null;}
    if(['candy','growth'].includes(cap)&&!known&&!profiles?.[cap]&&!root.PCG_NATIVE_EXECUTION_COMPAT?.candyLocalRuntime(ns,profiles?.candyLocal)){if(seen.has(cap))changed.add(cap);else missing.add(cap);return null;}
-   if(cap==='legendDepart'&&!root.PCG_NATIVE_LEGEND_DEPART?.runtime(ns,profiles?.legendDepart)){missing.add(cap);return null;}
+   if(cap==='legendDepart'&&!root.PCG_NATIVE_LEGEND_DEPART?.runtime(ns,profiles?.legendDepart,verifiedSha)){missing.add(cap);return null;}
    if(cap==='berryRenew'&&!root.PCG_BERRY_NATIVE?.runtime(ns,profiles?.berryRenew)){missing.add(cap);return null;}
    if(cap==='roadQuiet'&&(!root.PCG_NATIVE_PADDING_CONTRACT?.quietRuntime(ns,profiles.roadQuiet)||profiles.roadQuiet?.stageChanged&&!roadStage())){missing.add(cap);return null;}
    if(cap==='paddingSpeed'&&!root.PCG_NATIVE_PADDING_CONTRACT?.speedRuntime(ns,profiles.paddingSpeed)){missing.add(cap);return null;}
@@ -880,7 +880,7 @@ function project(c){
   for(const u of parents){const m=roster.get(u);if(!m)continue;const forecast=u===actual?.uid?nextView:modernForecast(c,2,m),option=forecast.rows[0]?.opportunities[0],capacity=capacityFor(m,option?.eggId);
    if(option){const pair=forecast.rows[1]?.twin===true?forecast.rows[1].opportunities[0]:null;known=true;base.opportunities.push({...option,capacity,eventShinyCount:Number(option.shiny)+Number(pair?.shiny===true),eventTwin:!!pair,seated:seated.has(u),selectedNow:u===actual?.uid,conditional:u!==actual?.uid});}
    else base.opportunities.push({uid:u,eggId:capacity.eggId,shiny:null,withBerry:null,classification:'unknown',deterministic:false,capacity,seated:seated.has(u),selectedNow:false,reason:forecast.reason||'辅助百变怪或候选亲代待核实'});}
-  return {...base,known,reason:known?null:nextView.reason,modernForecast:true,modernKey:nextView.layoutKey??null};
+  return {...base,known,reason:known?null:nextView.reason,modernForecast:true,modernKey:nextView.layoutKey??null,spiky:root.PCG_NATIVE_NURSERY_GUEST?.spikyState(c,roster,base.opportunities,m=>modernForecast(c,2,m))||[]};
  }
  const cfg=c.config.PENSION;
  if(!reason&&(cfg.SHINY_BERRY!=='belue-berry'||cfg.SHINY_BERRY_MULT!==2||cfg.SHINY_BERRY_MAX!==4))reason='游戏喂果规则已变化';

@@ -11,6 +11,7 @@ function run(file){
  assert.equal(init.page,'pokedex');assert.equal(init.state,'open');
  const proof=attach(lab,raw,{holdout:false,modules:['native-legend-depart.js','cloud-account-epoch.js','save-store.js','legend-team.js'],probeExpression:`PCG_NATIVE_NAVIGATION.legendDepart(150,150,T.Game.S.mons.map(m=>({...m})),()=>false)`,ready:r=>r?.available===true&&r.wait===true&&r.reason==='扫荡已停止或当前页面策略变化'});
  // 同一合成账号从真正原生图鉴直接出发，零编队/地图中转。另验证停止、错误个体及二次授权。
+ if(visual)assert.equal(lab.runJSON("PCG_NATIVE_NAVIGATION.bossPad('bossPadCheck').target"),false,'外观投影仅恢复旧兼容权限，不授予一次性自动抓');
  const result=lab.runJSON(`(()=>{const g=T.Game,n=PCG_NATIVE_NAVIGATION,team=g.S.mons.map(m=>({...m})),go=()=>n.legendDepart(150,150,team,()=>true);
  let strict=true;const old=document.getElementById;document.getElementById=k=>k==='pc-page-mode'?{value:strict?'strict':'compatible'}:old?.call(document,k)||null;
  const denied=go();strict=false;const wrong=n.legendDepart(150,150,team.map((m,i)=>i===0?{...m,level:99}:m),()=>true),before=g.S.adv.zone||null;
@@ -32,8 +33,8 @@ function unknown(file){
  const lab=openHistoricalGame(file,model,{fullModules:true,originalBusiness:true,clockFixture:true,berrySourceFixture:variant});
  const before=lab.runJSON(`(()=>{T.Adventure.setChapter(0);T.Game.save();try{T.App.show('pokedex')}catch{}return{page:T.App.current,zone:T.Game.S.adv.zone||null,k:T.Game.S.wildN};})()`);
  const bridge=attach(lab,raw,{holdout:false,modules:['native-legend-depart.js','cloud-account-epoch.js'],probeExpression:`(()=>{const n=PCG_NATIVE_NAVIGATION;return{read:n.roadRuleStatus(),depart:n.legendDepart(150,150,[{...T.Game.S.mons[0]}],()=>true)}})()`,ready:r=>r?.read?.verified===true&&r?.depart?.available===false});
- const result=lab.runJSON(`(()=>{const n=PCG_NATIVE_NAVIGATION;return{read:n.roadRuleStatus(),depart:n.legendDepart(150,150,[{...T.Game.S.mons[0]}],()=>true),after:{page:T.App.current,zone:T.Game.S.adv.zone||null,k:T.Game.S.wildN}}})()`);
- assert.equal(result.read.verified,true);assert.equal(result.depart.available,false);assert.equal(result.depart.called,false);assert.deepEqual(result.after,before);
+ const result=lab.runJSON(`(()=>{const n=PCG_NATIVE_NAVIGATION;return{read:n.roadRuleStatus(),depart:n.legendDepart(150,150,[{...T.Game.S.mons[0]}],()=>true),targetCheck:n.bossPad('bossPadCheck'),after:{page:T.App.current,zone:T.Game.S.adv.zone||null,k:T.Game.S.wildN}}})()`);
+ assert.equal(result.read.verified,true);assert.equal(result.depart.available,false);assert.equal(result.depart.called,false);assert.equal(result.targetCheck?.target,false,'未知构建不得授予指定神兽自动抓权限');assert.deepEqual(result.after,before);
  console.log(JSON.stringify({sha:lab.sha,reference:lab.referenceSha,variant,bridge,syntheticDom:true,before,...result}));
 }
 for(const file of process.argv.slice(2).filter(f=>!f.startsWith('--')))(process.argv.includes('--unknown')?unknown:run)(file);

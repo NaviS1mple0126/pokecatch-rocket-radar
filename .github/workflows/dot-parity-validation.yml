@@ -93,6 +93,16 @@ jobs:
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           node scripts/verify-nursery-wish-schedule.cjs $g --parent-pair
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node scripts/verify-nursery-spiky.cjs $g --shiny | Tee-Object "$o/nursery-spiky-shiny.json"
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node scripts/verify-nursery-spiky.cjs $g
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node scripts/verify-nursery-spiky.cjs $g --bridge
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node scripts/verify-nursery-spiky.cjs $g --shiny --bridge --foreign-shiny
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          node scripts/verify-nursery-spiky.cjs $g --locked-region
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           # The original fixture is 2026-12-31 12:00 UTC, corresponding to 20:00 Beijing.
           # Native DAYTIME.phase uses the browser's local Date.getHours(), not UTC.
           $env:TZ='Asia/Shanghai'
@@ -103,6 +113,18 @@ jobs:
           node scripts/verify-boss-target-auto.cjs $g
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-boss-target-auto.cjs $g --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --elite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --elite --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --elite --weak
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-mega.cjs $g --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-mega.cjs $g --shiny --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-mega.cjs $g
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Chrome functional and visual acceptance
         run: |
@@ -139,6 +161,8 @@ jobs:
           python -X utf8 scripts/verify-nursery-parity-ui.py "$o/nursery-native.jsonl" $c "$o/nursery-parity"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           python -X utf8 scripts/verify-nursery-temp-chrome.py $c "$o/nursery-temp"
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-nursery-spiky-chrome.py "$o/nursery-spiky-shiny.json" $c "$o/nursery-spiky"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           $env:PCG_HISTORY_MODE='candy-ui-panel'
           foreach($layout in @('batch','pause','fault')) {

@@ -572,7 +572,7 @@
                 <div class="pc-boss-plan-head"><strong id="pc-boss-k-plan-name"></strong><span id="pc-boss-k-plan-k"></span></div>
                 <div class="pc-boss-plan-metrics"><div><small>还需垫刀</small><b id="pc-boss-k-gap">—</b></div><div><small>垫刀来源</small><b id="pc-boss-k-plan-source">—</b></div></div>
                 <p id="pc-boss-k-plan-note" class="pc-auto-help"></p>
-                <label id="pc-boss-k-auto-target-row" hidden><input type="checkbox" id="pc-boss-k-auto-target"> 到点后自动抓指定普通神兽（一次投球；使用已保存自有队）</label>
+                <label id="pc-boss-k-auto-target-row" hidden><input type="checkbox" id="pc-boss-k-auto-target"> 到点后自动抓指定神兽（一次投球；使用已保存自有队）</label>
               </div>
             </div>
               <label id="pc-boss-k-source-row" hidden>用谁垫（可调整）<select id="pc-boss-k-source" aria-label="每日团闪垫刀来源"></select></label>

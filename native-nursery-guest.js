@@ -185,6 +185,62 @@ function forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate=n
   return {known:true,source:'native-local',conditional:true,...(candidate?{candidateUid:candidate.uid}:{}),eggIndex:p.laid,boostQueued:p.bx??0,horizon,rows,actualParentUid:rows[0]?.opportunities[0]?.uid,sd,layoutKey:JSON.stringify([layers.map(x=>[x.mon.uid,x.mon.id,x.mon.shiny]),supports.map(x=>[x.mon.uid,x.mon.id,g.supportRank(x.mon),x.mon.shiny]),sd,twinChance])};
  }catch{return fail('新版未来蛋预览待核实');}
 }
+// 特殊蛋种由原生蛋 K 域2决定；与异色域0、靛莓果独立。不调用产蛋或消耗。
+const exactSpiky=c=>{
+ const r=c?.config?.PENSION?.SPIKY_PICHU,p=c?.config?.PENSION;
+ return c?.modernVerified===true&&r?.egg===172&&r.form===17201&&r.rate===.01&&JSON.stringify(r.parents)==='[25,26]'&&p.ONE_ONLY?.includes(r.form)&&p.NO_EGG_FORMS?.includes(r.form)?r:null;
+};
+const eggShiny=(c,e)=>{
+ const r=exactSpiky(c),g=c.game;
+ if(!r||!e||typeof e.uid!=='string')return null;
+ if(e.so===0||e.so===1)return e.so===1;
+ if(typeof e.shiny==='boolean')return e.shiny;
+ if(c.cloud?.eggServer!==false||!Number.isSafeInteger(e.k)||e.k<0)return null;
+ const rate=g.eggRate(e),roll=g.fixedRoll('egg',e.k,0);return Number.isFinite(rate)&&rate>=0&&rate<=1&&Number.isFinite(roll)&&roll>=0&&roll<1?roll<rate:null;
+};
+const spikyOutcome=(c,e)=>{const r=exactSpiky(c);return r&&e?.id===r.form&&!e.two&&r.parents.includes(e.pa?.id)&&Number.isSafeInteger(e.k)&&c.game.fixedRoll('egg',e.k,2)<r.rate?eggShiny(c,e):null;};
+function spikyCollect(c,policy,uid){
+ try{
+  if(policy?.enabled!==true||!exactSpiky(c)||typeof policy.uid!=='string')return false;
+  const e=c.save.pension.eggs.find(x=>x.uid===uid),g=c.game,r=exactSpiky(c);
+  if(!e)return false;
+  const reg=g.homeKey(c.forms.regionOf(r.form)||e.reg),needed=typeof reg==='string'&&g.isDup({id:r.form,shiny:policy.shiny,reg},reg)===false;
+  return needed&&(spikyOutcome(c,e)===policy.shiny||policy.bridge===true&&e.pa?.uid===policy.uid&&r.parents.includes(e.pa?.id)&&[r.egg,r.form].includes(e.id)&&eggShiny(c,e)===false);
+ }catch{return false;}
+}
+let spikyMemo=new Map();
+function spikyState(c,roster,opportunities,forecastFor){
+ try{
+  const r=exactSpiky(c),g=c.game,p=c.save.pension;if(!r||typeof c.spikyUid!=='string'||c.cloud?.eggServer!==false||!Number.isSafeInteger(p.laid)||!Array.isArray(p.eggs))return [];
+  const out=[];
+  for(const [u,m] of roster){
+   if(u!==c.spikyUid||!m||m.lent||!r.parents.includes(m.id)||g.canLay(m)!==true||(c.config.PENSION.LAYS?.[m.id]??c.forms.eggOf(m.id)??g.famHead(m.id))!==r.egg)continue;
+   const reg=g.homeKey(c.forms.regionOf(r.form)||g.regOf(m)),route={id:r.form,reg};if(typeof reg!=='string')continue;
+   const normal=g.isDup({...route,shiny:false},reg),shiny=g.isDup({...route,shiny:true},reg);
+   if(typeof normal!=='boolean'||typeof shiny!=='boolean')continue;
+   const pending=p.eggs.map(e=>({uid:e.uid,shiny:spikyOutcome(c,e)})).filter(e=>e.shiny!==null);
+   const o=opportunities.find(v=>v.uid===u),forecast=forecastFor(m),timeline={normal:null,shiny:null,berry:null};
+   if(forecast?.known){
+    const k=p.laid,rank=g.pensionDitto()?.shiny?forecast.sd:1,hatch=g.penSupports().find(x=>g.supportKey(x.mon.id)==='hatch'),tw=hatch?g.twinRate(g.supportRank(hatch.mon)):0,
+      spec={id:r.form,reg:g.regOf(m),...(m.shiny?{sp:2}:{}),...(rank!==1?{sd:rank}:{})},a=g.eggRate(spec),b=g.eggRate({...spec,bx:1}),
+      key=JSON.stringify([c.scope,u,m.shiny,reg,k,p.bx??0,rank,tw,a,b]),prior=spikyMemo.get(key);
+    if(!Number.isFinite(tw)||!Number.isFinite(a)||!Number.isFinite(b)||a<0||b<a||b>1)continue;
+    if(prior)Object.assign(timeline,prior);
+    else{
+     let queued=p.bx??0;
+     for(let i=k;i<k+10000;i++){
+      const hit=g.fixedRoll('egg',i,2)<r.rate;
+      if(hit){const roll=g.fixedRoll('egg',i,0);if(roll<(queued?b:a))timeline.shiny??=i;else timeline.normal??=i;if(!queued&&roll>=a&&roll<b)timeline.berry??=i;if(timeline.normal!==null&&timeline.shiny!==null&&timeline.berry!==null)break;}
+      const twin=!hit&&g.fixedRoll('two',i,0)*100<tw;queued=Math.max(0,queued-1-Number(twin));if(twin)i++;
+     }
+     if(spikyMemo.size>=32)spikyMemo.clear();spikyMemo.set(key,{...timeline});
+    }
+   }
+   out.push({uid:u,id:m.id,form:r.form,normalOwned:normal,shinyOwned:shiny,pending,bridgeUids:p.eggs.filter(e=>e.pa?.uid===u&&r.parents.includes(e.pa?.id)&&[r.egg,r.form].includes(e.id)&&eggShiny(c,e)===false).map(e=>e.uid),known:o?.deterministic===true,actual:o?.eggId===r.form?o.shiny:null,eggIndex:p.laid,timeline});
+  }
+  return out;
+ }catch{return [];}
+}
 // 摘要重绘只读取已核实证据；显式查询才启动核验，且不能绕过运行对象或镜像变更。
 function supportRead({allowed,demand,resolve,proof,old,missing,references}){
  if(!allowed)return null;
@@ -192,5 +248,5 @@ function supportRead({allowed,demand,resolve,proof,old,missing,references}){
  const p=proof();if(!p||!old||missing)return null;
  try{const refs=references();return old.every((f,i)=>f===refs[i])?p:null;}catch{return null;}
 }
-root.PCG_NATIVE_NURSERY_GUEST=Object.freeze({sourceProof,compatibleSource,supportRead,wishRuntime,runtime,act,forecast,layers,supportCandidate,supportReplacement});
+root.PCG_NATIVE_NURSERY_GUEST=Object.freeze({sourceProof,compatibleSource,supportRead,wishRuntime,runtime,act,forecast,layers,supportCandidate,supportReplacement,spikyState,spikyCollect});
 })(typeof window!=='undefined'?window:globalThis);

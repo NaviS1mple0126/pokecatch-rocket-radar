@@ -6,7 +6,7 @@
  const label=id=>root.PCG_MON_VISUALS?.name?.(id)||root.PC_DATA?.[id]?.n||'#'+id;
  const markup=()=>`<details id="pc-nursery-task-wishes" class="pc-nursery-future"><summary><b>蛋闪愿望清单</b><small id="pc-nursery-task-wish-count">点击管理</small></summary>
  <p>从闪光图鉴添加物种／家族。愿望优先只在已授权目标中挑选，不增加亲代或喂果权限。</p><label><input id="pc-nursery-task-wish-auto" type="checkbox"> 托管时自动按愿望优先</label>
- <div class="pc-nursery-bar"><select id="pc-nursery-task-parent-home" aria-label="原亲代"></select><select id="pc-nursery-task-parent-borrow" aria-label="借用亲代"></select><button id="pc-nursery-task-parent-temp" type="button">临时亲代 · 关</button></div><small id="pc-nursery-task-parent-temp-status"></small><div class="pc-nursery-bar"><select id="pc-nursery-task-wish-rule"><option value="entry">全部未登记闪光</option><option value="familyBox">盒藏缺少家族成员</option></select><button id="pc-nursery-task-wish-rule-add" type="button">添加规则</button></div><div id="pc-nursery-task-wish-rows"></div><div class="pc-nursery-bar"><select id="pc-nursery-task-wish-goal" aria-label="现有定向蛋种"></select><button type="button" id="pc-nursery-task-wish-add">加入愿望</button></div>
+ <details id="pc-nursery-task-spiky"><summary>刺刺耳皮丘 · 定向自动孵蛋</summary><div class="pc-nursery-bar"><select id="pc-nursery-task-spiky-parent" aria-label="皮卡丘／雷丘"></select><select id="pc-nursery-task-spiky-type"><option value="normal">普通刺耳</option><option value="shiny">闪光刺耳</option></select></div><label><input id="pc-nursery-task-spiky-bridge" type="checkbox"> 自动收取该亲代的普通过渡蛋</label><button id="pc-nursery-task-spiky-preview" type="button">核对未来K</button><button id="pc-nursery-task-spiky-toggle" type="button">开启定向</button><p id="pc-nursery-task-spiky-status"></p></details><div class="pc-nursery-bar"><select id="pc-nursery-task-parent-home" aria-label="原亲代"></select><select id="pc-nursery-task-parent-borrow" aria-label="借用亲代"></select><button id="pc-nursery-task-parent-temp" type="button">临时亲代 · 关</button></div><small id="pc-nursery-task-parent-temp-status"></small><div class="pc-nursery-bar"><select id="pc-nursery-task-wish-rule"><option value="entry">全部未登记闪光</option><option value="familyBox">盒藏缺少家族成员</option></select><button id="pc-nursery-task-wish-rule-add" type="button">添加规则</button></div><div id="pc-nursery-task-wish-rows"></div><div class="pc-nursery-bar"><select id="pc-nursery-task-wish-goal" aria-label="现有定向蛋种"></select><button type="button" id="pc-nursery-task-wish-add">加入愿望</button></div>
  <div class="pc-nursery-bar"><button type="button" id="pc-nursery-task-wish-browse">找愿望亲代</button><button type="button" id="pc-nursery-task-wish-sort">按愿望整理现有目标</button></div><small id="pc-nursery-task-wish-msg" role="status"></small></details>`;
  const orderMarkup='<option value="wish">愿望优先</option><option value="wish-only">仅愿望蛋种</option>';
  let completionFrame;
@@ -58,11 +58,19 @@
  }
  function bind(get,options){
   const details=get('wishes');if(!details)return null;
-  let key='',lastGoals='',renderedOwner=null,busy=false,wishOrderAt=0,pairKey='';
+  let key='',lastGoals='',renderedOwner=null,busy=false,wishOrderAt=0,pairKey='',spikyKey='',spikyRows=[],spikyPreview=null;
   const current=()=>project(options.scope(),true,options.breeding?.()),active=x=>x.ready&&x.owner===options.scope(),message=msg=>{get('wish-msg').textContent=msg;};
   function render(p=current()){
    get('wish-count').textContent=p.ready?p.priorityCount+' 项待匹配 · '+p.items.length+' 项':'等待愿望清单';
    if(!details.open)return;renderedOwner=p.owner;const control=get('wish-auto');if(control){control.checked=options.automatic?.()===true;control.disabled=!p.ready||!options.editable();}
+   const spiky=get('spiky'),spParent=get('spiky-parent'),spType=get('spiky-type'),spBridge=get('spiky-bridge'),spBtn=get('spiky-toggle'),spStatus=get('spiky-status');
+   if(spiky?.open&&options.setSpiky&&spParent&&spType&&spBridge&&spBtn&&spStatus){
+    const policy=options.spiky?.(),frame=options.breeding?.()?.spiky?.find(x=>x.uid===policy?.uid),active=policy?.enabled===true,k=JSON.stringify([policy,spikyRows.map(x=>x.uid)]);
+    if(k!==spikyKey){spikyKey=k;const previous=spParent.value;spParent.innerHTML='<option value="">选择皮卡丘／雷丘</option>'+spikyRows.map(m=>'<option value="'+esc(m.uid)+'">'+esc(label(m.id))+(m.shiny?' ✦':'')+' · '+esc(m.uid.slice(-4))+(m.location==='team'?' · 需手动离队':m.location==='underground'?' · 等待远征返回':'')+'</option>').join('');spParent.value=policy?.uid||previous;spType.value=policy?.shiny?'shiny':'normal';spBridge.checked=policy?.bridge===true;}
+    spParent.disabled=spType.disabled=spBridge.disabled=active||!options.editable();spBtn.disabled=!options.editable();spBtn.textContent=active?'停止定向':'开启定向';
+    const target=policy?.shiny?'shiny':'normal',hit=frame?.timeline?.[target];
+    spStatus.textContent=active?(frame?(policy.shiny?frame.shinyOwned:frame.normalOwned)?'已持有目标 · 停止推进':frame.pending.some(e=>e.shiny===policy.shiny)?'目标蛋已入槽，等待原生孵化':(!Number.isFinite(hit)?'当前原生条件下未来10000颗未核实匹配':'预计 K='+hit+' · 当前 K='+frame.eggIndex+(Number.isFinite(frame.timeline?.berry)?'；可另行手动喂果 K='+frame.timeline.berry:'')):'等待指定亲代或原生辅助就位'):spikyPreview&&spikyPreview.uid===spParent.value&&spikyPreview.scope===options.scope()?((spikyPreview.row?['normal','shiny','berry'].map((key,i)=>['普通刺耳','闪光刺耳','需果闪刺耳'][i]+' '+(Number.isFinite(spikyPreview.row.timeline?.[key])?'K='+spikyPreview.row.timeline[key]:'未来10000颗未核实')).join('；')+' · 当时 K='+spikyPreview.row.eggIndex+'，条件预览':'原生城都或辅助百变怪/特殊蛋条件待核实')+'。不额外喂果。'):'选定普通/闪光及确切亲代，主托管开启后自然推进，不额外喂果、不收其它闪蛋；未勾过渡蛋收取需手动腾出蛋位。';
+   }
    const goals=options.targets(),pair=options.parentPair?.(),home=get('parent-home'),borrow=get('parent-borrow'),temp=get('parent-temp'),status=get('parent-temp-status');
    if(home&&borrow&&temp&&status&&options.setParentPair){
     const rows=options.parents().filter(m=>goals.some(t=>t.parents.includes(m.uid))),k=JSON.stringify([pair?.home,pair?.borrow,rows.map(m=>m.uid)]);
@@ -87,6 +95,12 @@
   get('wish-rows').onclick=e=>{const d=e.target?.closest?.('[data-op]')?.dataset;if(!d||renderedOwner!==options.scope())return;void change(p=>{const w=p.items.find(x=>x.mode===d.mode&&(x.mode==='rule'?p.api.identity(x):String(x.id))===d.id);if(!w)return false;if(d.op==='remove')return p.api.remove('egg',p.owner,w);if(['up','down'].includes(d.op))return p.api.move('egg',p.owner,w,d.op==='up'?-1:1);return false;});};
   get('wish-add').onclick=()=>{const id=Number(get('wish-goal').value);if(renderedOwner===options.scope()&&options.targets().some(t=>t.id===id))void change(p=>p.api.add('egg',p.owner,{mode:'mon',id,name:label(id)}));};
   get('wish-browse').onclick=()=>{const p=current();if(renderedOwner===options.scope()&&active(p)&&p.priorityCount)options.browse();};
+  const spiky=get('spiky'),spBtn=get('spiky-toggle');
+  if(spiky&&spBtn&&options.setSpiky){
+   const preview=get('spiky-preview');if(preview)preview.onclick=()=>{const u=get('spiky-parent').value,owner=options.scope();if(!u||!owner)return;spikyPreview={uid:u,scope:owner,row:options.spikyPreview?.(u)||null};render();};
+   spiky.ontoggle=()=>{if(spiky.open){spikyRows=options.spikyCandidates?.()||[];spikyKey='';render();}};
+   spBtn.onclick=()=>{if(!options.editable())return;const old=options.spiky?.();if(old?.enabled)options.setSpiky({...old,enabled:false},null);else{const m=spikyRows.find(x=>x.uid===get('spiky-parent').value);if(m)options.setSpiky({enabled:true,uid:m.uid,shiny:get('spiky-type').value==='shiny',bridge:get('spiky-bridge').checked===true},m);}spikyKey='';render();};
+  }
   const pt=get('parent-temp');if(pt&&options.setParentPair)pt.onclick=()=>{const old=options.parentPair?.(),home=get('parent-home').value,borrow=get('parent-borrow').value;if(old?.enabled)options.setParentPair({...old,enabled:false});else if(home&&borrow&&home!==borrow)options.setParentPair({enabled:true,home,borrow});render();};
   const addRule=get('wish-rule-add');if(addRule)addRule.onclick=()=>{const need=get('wish-rule').value;if(renderedOwner===options.scope()&&['entry','familyBox'].includes(need))void change(p=>p.api.add('egg',p.owner,{mode:'rule',need}));};
   function desiredOrder(p){return active(p)?options.targets().map(t=>({id:t.id,p:p.score(t.id)})).filter(t=>Number.isFinite(t.p)).sort((a,b)=>a.p-b.p).map(t=>t.id):null;}
