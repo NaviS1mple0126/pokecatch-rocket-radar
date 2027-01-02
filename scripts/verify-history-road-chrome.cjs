@@ -143,10 +143,10 @@ async function main(){
   const {targetId}=await call('Target.createTarget',{url:'chrome-extension://'+ext.id+'/history.html',background:false}),{sessionId}=await call('Target.attachToTarget',{targetId,flatten:true});
   // Chrome 真实前台，不改 document.hidden；避免刚创建的标签页在背景导致正常安全拦截。
   await call('Target.activateTarget',{targetId});await call('Page.bringToFront',{},sessionId);
-  if(mode==='padding-speed')await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},sessionId);
+  if(['padding-speed','candy-ui-panel'].includes(mode))await call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false},sessionId);
   const evaluate=async expression=>{const r=await call('Runtime.evaluate',{expression,awaitPromise:true,returnByValue:true},sessionId);if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);return r.result.value};
   for(let i=0;i<100&&!await evaluate('typeof runHistory==="function"');i++)await delay(100);
-  const paddingViewport=mode==='padding-speed'?async()=>{
+  const desktopViewport=['padding-speed','candy-ui-panel'].includes(mode)?async()=>{
    const v=await evaluate(`(()=>{const d=document.documentElement,f=document.querySelector('iframe'),r=f?.getBoundingClientRect();return {width:innerWidth,height:innerHeight,clientWidth:d.clientWidth,clientHeight:d.clientHeight,scrollWidth:d.scrollWidth,scrollHeight:d.scrollHeight,dpr:devicePixelRatio,frame:r?.toJSON()||null}})()`);
    assert(v.width===1440&&v.height===900&&v.dpr===1&&v.scrollWidth<=v.clientWidth&&v.scrollHeight<=v.clientHeight&&v.frame?.left>=0&&v.frame?.top>=0&&v.frame?.right<=v.clientWidth&&v.frame?.bottom<=v.clientHeight,'桌面截图不能裁切实际测试页 '+JSON.stringify(v));return v;
   }:null;
@@ -157,7 +157,7 @@ async function main(){
    for(;;){const result=await Promise.race([pendingRows,delay(mode==='candy-ui-panel'?5:100).then(()=>null)]);if(result){rows=result;break;}
     if(mode==='padding-speed'){
      const shot=await evaluate('window.historyScreenshotRequest||null');
-     if(shot){await evaluate('window.historyScreenshotRequest=null');const viewport=await paddingViewport(),image=await call('Page.captureScreenshot',{format:'png'},sessionId),
+     if(shot){await evaluate('window.historyScreenshotRequest=null');const viewport=await desktopViewport(),image=await call('Page.captureScreenshot',{format:'png'},sessionId),
        file=path.join(path.dirname(process.env.PCG_HISTORY_ROAD_REPORT||path.join(temp,'road-report.json')),'padding-speed-'+shot.build+'-'+shot.label+'.png');
       const png=Buffer.from(image.data,'base64');assert(png.readUInt32BE(16)===viewport.width&&png.readUInt32BE(20)===viewport.height,'实际截图像素尺寸与桌面视口不一致');
       fs.mkdirSync(path.dirname(file),{recursive:true});fs.writeFileSync(file,png);screenshots.push({label:shot.label,build:shot.build,file,viewport});
@@ -165,7 +165,7 @@ async function main(){
     }
     const q=await evaluate('window.historyFocusRequest||null');if(!q)continue;
     await evaluate('window.historyFocusRequest=null');
-    if(paddingViewport){const v=await paddingViewport();assert(q.x>=v.frame.left&&q.x<v.frame.right&&q.y>=v.frame.top&&q.y<v.frame.bottom&&q.x<v.clientWidth&&q.y<v.clientHeight,'可信点击超出实际可见桌面视口 '+JSON.stringify({q,viewport:v}));}
+    if(desktopViewport){const v=await desktopViewport();assert(q.x>=v.frame.left&&q.x<v.frame.right&&q.y>=v.frame.top&&q.y<v.frame.bottom&&q.x<v.clientWidth&&q.y<v.clientHeight,'可信点击超出实际可见桌面视口 '+JSON.stringify({q,viewport:v}));}
     await call('Input.dispatchMouseEvent',{type:'mousePressed',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);
     await call('Input.dispatchMouseEvent',{type:'mouseReleased',x:q.x,y:q.y,button:'left',clickCount:1},sessionId);if(typeof q.text==='string')await call('Input.insertText',{text:q.text},sessionId);
    }

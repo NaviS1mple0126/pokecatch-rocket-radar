@@ -124,8 +124,8 @@ function createClient(chrome,now=Date.now){
  subscribe(fn){if(typeof fn!=='function')return ()=>{};listeners.add(fn);return ()=>listeners.delete(fn);}};
 }
 let roadMetaCache=null;
-function roadCatalog(save,items){
- if(!items.some(w=>w.mode==='rule'&&(w.type||w.home||w.need==='hot')))return null;
+function roadCatalog(save,items,explicit=false){
+ if(!explicit&&!items.some(w=>w.mode==='rule'&&(w.type||w.home||w.need==='hot')))return null;
  const account=scope(save),now=Date.now();if(!account)return null;
  if(roadMetaCache?.scope===account&&now>=roadMetaCache.at&&now-roadMetaCache.at<roadMetaCache.ttl)return roadMetaCache.data;
  const ids=Object.keys(root.PC_DATA||{}).map(Number).filter(id=>idOK(id)&&root.PCG_ENCOUNTERS?.hasRoadSource(id)).sort((a,b)=>a-b);
@@ -133,6 +133,7 @@ function roadCatalog(save,items){
  const data=value?.scope===account&&value.meta&&Array.isArray(value.hot)?value:null;
  roadMetaCache={scope:account,at:now,ttl:data?4*3600000:5000,data};return data;
 }
-const api={scope,entry,identity,priority,roadCatalog,REGIONS,TIERS,TYPES,familyRoot,completion,createService,createClient,bindBackground,LIMIT,...createClient(root.chrome)};
+function roadSource(id,s){const catalog=roadMetaCache&&roadMetaCache.scope===s?roadMetaCache.data:null;return catalog?.catalogVerified?catalog.meta?.[id]?.sources||null:null;}
+const api={scope,entry,identity,priority,roadCatalog,roadSource,REGIONS,TIERS,TYPES,familyRoot,completion,createService,createClient,bindBackground,LIMIT,...createClient(root.chrome)};
 root.PCG_WISHLIST=Object.freeze(api);if(typeof module==='object'&&module.exports)module.exports=api;
 })(globalThis);

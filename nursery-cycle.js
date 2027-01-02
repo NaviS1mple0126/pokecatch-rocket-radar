@@ -179,7 +179,7 @@
     const b=s.breeding,opts=cfg.feed?.breeding;
     const decisionProof=opts&&cfg.mode!=='train'&&(opts.trainingParents===true||opts.targets?.length||opts.spiky?.enabled===true||cfg.feed?.shinyPolicy==='smart')?{...(int(b?.eggIndex)?{eggIndex:b.eggIndex}:{}),
       ...(root.PCG_NURSERY_TARGETS?.validProgress?.(b?.progress,opts)?{breedingProgress:b.progress.map(x=>({...x}))}:{})}:{};
-    const action=(kind,u,extra={})=>({kind,uid:u,scope:s.scope,observedAt:s.observedAt,residentUids:s.residents.map(x=>x.uid),hatched:s.hatched,eggUids:eggRows(s.eggs)?s.eggs.map(x=>x.uid):null,...(['add','remove'].includes(kind)?decisionProof:{}),...extra});
+    const action=(kind,u,extra={})=>({kind,uid:u,scope:s.scope,observedAt:s.observedAt,residentUids:s.residents.map(x=>x.uid),hatched:s.hatched,eggUids:eggRows(s.eggs)?s.eggs.map(x=>x.uid):null,...(['add','remove','parentSwap'].includes(kind)?decisionProof:{}),...extra});
     if(cfg.collectEggs===true||spikyEgg(cfg,s)){
       if(!int(s.hatched)||!eggRows(s.eggs))return stop('蛋位记录不完整');
       const ready=s.eggs.filter(e=>e.ready),enabled=cfg.collectEggs===true?ready.filter(e=>e.disposition==='collect'||e.disposition==='resolve'):[spikyEgg(cfg,s)].filter(Boolean);
@@ -260,6 +260,20 @@
             if(cfg.mode==='auto'&&b.boostQueued===0&&Array.isArray(b.bridges))for(const m of available.filter(m=>fit(m)&&opFor(m.uid).eventShinyCount===0)){const row=b.bridges.find(x=>x.uid===m.uid&&x.eggId===t.id&&x.eggIndex===b.eggIndex),dist=Math.min(...[row?.natural,berryReady?row?.berry:null].filter(n=>int(n)&&n>=1&&n<=11));if(dist<bridgeDistance){bridge=m;bridgeDistance=dist;}}
             if(t.allowNormal===true)ordinary??=available.find(m=>fit(m)&&opFor(m.uid).eventShinyCount===0)??null;
           }
+          const autoMode=opts?.autoParents===true,ap=opts?.temporaryParents,currentOp=opFor(current),position=s.residents.findIndex(m=>m.uid===current),order=u=>wanted.findIndex(t=>t.parents.includes(u));
+          // 自动模式只挑已有明确定向亲代，先保存原槽和两 UID；后续使用原生单步 swap，不留中间空位。
+          const capturePair=change=>({...wait('先持久化临时亲代原槽与精确配对'),parentPair:change});
+          if(autoMode&&ap?.auto===true&&ap.enabled){
+            if(position!==ap.homeIndex||![ap.home,ap.borrow].includes(current))return wait('临时亲代位置已变化，保留归还方案待核实');
+            if(current===ap.borrow&&ap.phase==='planned')return capturePair({...ap,phase:'borrowed'});
+            if(current===ap.home&&(ap.phase==='borrowed'||ap.k!==b.eggIndex))return capturePair({clear:true,k:ap.k});
+            const other=current===ap.home?ap.borrow:ap.home,m=available.find(x=>x.uid===other),o=opFor(other),goal=wanted.find(t=>t.parents.includes(other)),progress=goal&&b.progress.find(x=>x.id===goal.id),room=goal&&T.capacityForGoal(goal,b)?.actualAvailable;
+            const fit=fruitWindow&&b.boostQueued===0&&currentOp?.deterministic===true&&currentOp.selectedNow===true&&b.actualParentKnown===true&&b.actualParentUid===current&&m&&o?.deterministic===true&&o.conditional===true&&o.eggId===goal?.id&&o.capacity?.known===true&&int(room)&&room>0&&progress&&!progress.unknown&&!progress.mismatch&&int(progress.remaining)&&progress.remaining>0&&int(o.eventShinyCount)&&o.eventShinyCount<=Math.min(room,progress.remaining)&&o.eventTwin===currentOp.eventTwin;
+            if(fit&&(current===ap.home?ap.k===b.eggIndex&&o.eventShinyCount>0&&o.eventShinyCount>=currentOp.eventShinyCount:currentOp.eventShinyCount<=o.eventShinyCount&&(o.eventShinyCount>0||goal.allowNormal===true)))return action('parentSwap',other,{...proof,reason:'parent-pair',role:'parent',replacement:current});
+            return wait('临时亲代配对仍保留，等待可安全原生借用或归还');
+          }
+          if(autoMode&&!ap&&current&&natural&&position>=0&&b.actualParentKnown===true&&b.actualParentUid===current&&currentOp?.deterministic===true&&currentOp.selectedNow===true&&fruitWindow&&b.boostQueued===0&&
+             (!int(opts.autoParentLastK)||b.eggIndex>opts.autoParentLastK)&&order(current)>=0&&order(natural.uid)>=0&&opFor(natural.uid)?.eventTwin===currentOp.eventTwin&&opFor(natural.uid).eventShinyCount>=currentOp.eventShinyCount&&(currentOp.eventShinyCount===0||order(natural.uid)<order(current)))return capturePair({enabled:true,auto:true,home:current,borrow:natural.uid,k:b.eggIndex,homeIndex:position,phase:'planned'});
           // 当前名单内亲代已达标或家族满，取回后仍保留授权名单；不动其他训练/辅助成员。
           const done=layer.find(u=>{
             if(!parentsList.some(p=>p.uid===u))return false;
@@ -276,8 +290,8 @@
             if(fit&&(current===pair.home?o.eventShinyCount>actual.eventShinyCount:actual.eventShinyCount<=o.eventShinyCount&&(o.eventShinyCount>0||goal.allowNormal===true)))return canReturn?action('remove',current,{...proof,reason:'switch',replacement:other}):wait('电脑满了，等待亲代取回');
           }
           // 当前仅一名授权产蛋亲代时才切换到本次已核实的其他自然闪亲代；每次重新读取蛋序。
-          if(!paired&&current&&natural&&actual?.selectedNow===true&&actual.eventShinyCount===0)return canReturn?action('remove',current,{...proof,reason:'switch',replacement:natural.uid}):wait('电脑满了，等待亲代取回');
-          if(!paired&&current&&actual?.selectedNow===true&&actual.deterministic===true&&b.actualParentKnown===true&&b.actualParentUid===current&&fruitWindow&&b.boostQueued===0){
+          if(!autoMode&&!paired&&current&&natural&&actual?.selectedNow===true&&actual.eventShinyCount===0)return canReturn?action('remove',current,{...proof,reason:'switch',replacement:natural.uid}):wait('电脑满了，等待亲代取回');
+          if(!autoMode&&!paired&&current&&actual?.selectedNow===true&&actual.deterministic===true&&b.actualParentKnown===true&&b.actualParentUid===current&&fruitWindow&&b.boostQueued===0){
             const ix=u=>wanted.findIndex(t=>t.parents.includes(u)),currentIndex=ix(current),naturalIndex=natural?ix(natural.uid):-1;
             // 只调整已授权的两个定向亲代；机会相同按手动/愿望整理后的目标顺序，不能牺牲已有双闪。
             const preferred=natural&&naturalIndex>=0&&currentIndex>naturalIndex&&actual.eventShinyCount>0&&
@@ -420,12 +434,18 @@
   }
 
   function plan(cfg,s,now=Date.now()){
-    const primary=primaryPlan(cfg,s,now),a=s?.supportAuto,policy=cfg?.feed?.supportAuto;
+    const primary=primaryPlan(cfg,s,now),a=s?.supportAuto,policy=cfg?.feed?.supportAuto;if(primary.parentPair)return primary;
     const canSaveBerry=preferFreeEgg(cfg,s,primary),event=a?.benefit?.event,proof=primary.feedProof?.event;
     const free=canSaveBerry&&!!proof&&a?.mode==='breed'&&event?.before?.k===primary.eggIndex&&event?.after?.k===primary.eggIndex&&
       event.before.eggId===proof?.id&&event.after.eggId===proof?.id&&event.before.twin===proof?.twin&&event.after.twin===proof?.twin&&
       proof.parent===s.breeding.actualParentUid&&event.before.count===0&&int(event.after.count)&&event.after.count>0&&event.after.count<=1+Number(proof.twin);
-    if(primary.kind!=='wait'&&!free||policy?.enabled!==true||s?.collectOnly!==true||s.guestReady!==true||s.switchSafe!==true||a?.ok!==true||a.kind!=='action'||!['train','breed'].includes(a.mode)||!uid(a.candidateUid)||!int(s.hatched)||!eggRows(s.eggs))return primary;
+    if(policy?.autoPair===true&&['pair-proposal','pair-status'].includes(a?.kind)&&(primary.kind==='wait'||free||primary.kind==='add'&&primary.role==='parent'))return wait(a.reason||'先核实临时辅助原位授权');
+    const exactHold=policy?.temporary?.enabled===true&&a?.kind==='hold'&&a.eggIndex===s?.breeding?.eggIndex&&a.benefit?.event?.before?.count===0&&a.benefit?.event?.after?.count>0&&s.switchSafe===true&&s.guestReady===true&&s.collectOnly===true&&(a.parentSeated===false||s.eggWindowMs>60000);
+    if(exactHold&&a.parentSeated===true&&s.layerUids?.length===1&&s.layerUids[0]===a.parentUid&&(primary.kind==='wait'||free)&&s.pcSpaceKnown===true&&s.pcFree>0)return {kind:'remove',uid:a.parentUid,scope:s.scope,observedAt:s.observedAt,residentUids:s.residents.map(m=>m.uid),supportUids:[...s.supportUids],hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),twinUid:null,mode:'breed',reason:'support-hold',eggIndex:a.eggIndex,breedingProgress:s.breeding.progress};
+    if(exactHold&&a.parentSeated===false&&primary.kind==='add'&&primary.uid===a.parentUid)return wait(a.reason);
+    const beforeParent=policy?.temporary?.enabled===true&&a?.awaitParentUid&&primary.kind==='add'&&primary.role==='parent'&&primary.uid===a.awaitParentUid&&s.layerUids?.length===0;
+    if(primary.kind!=='wait'&&!free&&!beforeParent||policy?.enabled!==true||s?.collectOnly!==true||s.guestReady!==true||s.switchSafe!==true||a?.ok!==true||a.kind!=='action'||!['train','breed'].includes(a.mode)||!uid(a.candidateUid)||!int(s.hatched)||!eggRows(s.eggs))return primary;
+    if(a.action==='remove'&&policy.autoPair===true&&policy.temporary?.home===null&&policy.temporary.phase==='borrowed'&&a.candidateUid===policy.temporary.borrow&&s.pcSpaceKnown===true&&s.pcFree>0&&JSON.stringify(s.supportUids)===JSON.stringify([...policy.temporary.baselineSupports,a.candidateUid])&&JSON.stringify(a.after?.supports)===JSON.stringify(policy.temporary.baselineSupports)&&JSON.stringify(a.before?.guests)===JSON.stringify(s.residents.map(m=>m.uid))&&JSON.stringify(a.after?.guests)===JSON.stringify(a.before?.guests))return {kind:'supportLoanReturn',uid:a.candidateUid,scope:s.scope,observedAt:s.observedAt,residentUids:s.residents.map(r=>r.uid),supportUids:[...s.supportUids],hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),twinUid:null,mode:a.mode,reason:'auto-support-return',role:'support',replacement:null,...(s.breeding?.progress?{breedingProgress:s.breeding.progress,eggIndex:s.breeding.eggIndex}:{})};
     const supports=s.supportUids,guests=s.residents.map(r=>r.uid),old=a.replaceUid??null;
     if(!array(supports,2)||!supports.every(uid)||!unique(supports)||supports.includes(a.candidateUid)||guests.includes(a.candidateUid)||
       !Array.isArray(policy.locked)||policy.locked.includes(a.candidateUid)||old!==null&&(!uid(old)||!supports.includes(old)||policy.locked.includes(old))||
@@ -441,6 +461,14 @@
       !same(before.residents.map(x=>x.uid),intent.residentUids)||after.snapshotComplete!==true||after.sourceReady!==true||after.activeTab!==true||after.online!==true)return stop('无法复核操作结果');
     const next=after.residents.map(x=>x.uid),old=intent.residentUids;
     if(intent.kind==='feed')return F.verify(intent,before,after,now);
+    if(intent.kind==='supportLoanReturn'){
+      const pc=[...(after.supportAuto?.stockUids||[]),...after.candidates.map(m=>m.uid)];
+      return array(intent.supportUids,2)&&eggRows(after.eggs)&&intent.supportUids.includes(intent.uid)&&JSON.stringify(before.supportUids)===JSON.stringify(intent.supportUids)&&JSON.stringify(after.supportUids)===JSON.stringify(intent.supportUids.filter(u=>u!==intent.uid))&&same(next,old)&&pc.includes(intent.uid)&&after.hatched===intent.hatched&&JSON.stringify(after.eggs.map(e=>e.uid))===JSON.stringify(intent.eggUids)?{kind:'verified'}:stop('临时辅助空位恢复结果待核实');
+    }
+    if(intent.kind==='parentSwap'){
+      const out=intent.replacement,expected=old.map(u=>u===out?intent.uid:u);
+      return eggRows(after.eggs)&&uid(out)&&old.includes(out)&&!old.includes(intent.uid)&&JSON.stringify(next)===JSON.stringify(expected)&&JSON.stringify(before.supportUids)===JSON.stringify(after.supportUids)&&after.candidates.some(m=>m.uid===out)&&!after.candidates.some(m=>m.uid===intent.uid)&&after.breeding?.eggIndex===intent.eggIndex&&after.hatched===intent.hatched&&JSON.stringify(after.eggs.map(e=>e.uid))===JSON.stringify(intent.eggUids)?{kind:'verified'}:stop('临时亲代原位回执待核实');
+    }
     if(intent.kind==='supportAuto'){
       if(!array(intent.supportUids,2)||!intent.supportUids.every(uid)||!unique(intent.supportUids)||intent.supportUids.includes(intent.uid)||intent.replacement!=null&&!intent.supportUids.includes(intent.replacement))return stop('辅助自动安排证明缺失');
       const out=intent.replacement??null,expected=out===null?[...intent.supportUids,intent.uid]:intent.supportUids.map(u=>u===out?intent.uid:u);

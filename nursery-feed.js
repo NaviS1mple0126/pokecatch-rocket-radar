@@ -19,8 +19,8 @@
   function normalizeSupportAuto(value){
     if(!value||typeof value.enabled!=='boolean'||!Array.isArray(value.locked)||value.locked.length>8||!value.locked.every(uid)||new Set(value.locked).size!==value.locked.length)return null;
     const t=value.temporary;
-    if(t!==undefined&&(!t||typeof t.enabled!=='boolean'||!uid(t.home)||!uid(t.borrow)||t.home===t.borrow))return null;
-    return {enabled:value.enabled,locked:value.locked.slice(),...(value.eggAware===true?{eggAware:true}:{}),...(t?{temporary:{enabled:t.enabled,home:t.home,borrow:t.borrow}}:{})};
+    if(t!==undefined&&(!t||typeof t.enabled!=='boolean'||!(uid(t.home)||t.auto===true&&t.home===null&&ids(t.baselineSupports,2)&&t.homeIndex===t.baselineSupports.length&&!t.baselineSupports.includes(t.borrow))||!uid(t.borrow)||t.home===t.borrow||t.auto===true&&(!int(t.k)||!int(t.homeIndex)||t.homeIndex>1||!['planned','borrowed'].includes(t.phase))))return null;
+    return {enabled:value.enabled,locked:value.locked.slice(),...(value.eggAware===true?{eggAware:true}:{}),...(value.autoPair===true?{autoPair:true}:{}),...(int(value.autoLastK)?{autoLastK:value.autoLastK}:{}),...(t?{temporary:{enabled:t.enabled,home:t.home,borrow:t.borrow,...(t.auto===true?{auto:true,k:t.k,homeIndex:t.homeIndex,phase:t.phase,...(t.home===null?{baselineSupports:t.baselineSupports.slice()}: {})}:{})}}:{})};
   }
   function normalize(value){
     const fruits={};

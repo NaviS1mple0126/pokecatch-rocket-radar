@@ -197,3 +197,14 @@ test('热门愿望原生目录必须完整，按已核实热门先后且满家�
  c.PCG_WISHLIST.roadCatalog=()=>({hot:[10,25],meta:{}});
  assert.equal(pick().id,10);full.add(10);assert.equal(pick().id,25);
 });
+
+test('HUD队首未进图且原K经过，不能静默更换同形态K或开启下一项',async()=>{
+ const data={},storage={get:async k=>Object.fromEntries((Array.isArray(k)?k:[k]).map(key=>[key,data[key]])),set:async v=>Object.assign(data,structuredClone(v))};
+ const initial=boot(),acct=initial.ctx.PCG_BERRIES.scope(initial.snapshot()),key='pcg.roadPreferences.v1.'+acct;
+ data[key]={roadMode:'idle',autoTrack:false,roadQueueRunning:false,roadQueue:[{id:1,K:200,probability:1,scope:acct},{id:25,K:400,probability:1,scope:acct}]};
+ const h=boot({storage}),get=id=>h.elements.get('pc-'+id);await new Promise(setImmediate);h.tick();
+ get('road-queue-start').onclick();await new Promise(setImmediate);h.tick();assert.match(get('track').innerHTML,/200/);
+ h.setSave({...h.snapshot(),wildN:201,mons:[]});for(let i=0;i<5;i++){h.tick();await new Promise(setImmediate);}
+ assert.equal(get('auto-track').checked,false,get('track').innerHTML);assert.equal(data[key].roadQueue.length,2);assert.equal(data[key].roadQueueRunning,false);
+ assert.equal(data[key].reservation.K,200);assert.equal(data[key].reservation.queueExact,true);assert.deepEqual(h.actions,[]);
+});

@@ -30,7 +30,7 @@ test('当前原生团闪与指定目标的完整活动键一致，不用目标�
 const fs=require('node:fs'),vm=require('node:vm');
 const markup=fs.readFileSync(require.resolve('../hud-ui.js'),'utf8'),code=fs.readFileSync(require.resolve('../boss-k-ui.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,rotom=false,storage=null,targetCapability=false,eliteCapability=false,eliteTarget=false,megaCapability=false,megaTarget=false,initialThrows=100,initialScope='17:42|all'}={}){
+function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,rotom=false,storage=null,targetCapability=false,eliteCapability=false,eliteTarget=false,megaCapability=false,megaTarget=false,raidTargetCapability=false,worldTargetCapability=false,worldTarget=false,roamTarget=false,initialThrows=100,initialScope='17:42|all'}={}){
  class Element{
   constructor(tag='div',id=''){this.tagName=tag.toUpperCase();this.id=id;this.hidden=false;this.disabled=false;this.children=[];this.dataset={};this.value='';this.textContent='';this.attributes={};this.parentElement={hidden:false};this.classList={toggle:(key,on)=>this.attributes[key]=on};}
   append(el){this.children.push(el);el.parentElement=this;}
@@ -45,12 +45,14 @@ function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,ro
  let build='actual-fixture',live={scope:initialScope,revision:1,K,throws:initialThrows,raid:activeRaid},padReply={phase:'armed',reason:'垫刀中',K},armCalls=[],sweeps=[],holds=[],timers=new Map(),serial=0;
  const options=()=>[{key:'normal',base:true,label:'普通神兽',prob:.01},{key:'roam',base:true,label:'游走神兽',prob:.1},{key:'rotom',base:true,label:'洛托姆静态',prob:.1,onceUsed:!rotom,night:true,unlocked:true,chapter:49},
  {key:'zone:150:150:0',id:150,foe:150,region:'kanto',label:'普通神兽',prob:.01},...(eliteTarget?[{key:'zone:150:150:1',id:150,foe:150,region:'kanto',label:'精英异色',chroma:true,prob:.01}]:[]),...(megaTarget?[{key:'zone:73831:73831:0',id:73831,foe:73831,region:'kalos',label:'Mega团',megaZone:true,prob:.01}]:[]),
+ ...(roamTarget?[{key:'roam:243',id:243,foe:243,region:'johto',roaming:true,masterBall:true,label:'游走神兽（自然遭遇）',prob:.04,chapterName:'Badge Zéphyr'}]:[]),
+ ...(worldTarget?[{key:'world:1',id:493,foe:493,edition:1,label:'阿尔宙斯',prob:.01},{key:'world:1:shiny:493',id:493,foe:493,chroma:true,edition:1,label:'阿尔宙斯异色',prob:.01}]:[]),
  ...(raids?[{key:'raid:kanto:date:132',id:132,foe:132,region:'kanto',date:'date',label:'每日团闪',prob:.01,pity:0,pityLimit:150},{key:'raid:johto:date:201',id:201,foe:201,region:'johto',date:'date',label:'每日团闪',prob:.008,pity:0,pityLimit:150}]:[])];
  const r=()=>({start:live.K,draws:Array.from({length:3000},(_,i)=>{const k=live.K+i+1;return k===98?.1:k===40?.5:1-1e-6;}),options:options()});
- const cfg={scope:live.scope,on:auth};const save=()=>({trainer:{since:17,id:42},bossN:live.K,stats:{throws:live.throws},adv:{event:live.raid?{raid:true,...live.raid}:null}});
+ const cfg={scope:live.scope,on:auth};const save=()=>({trainer:{since:17,id:42},bossN:live.K,stats:{throws:live.throws},adv:{event:live.raid?{raid:true,...live.raid}:null,battle:live.battle||null}});
  const context={document:doc,console,Date,CustomEvent:class{constructor(name,{detail}){this.detail=detail;}},dispatchEvent:e=>holds.push(e.detail),addEventListener(name,fn){rootListeners[name]=fn;},
  setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearInterval:id=>timers.delete(id),setTimeout(){},
- PCG_NATIVE_NAVIGATION:{bossState:()=>live,bossPad:(command,fields)=>{if(command==='bossPadCheck')return {verified:true,rotom:true,raid:true,target:targetCapability,targetElite:eliteCapability,targetMega:megaCapability};armCalls.push({command,fields});if(command==='bossPadCancel')return {phase:'stopped',reason:'已停止',K:live.K};if(command==='bossPadTargetArm')return {phase:'target-armed',reason:'原生进入目标',K:live.K};if(command==='bossPadArm')return {phase:'armed',reason:'垫刀中',K:live.K};return padReply;}},
+ PCG_NATIVE_NAVIGATION:{bossState:()=>live,bossPad:(command,fields)=>{if(command==='bossPadCheck')return {verified:true,rotom:true,raid:true,target:targetCapability,targetElite:eliteCapability,targetMega:megaCapability,targetRaid:raidTargetCapability,targetWorld:worldTargetCapability};armCalls.push({command,fields});if(command==='bossPadCancel')return {phase:'stopped',reason:'已停止',K:live.K};if(command==='bossPadTargetArm')return {phase:'target-armed',reason:'原生进入目标',K:live.K};if(command==='bossPadArm')return {phase:'armed',reason:'垫刀中',K:live.K};return padReply;}},
  PCG_SAVE:{raw:()=>JSON.stringify(save()),parse:JSON.parse,read:save},PCG_RAID_POOL:{identity:()=>build,openReader:()=>({ready:Promise.resolve([{task:async()=>r()}]),close(){}})},
  PCG_MON_VISUALS:{name:id=>({150:'超梦',132:'百变怪',201:'未知图腾'}[id])},PCG_UPDATE_UI:{riskAccepted:()=>true},
  PCG_OFFLINE_TRANSITION_ALLOWED:()=>true,PCG_OFFLINE_AUTO_V2_API:{cfg,busy:offlineBusy,todaySummary:()=>null,setOn:async(on)=>{cfg.on=on;}},
@@ -322,4 +324,36 @@ test('Mega指定目标只在独立能力已核实且主动勾选时执行，未�
  const calls=h.armCalls.filter(x=>x.command==='bossPadTargetArm');assert.equal(calls.length,available?1:0);
  if(available)assert.equal(calls[0].fields.source.key,'zone:73831:73831:0');
  }
+});
+
+test('每日团闪选择指定日期地区形态，不默认启动或代选其他来源',async()=>{
+ for(const available of [false,true]){
+ const h=fixture({K:97,raids:true,targetCapability:true,raidTargetCapability:available,storage:memoryStorage()});await tick();await h.select('raid:kanto:date:132');
+ assert.equal(h.get('auto-target-row').hidden,!available);assert.equal(h.get('auto-target').checked,false);
+ h.get('auto-target').checked=true;h.get('auto-stop').click();await tick();await tick();await tick();
+ const calls=h.armCalls.filter(x=>x.command==='bossPadTargetArm');assert.equal(calls.length,available?1:0);
+ if(available){assert.equal(calls[0].fields.source.key,'raid:kanto:date:132');assert.equal(calls[0].fields.targetK,98);}
+ }
+});
+
+test('世界首领指定普通及异色仅按独立原生能力和显式授权执行',async()=>{
+ for(const available of [false,true])for(const key of ['world:1','world:1:shiny:493']){
+ const h=fixture({K:97,raids:false,targetCapability:true,worldTargetCapability:available,worldTarget:true,storage:memoryStorage()});await tick();await h.select(key);
+ assert.equal(h.get('auto-target-row').hidden,!available);assert.equal(h.get('auto-target').checked,false);
+ h.get('auto-target').checked=true;h.get('auto-stop').click();await tick();await tick();await tick();
+ const calls=h.armCalls.filter(x=>x.command==='bossPadTargetArm');assert.equal(calls.length,available?1:0);
+ if(available){assert.equal(calls[0].fields.source.key,key);assert.equal(calls[0].fields.targetK,98);}
+ }
+});
+
+test('普通游走只列自然遭遇目标，显示位置时效与大师球说明，永不代投',async()=>{
+ const h=fixture({K:97,raids:false,targetCapability:true,roamTarget:true,storage:memoryStorage()});await tick();await h.select('roam:243');
+ assert.equal(h.get('auto-target-row').hidden,true);h.get('auto-target').checked=true;h.get('auto-stop').click();await tick();await tick();await tick();
+ assert.equal(h.armCalls.filter(x=>x.command==='bossPadTargetArm').length,0);assert.match(h.get('monitor').textContent,/自然遭遇/);assert.match(h.get('monitor').textContent,/大师球/);assert.match(h.get('monitor').textContent,/位置可能变化/);
+});
+
+test('到位后指定游走自然出现时不拦，遇到其他定点或游走才提醒',async()=>{
+ const h=fixture({K:97,raids:false,targetCapability:true,roamTarget:true,storage:memoryStorage()});await tick();await h.select('roam:243');h.get('auto-stop').click();await tick();await tick();await tick();
+ h.change({battle:{roam:true,enemies:[{id:243}]}});await h.pulse();assert.match(h.get('monitor').textContent,/已自然遇到指定游走目标/);
+ h.change({battle:{roam:true,enemies:[{id:244}]}});await h.pulse();assert.match(h.get('monitor').textContent,/请立即手动暂停或离开/);
 });

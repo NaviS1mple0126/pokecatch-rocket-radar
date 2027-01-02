@@ -438,14 +438,14 @@
       const female = data.forms.find(f => f.female && f.base === id);
       return female && roll('female', 0) < 0.5 ? female.id : id;
     }
-    function predict(node, ch, k) {
+    function predict(node, ch, k, mode={}) {
       if(!chapterOK(ch)||world&&(world.weather!==true&&!indoor(node)||node.areas?.some(a=>!verifiedArea(a))))return null;
       const rs = root.PCG_ROAD_SHINY;
-      let sub = 0;
+      let sub = mode.startSub||0;
       const roll = () => rs.speciesRoll(save, k, sub++);
       const myth = region(ch).mythical;
-      if (myth && roll() < data.mythicalChance) return { id: myth.id, level: Math.min(100, myth.level + region(ch).offset), mythical: true };
-      const original = pool(node, ch);
+      if (!mode.skipMyth && myth && roll() < data.mythicalChance) return { id: myth.id, level: Math.min(100, myth.level + region(ch).offset), mythical: true };
+      const original = pool(node, ch).filter(p=>!mode.dex||p.id>=mode.dex[0]&&p.id<=mode.dex[1]);
       if (!original.length) return null;
       // 没有稀有/图鉴果时，阶段分布不会改变基础物种的抽取；还能给出单阶段结果。
       // 若同链各阶段的加成相同，也无需阶段权重就能算该基础行的总权重。
@@ -464,10 +464,31 @@
       // 游戏进化阶段用独立 Math.random；多阶段时只能报告候选概率，不能声称唯一命中。
       const total = options.reduce((s, p) => s + p.w, 0) || 1;
       return { id: femaleAndPattern(chain[0], k), level, candidates: options.filter(p => p.w > 0).map(p => {
-        const id = femaleAndPattern(p.id, k), veil = node.veil;
+        let target=p.id;if(mode.dex)while((target<mode.dex[0]||target>mode.dex[1])&&prevo[target])target=prevo[target];const id = femaleAndPattern(target, k), veil = node.veil;
         const veiled = veil && !adv.gifts?.[veil.after] && (veil.types?.some(t => typesOf(id).includes(t)) || veil.ids?.includes(id));
         return { id, probability: p.w / total, veiled: !!veiled };
       }) };
+    }
+    function predictPhenomenon(node,ch,k,proof){
+      if(!proof||!Array.isArray(proof.branches)||!chapterOK(ch)||proof.wx!==weather(node,ch)&&proof.wx!==null)return null;
+      const dex=proof.dex,roll=sub=>root.PCG_ROAD_SHINY.speciesRoll(save,k,sub);
+      const rows=pool(node,ch).filter(p=>!dex||p.id>=dex[0]&&p.id<=dex[1]);
+      if(!rows.length)return null;
+      const picked=pick(rows,roll(0)),level=picked.min+Math.floor(roll(1)*(picked.max-picked.min+1));
+      const branch=pick(proof.branches.map(([id,w])=>({id,w})),roll(2))?.id;
+      if(branch==='local')return predict(node,ch,k,{startSub:3,skipMyth:true,dex});
+      let target=Number(branch),lv=level;
+      if(branch==='evolved'){
+        const possible=rows.map(p=>{
+          if(world&&changedFamilies(world.family||{}).has(p.id))throw ruleMismatch;
+          return (data.evolutions[p.id]||[]).find(e=>valid(e.to,ch))?.to;
+        }).filter(Boolean);
+        target=possible.length?possible[Math.floor(roll(3)*possible.length)]:Number(proof.branches[0][0]);
+        lv=possible.length?Math.min(100,level+proof.evolvedLevels):level;
+      }
+      if(!Number.isSafeInteger(target)||target<=0||!valid(target,ch))return null;
+      if(dex)while((target<dex[0]||target>dex[1])&&prevo[target])target=prevo[target];
+      const id=femaleAndPattern(target,k);return {id,level:lv,candidates:[{id,probability:1,veiled:false}]};
     }
     let contextKey;
     function cacheKey() {
@@ -479,7 +500,7 @@
         !!save.dex[id]?.shiny, Object.keys(save.dex[id]?.regs || {}).filter(r => save.dex[id].regs[r]).sort()]);
       return contextKey = JSON.stringify([root.PCG_ROAD_SHINY.accountKey(save), save.adv?.roadRate,stageOdds,adv.habitatStamp, phase, season, day, slot, Math.floor(now / 10800000), adv.unlocked, adv.gifts, adv.badges, adv.paidLeaders, dex, activeBuffs, save.link, roam, save.vivz, now - (save.vivz?.at || 0) >= 30*86400000, zoneName(), save.mega?.s]);
     }
-    return { phase, season, day, slot, indoor, weather, nodes, pool:guard(pool,[]), predict:guard(predict,null), habitat, habitatPool:guard(habitatPool,[]), rawPool:guard(rawPool,[]), evolveChain:guard(evolveChain,[]), cacheKey };
+    return { phase, season, day, slot, indoor, weather, nodes, pool:guard(pool,[]), predict:guard(predict,null), predictPhenomenon:guard(predictPhenomenon,null), habitat, habitatPool:guard(habitatPool,[]), rawPool:guard(rawPool,[]), evolveChain:guard(evolveChain,[]), cacheKey };
   }
   root.PCG_ENCOUNTERS = { create, hasRoadSource, indoor, habitatKey, spotOn, parisDay, baseOf, typesOf };
 })(typeof window !== 'undefined' ? window : globalThis);

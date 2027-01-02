@@ -15,6 +15,7 @@ function boot({ selected = true, background = false, hiddenModal = false, visibl
   let time = new Date(2026, 11, 19, 12).getTime(), ctx;
   let snapshot = freeze(save({ items: { 'starf-berry': 2 }, buffs: { shiny: { key: 'starf-berry', until: time + 100 } } }));
   const elements = new Map(), timers = [], listeners = new Map(), clicks = [];
+  const listen=(name,fn)=>{const prior=listeners.get(name);listeners.set(name,prior?(...args)=>{prior(...args);fn(...args);}:fn);};
   const modals = [...hiddenModal ? [modal(false)] : [], ...visibleModal ? [modal(true)] : []];
   class Clock extends Date {
     constructor(...args) { super(...(args.length ? args : [time])); }
@@ -37,7 +38,7 @@ function boot({ selected = true, background = false, hiddenModal = false, visibl
   } };
   const document = { hidden: background, createElement: () => element('host'), getElementById: id => elements.get(id),
     body: { appendChild: el => elements.set(el.id, el) },
-    addEventListener: (name, listener) => listeners.set(name, listener),
+    addEventListener: listen,
     querySelectorAll: () => modals,
     querySelector: selector => {
       if (selector === '.modal') return modals[0] || null;
@@ -49,7 +50,7 @@ function boot({ selected = true, background = false, hiddenModal = false, visibl
   const blocked = () => { throw new Error('不得直接写游戏数据或请求网络'); };
   const popup = { closed: false, focus() {} };
   const memory={},storage={async get(k){return {[k]:structuredClone(memory[k])};},async set(o){Object.assign(memory,structuredClone(o));}};
-  ctx = load({ document, Date: Clock, open: () => popup, addEventListener: (name, fn) => listeners.set(name, fn), setInterval: callback => timers.push(callback), setTimeout: (fn,ms)=>ms>=5000?setTimeout(fn,ms):fn(),clearTimeout,
+  ctx = load({ document, Date: Clock, open: () => popup, addEventListener: listen, setInterval: fn => {const id=timers.length;timers.push(fn);return id;}, clearInterval: id=>{timers[id]=()=>{};}, setTimeout: (fn,ms)=>ms>=5000?setTimeout(fn,ms):fn(),clearTimeout,
     localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked }, fetch: blocked,
     chrome: { runtime:require('./operation-port-fixture.cjs').runtime(storage),storage:{local:storage} } });
   memory['pcg.autoBerries.v1']={[ctx.PCG_BERRIES.scope(snapshot)]:selected?['starf-berry']:[]};

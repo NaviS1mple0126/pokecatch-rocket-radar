@@ -1,7 +1,7 @@
 // 培育屋内嵌只读预览：仅展开时取一次快照，不运行后台模拟或改变玩家的托管方案。
 (function(root){
 'use strict';
-const mark='<details id="pc-support-preview" class="pc-nursery-future"><summary>辅助位 · 放入前预览</summary><p id="pc-support-current" class="pc-support-live" role="status"></p><div class="pc-nursery-tabs pc-support-subtabs" role="tablist" aria-label="辅助位功能"><button type="button" id="pc-support-strategy-tab" role="tab" aria-selected="true">智能策略</button><button type="button" id="pc-support-forecast-tab" role="tab" aria-selected="false">效果预测</button></div><section id="pc-support-auto-box" class="pc-support-auto" hidden><div class="pc-support-auto-head"><button type="button" id="pc-support-auto-toggle" role="switch" aria-checked="false" aria-label="自动辅助轮换">自动辅助 · 关</button><strong id="pc-support-auto-mode">随托管模式</strong></div><p id="pc-support-auto-state" role="status">等待培育屋配置</p><button type="button" id="pc-support-egg-aware" role="switch" aria-checked="false" aria-label="定向蛋序协同">定向蛋序协同 · 关</button><div class="pc-nursery-bar"><select id="pc-support-temp-home" aria-label="归还的原辅助"></select><select id="pc-support-temp-borrow" aria-label="指定临时强化辅助"></select><button type="button" id="pc-support-temp-toggle">临时辅助 · 关</button><button type="button" id="pc-support-temp-clear">清除配对</button></div><p id="pc-support-temp-status"></p><div id="pc-support-auto-locks" class="pc-support-auto-locks"></div><details><summary>自动辅助规则</summary><small>仅在培育屋托管运行时，自动选择已核实且严格更优的非消费辅助。锁定、定向亲代、原生留置及基拉祈祈愿组合保持；不会自动许愿或喂果。每次只核实一个位置。开关和锁定修改不需要刷新。</small></details></section><div class="pc-support-controls"><label class="pc-support-filter"><span>搜索</span><input id="pc-support-search" type="search" placeholder="名称 / 编号 / 闪光" aria-label="查找辅助"></label><label class="pc-support-filter"><span>预览对象</span><select id="pc-support-candidate" aria-label="预览辅助"></select></label><div class="pc-support-actions"><label class="pc-support-horizon">预测 <input id="pc-support-horizon" type="number" min="1" max="100" step="1" value="20" aria-label="预测祈愿次数"> 次</label><button type="button" id="pc-support-refresh">查询所选辅助</button></div></div><div id="pc-support-recovery" aria-live="polite"></div><div id="pc-support-result" aria-live="polite"></div></details>';
+const mark='<details id="pc-support-preview" class="pc-nursery-future"><summary>辅助位 · 放入前预览</summary><p id="pc-support-current" class="pc-support-live" role="status"></p><div class="pc-nursery-tabs pc-support-subtabs" role="tablist" aria-label="辅助位功能"><button type="button" id="pc-support-strategy-tab" role="tab" aria-selected="true">智能策略</button><button type="button" id="pc-support-forecast-tab" role="tab" aria-selected="false">效果预测</button></div><section id="pc-support-auto-box" class="pc-support-auto" hidden><div class="pc-support-auto-head"><button type="button" id="pc-support-auto-toggle" role="switch" aria-checked="false" aria-label="自动辅助轮换">自动辅助 · 关</button><strong id="pc-support-auto-mode">随托管模式</strong></div><p id="pc-support-auto-state" role="status">等待培育屋配置</p><button type="button" id="pc-support-egg-aware" role="switch" aria-checked="false" aria-label="定向蛋序协同">定向蛋序协同 · 关</button><div class="pc-nursery-bar"><select id="pc-support-temp-home" aria-label="归还的原辅助"></select><select id="pc-support-temp-borrow" aria-label="指定临时强化辅助"></select><button type="button" id="pc-support-temp-toggle">临时辅助 · 关</button><button id="pc-support-temp-auto" type="button">自动选择电脑辅助 · 关</button><button type="button" id="pc-support-temp-clear">清除配对</button></div><p id="pc-support-temp-status"></p><div id="pc-support-auto-locks" class="pc-support-auto-locks"></div><details><summary>自动辅助规则</summary><small>仅在培育屋托管运行时，自动选择已核实且严格更优的非消费辅助。锁定、定向亲代、原生留置及基拉祈祈愿组合保持；不会自动许愿或喂果。每次只核实一个位置。开关和锁定修改不需要刷新。</small></details></section><div class="pc-support-controls"><label class="pc-support-filter"><span>搜索</span><input id="pc-support-search" type="search" placeholder="名称 / 编号 / 闪光" aria-label="查找辅助"></label><label class="pc-support-filter"><span>预览对象</span><select id="pc-support-candidate" aria-label="预览辅助"></select></label><div class="pc-support-actions"><label class="pc-support-horizon">预测 <input id="pc-support-horizon" type="number" min="1" max="100" step="1" value="20" aria-label="预测祈愿次数"> 次</label><button type="button" id="pc-support-refresh">查询所选辅助</button></div></div><div id="pc-support-recovery" aria-live="polite"></div><div id="pc-support-result" aria-live="polite"></div></details>';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const typeNames={normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
 const describe=({key:k,value:v,twin,types,berry,inactive})=>inactive||({eggs:'亲代蛋闪光倍率 ×'+v,hatch:'孵化 '+v+' 分钟 · 双胞胎 '+twin+'%',level:'新产蛋孵化等级最高 '+v+'（按地区上限）',juice:'果汁额外加成 +'+Math.round(v*100)+'%',find:'每 '+v+' 分钟寻找树果',seek:'每 '+v+' 分钟寻找 '+(prizes[berry]||berry||'指定树果'),xp:'训练经验 +'+Math.round(v*100)+'%',typexp:(types?.map(t=>typeNames[t]||t).join('、')||'指定属性')+'训练经验 +'+Math.round(v*100)+'%',money:'每小时 '+v+' 金币',sweet:'每 '+v+' 小时收集神奇糖果',candy:'每 '+v+' 分钟收集经验糖果',geode:'每 '+v+' 小时寻找晶洞',copy:'复制相容辅助效果',away:'离线培育辅助',wish:'祈愿',spare:'与百变怪配合',lift:'强化相容辅助',polish:'与晶洞辅助配合'}[k]||'效果待核实');
@@ -231,7 +231,7 @@ function supportProgressProof(view,scope,feed,now=Date.now()){
  return {scope,observedAt:view.observedAt,eggIndex:view.breeding.eggIndex,residentUids:view.residents.map(m=>m.uid),supportUids:[...view.supportUids],eggUids:view.eggs.map(e=>e.uid),rows:rows.map(r=>({...r}))};
 }
 function cleanSupportAuto(value){
- return {enabled:value?.enabled===true,locked:[...new Set((Array.isArray(value?.locked)?value.locked:[]).filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,8).sort(),...(value?.eggAware===true?{eggAware:true}:{}),...(value?.temporary?{temporary:value.temporary}:{})};
+ return {enabled:value?.enabled===true,locked:[...new Set((Array.isArray(value?.locked)?value.locked:[]).filter(x=>typeof x==='string'&&x.length>0&&x.length<=128))].slice(0,8).sort(),...(value?.eggAware===true?{eggAware:true}:{}),...(value?.autoPair===true?{autoPair:true}:{}),...(Number.isSafeInteger(value?.autoLastK)&&value.autoLastK>=0?{autoLastK:value.autoLastK}:{}),...(value?.temporary?{temporary:value.temporary}:{})};
 }
 async function configureAuto({next,current,ready,active,executor,feed,persist,edit,waitSaved}){
  if(!current()||!ready())return {ok:false,reason:'等待当前账号和培育屋名单核实'};
@@ -245,11 +245,24 @@ async function configureAuto({next,current,ready,active,executor,feed,persist,ed
  try{await waitSaved();return current()?{ok:true,reason:'辅助策略已保存'}:{ok:false,reason:'账号已切换'};}
  catch(e){return {ok:false,reason:String(e.message||e)};}
 }
+function autoPairChange(policy,view,scope){
+ if(policy?.autoPair!==true||policy.enabled!==true||policy.eggAware!==true||!view?.sourceReady||!view.snapshotComplete||view.scope!==scope||!view.activeTab||!view.online)return null;
+ const a=view.supportAuto,t=policy.temporary,supports=view.supportUids;
+ if(!a?.ok||!Array.isArray(supports)||!Array.isArray(a.stockUids)||JSON.stringify(a.before?.supports)!==JSON.stringify(supports))return null;
+ if(a.kind==='pair-proposal'&&!t&&Number.isSafeInteger(a.eggIndex)&&a.eggIndex===view.breeding?.eggIndex&&Number.isSafeInteger(a.homeIndex)&&(a.replaceUid===null?a.homeIndex===supports.length&&supports.length<view.supportSlots:supports[a.homeIndex]===a.replaceUid)&&a.stockUids.includes(a.candidateUid)&&!supports.includes(a.candidateUid)&&!policy.locked.includes(a.candidateUid)&&!policy.locked.includes(a.replaceUid)&&a.benefit?.event?.before?.count===0&&a.benefit?.event?.after?.count>0){
+  return {...policy,temporary:{enabled:true,auto:true,home:a.replaceUid,borrow:a.candidateUid,k:a.eggIndex,homeIndex:a.homeIndex,phase:'planned',...(a.replaceUid===null?{baselineSupports:[...supports]}:{})}};
+ }
+ if(a.kind==='pair-status'&&t?.auto===true&&t.enabled&&a.home===t.home&&a.borrow===t.borrow&&a.homeIndex===t.homeIndex){
+  if(a.phase==='borrowed'&&t.phase==='planned'&&supports[t.homeIndex]===t.borrow&&(t.home===null?JSON.stringify(supports)===JSON.stringify([...t.baselineSupports,t.borrow]):a.stockUids.includes(t.home)))return {...policy,temporary:{...t,phase:'borrowed'}};
+  if(a.phase==='complete'&&(t.home===null?JSON.stringify(supports)===JSON.stringify(t.baselineSupports):supports[t.homeIndex]===t.home)&&a.stockUids.includes(t.borrow)&&(t.phase==='borrowed'||a.eggIndex!==t.k)){const next={...policy,autoLastK:t.k};delete next.temporary;return next;}
+ }
+ return null;
+}
 function bind($,training,options={}) {
  const box=$('pc-support-preview'),select=$('pc-support-candidate'),status=$('pc-support-current'),out=$('pc-support-result'),refresh=$('pc-support-refresh'),horizon=$('pc-support-horizon'),search=$('pc-support-search');
  if(!box||!select||!out||!status||!refresh||!horizon||!search)return;
  const strategyTab=$('pc-support-strategy-tab'),forecastTab=$('pc-support-forecast-tab'),recoveryBox=$('pc-support-recovery'),executor=options.executor;
- const autoBox=$('pc-support-auto-box'),autoToggle=$('pc-support-auto-toggle'),autoMode=$('pc-support-auto-mode'),autoState=$('pc-support-auto-state'),autoLocks=$('pc-support-auto-locks'),eggAware=$('pc-support-egg-aware'),tempHome=$('pc-support-temp-home'),tempBorrow=$('pc-support-temp-borrow'),tempToggle=$('pc-support-temp-toggle'),tempStatus=$('pc-support-temp-status'),tempClear=$('pc-support-temp-clear');
+ const autoBox=$('pc-support-auto-box'),autoToggle=$('pc-support-auto-toggle'),autoMode=$('pc-support-auto-mode'),autoState=$('pc-support-auto-state'),autoLocks=$('pc-support-auto-locks'),eggAware=$('pc-support-egg-aware'),tempHome=$('pc-support-temp-home'),tempBorrow=$('pc-support-temp-borrow'),tempToggle=$('pc-support-temp-toggle'),tempStatus=$('pc-support-temp-status'),tempClear=$('pc-support-temp-clear'),tempAuto=$('pc-support-temp-auto');
  let generation=0,reader,pendingRead=null,model=null,currentScope='',identity='',stamp='',lastHtml='',lastPulse=0,available=[],strategyStamp='';
  let mode=options.context?'strategy':'forecast',label='',method='graduate',confirmation=null,executing=false,recovering=false,recovery=null,recoveryScope='',lastFrame=null;
  let autoSeq=0,autoPending=null,autoNotice='',autoNoticeUntil=0,autoFrame=null,autoLockHtml='',tempKey='';
@@ -262,10 +275,11 @@ function bind($,training,options={}) {
   if(tempToggle&&tempHome&&tempBorrow&&tempStatus){
    const t=cfg.temporary,homes=helpers.filter(m=>m.id!==132&&m.id!==385),loans=(frame?.s?.mons||[]).filter(m=>m.id===494&&!m.lent&&!frame.s.team?.includes(m.uid)),key=JSON.stringify([t?.home,t?.borrow,homes.map(m=>m.uid),loans.map(m=>m.uid)]);
    if(key!==tempKey){tempKey=key;const fill=(el,list,saved)=>{const old=el.value;el.innerHTML='<option value="">选择个体</option>'+list.map(m=>'<option value="'+esc(m.uid)+'">'+esc(name(m.id))+(m.shiny?' ✦':'')+' · 阶 '+esc(m.rank||0)+' / '+esc(m.uid.slice(-4))+'</option>').join('')+(saved&&!list.some(m=>m.uid===saved)?'<option value="'+esc(saved)+'">已锁定 '+esc(saved)+'</option>':'');el.value=saved||old;};fill(tempHome,homes,t?.home);fill(tempBorrow,loans,t?.borrow);}
-   tempHome.disabled=tempBorrow.disabled=!ready||!!t?.enabled||!!(t&&helpers.some(m=>m.uid===t.borrow));
-   tempToggle.disabled=!ready||!t?.enabled&&(!cfg.enabled||!cfg.eggAware);if(tempClear){tempClear.hidden=!t;tempClear.disabled=!ready||!!(t&&helpers.some(m=>m.uid===t.borrow));}
+   tempHome.disabled=tempBorrow.disabled=!ready||cfg.autoPair===true||!!t?.enabled||!!(t&&helpers.some(m=>m.uid===t.borrow));
+   tempToggle.disabled=!ready||cfg.autoPair===true||!t?.enabled&&(!cfg.enabled||!cfg.eggAware);if(tempClear){tempClear.hidden=!t;tempClear.disabled=!ready||!!(t&&helpers.some(m=>m.uid===t.borrow));}
    tempToggle.textContent='临时辅助 · '+(t?.enabled?'开':'关');tempToggle.setAttribute?.('aria-pressed',String(t?.enabled===true));
-   tempStatus.textContent=t&&helpers.some(m=>m.uid===t.borrow)?(t.enabled?'借用中，原生留置结束且不影响下一闪蛋后换回':'已停止新增交换；请原生换回，或重新开启原配对归还'):'选定确切原辅助及强化辅助后，只有同K无果增闪才临时交换。';
+   if(tempAuto){tempAuto.disabled=!ready||!cfg.autoPair&&(!cfg.enabled||!cfg.eggAware||!!t&&!t.auto);tempAuto.textContent='自动选择电脑辅助 · '+(cfg.autoPair?'开':'关');tempAuto.setAttribute?.('aria-pressed',String(cfg.autoPair===true));}
+   tempStatus.textContent=t&&helpers.some(m=>m.uid===t.borrow)?(t.enabled?'借用中，原生留置结束且不影响下一闪蛋后换回':'已停止新增交换；请原生换回，或重新开启原配对归还'):(cfg.autoPair?'自动模式仅核对电脑可用强化辅助与原位，排除队伍、远征、外借、锁定及其它已授权任务个体；先保存配对，后原生交换和归还。':'选定确切原辅助及强化辅助后，只有同K无果增闪才临时交换；原生留置过长时先暂退已授权亲代保留K。');
   }
   autoMode.textContent=({auto:'随托管轮换',train:'仅训练',breed:'仅繁育'}[ctx?.mode]||'随托管模式');
   const evidence=ctx?.autoStatus,reason=typeof evidence==='string'?evidence:evidence?.reason||'';
@@ -290,6 +304,7 @@ function bind($,training,options={}) {
   if(old?.enabled){void changeAuto({...cfg,temporary:{...old,enabled:false}});return;}
   const home=tempHome.value,borrow=tempBorrow.value;if(!home||!borrow||home===borrow)return;
   void changeAuto({...cfg,temporary:{enabled:true,home,borrow}});};
+ if(tempAuto)tempAuto.onclick=()=>{const cfg=cleanSupportAuto(autoPending?.cfg??autoFrame?.ctx?.supportAuto),on=!cfg.autoPair;const next={...cfg,autoPair:on};if(cfg.temporary?.auto)next.temporary={...cfg.temporary,enabled:on};if(on&&!cfg.temporary)delete next.autoLastK;void changeAuto(next);};
  if(tempClear)tempClear.onclick=()=>{const cfg=cleanSupportAuto(autoPending?.cfg??autoFrame?.ctx?.supportAuto),t=cfg.temporary;if(!t||autoFrame?.s?.pension?.mons?.some(r=>r.mon?.uid===t.borrow))return;delete cfg.temporary;void changeAuto(cfg);};
  if(autoLocks)autoLocks.onclick=e=>{const uid=e.target?.closest?.('[data-auto-lock]')?.dataset?.autoLock;if(!uid)return;const cfg=cleanSupportAuto(autoPending?.cfg??autoFrame?.ctx?.supportAuto);void changeAuto({...cfg,locked:cfg.locked.includes(uid)?cfg.locked.filter(u=>u!==uid):[...cfg.locked,uid]});};
 
@@ -465,6 +480,6 @@ function bind($,training,options={}) {
   }catch{if(currentScope&&model)invalidate('原生状态待核实，请恢复后重新查询。');}
  }};
 }
-root.PCG_NURSERY_SUPPORT_UI={markup:()=>mark,bind,render,renderStrategy,arrangement,membershipStamp,refreshStrategy,cleanSupportAuto,configureAuto,supportProgressProof,scope,trainingView,rewardStamp,defaultWish,filterCandidates};
+root.PCG_NURSERY_SUPPORT_UI={markup:()=>mark,bind,render,renderStrategy,arrangement,membershipStamp,refreshStrategy,cleanSupportAuto,configureAuto,autoPairChange,supportProgressProof,scope,trainingView,rewardStamp,defaultWish,filterCandidates};
 if(typeof module!=='undefined'&&module.exports)module.exports=root.PCG_NURSERY_SUPPORT_UI;
 })(typeof window!=='undefined'?window:globalThis);

@@ -43,7 +43,7 @@ function padRoutePreview(result,K,targetKey,first,speeds=null){
  return {segments,remaining};
 }
 const currentRaidKey=v=>v?.raid?'raid:'+v.raid.reg+':'+v.raid.date+':'+v.raid.id:null;
-const exact=key=>typeof key==='string'&&key.startsWith('zone:');
+const exact=key=>typeof key==='string'&&(key.startsWith('zone:')||key.startsWith('raid:')||key.startsWith('world:')||key.startsWith('roam:'));
 const sameFrame=(f,v)=>!!f&&!!v&&f.scope===v.scope&&f.revision===v.revision;
 function monitorState(m,v){
  if(!sameFrame(m,v)||!valid(v.K))return 'unknown';
@@ -106,7 +106,7 @@ function bind(doc){
  const text=(e,s)=>{if(e.textContent!==s)e.textContent=s;};
  const scope=s=>s?.trainer?.since+':'+s?.trainer?.id+'|'+(s?.link?s.link.from+'>'+s.link.to+':'+s.link.side:'all');
  const label=o=>o.base?o.label+(o.key==='rotom'&&o.onceUsed?'（遭遇已完成）':''):(root.PCG_MON_VISUALS?.name?.(o.foe||o.id)||'#'+(o.foe||o.id))+' · '+o.label+(o.region?' · '+o.region:'');
- const autoSupported=o=>!!o&&exact(o.key)&&o.id!==493&&capability?.target===true&&(o.megaZone?capability?.targetMega===true:!o.chroma||capability?.targetElite===true);
+ const autoSupported=o=>!!o&&!o.roaming&&exact(o.key)&&capability?.target===true&&(o.id===493?capability?.targetWorld===true:o.key.startsWith('raid:')?capability?.targetRaid===true:o.megaZone?capability?.targetMega===true:!o.chroma||capability?.targetElite===true);
  const prepare=()=>{capability=root.PCG_NATIVE_NAVIGATION?.bossPad?.('bossPadCheck')||null;return capability;};
  const active=()=>monitoring||padActive||targetActive||!!autoTask;
  const visible=()=>!outer.hidden&&!doc.hidden&&!doc.getElementById('pc-panel')?.hidden;
@@ -154,7 +154,7 @@ function bind(doc){
   if(routeKey&&(!priorRoute||priorRoute.result!==result||priorRoute.key!==routeKey))priorRoute={result,key:routeKey,value:padRoutePreview({...result,options:result.options.filter(o=>!capability?.verified||(isRotom(o)?capability.rotom:capability.raid))},m.K,m.key,p.source,speeds)};
   const forecast=routeKey?priorRoute.value:null;
   const autoChosen=!!(targetOpt?.checked&&!targetOptRow?.hidden);
-  const manualNote=mode==='target'&&exactTarget&&!autoSupported(exactTarget)?' 此类别/构建尚无已核实的一次自动投球契约，到点后手动原生挑战。':'';
+  const manualNote=mode==='target'&&exactTarget&&!autoSupported(exactTarget)?(exactTarget.roaming?' 普通游走仅自然遭遇，不会主动生成或代投。':' 此类别/构建尚无已核实的一次自动投球契约，到点后手动原生挑战。'):'';
   const routeNote=forecast&&forecast.segments.length>1?' 预计来源：'+forecast.segments.map(x=>label(result.options.find(o=>o.key===x.key))+' '+x.count+' K').join(' → ')+(forecast.remaining?'；还差 '+forecast.remaining+' K 待重新核实。':'。'):'';
 
   text(planNote,!p.ok?p.reason:!proofReady?'正在核对当前游戏原生垫刀接口。':direct?(autoChosen?'已到目标前一 K，按已确认原生条件挑战此神兽一次。':'已到目标前一 K，无需再推进。')+manualNote:p.current&&!p.gap?'已到目标前一 K，立即原生退出当前团闪。'+(autoChosen?'核实后抓指定神兽一次。':'不再投球。')+manualNote:'只用已核实的洛托姆或每日团闪；'+(autoChosen?'到点核实后抓指定神兽一次。':'到点停止，不代投目标。')+(p.source&&p.source.capacity<p.gap?' 本来源预计最多推进 '+p.source.capacity+' K，提前捕获后会核对余量并换已授权的来源。':'')+routeNote+manualNote);
@@ -190,7 +190,7 @@ function bind(doc){
   if(['missed','uncertain','reached'].includes(r.phase))resumeWanted=false;
   if(['armed','reached','ended','stopped','missed','uncertain'].includes(r.phase))void persist(r.phase,r.K);
   if(r.phase==='armed'){const first=!padActive;padActive=true;hold(true);text(stop,'停止垫刀');if(!padTimer)padTimer=root.setInterval(()=>padPoll(),100);if(first)refreshControls();}
-  else if(r.phase==='reached'&&autoTask?.handoff){padActive=false;root.clearInterval(padTimer);padTimer=null;void finishTarget();}
+  else if(r.phase==='reached'&&autoTask?.handoff){autoTask.parkNote=r.reason.includes('；')?r.reason.slice(r.reason.indexOf('；')):'';padActive=false;root.clearInterval(padTimer);padTimer=null;void finishTarget();}
   else if(r.phase==='unusable'&&autoTask?.chain&&autoTask.sourceKey){(autoTask.unavailable??=new Set()).add(autoTask.sourceKey);padActive=false;root.clearInterval(padTimer);padTimer=null;void chainNext(true);}
   else if(r.phase==='ended'&&autoTask?.chain){if(autoTask.sourceKey)(autoTask.unavailable??=new Set()).add(autoTask.sourceKey);padActive=false;root.clearInterval(padTimer);padTimer=null;void chainNext();}
   else {if(r.phase!=='stopped'&&!['reached','missed','uncertain'].includes(r.phase)){resumeWanted=false;void persist('uncertain',r.K);}closePad();}
@@ -230,8 +230,9 @@ function bind(doc){
    resumeWanted=false;void persist('uncertain');closePad('目标、捕获概率或 K 已变化。已停止，不代选其他目标。');return;
   }
   if(task.autoCapture&&targetOpt?.checked===true&&prepare()?.target===true&&autoSupported(o)){await autoTarget(task,o,v);return;}
-  const targetName=label(o),where=o.id===493?'世界首领活动':o.megaZone?'超级团体战活动':o.chroma?'地图中的异色神兽挑战':'地图中的神兽区域';
-  resumeWanted=false;void persist('reached',v.K);closePad('垫刀完成：下次首领投球是 K='+task.K+'。请前往原生'+where+'挑战「'+targetName+'」，不要先打其他首领。插件不代投，结果以入包为准。');
+  const targetName=label(o);if(o.roaming){resumeWanted=false;void persist('reached',v.K);closePad('垫刀完成：下一球 K='+task.K+' 留给「'+targetName+'」。请等待原生地图自然遭遇'+(o.chapterName?'（上次原生记录：'+o.chapterName+'，位置可能变化）':'')+'。'+(task.parkNote||'')+(o.masterBall?'若游戏中仍有大师球，原生会优先消耗；当前预测依据保存库存，实际以游戏为准，插件不会代用。':'插件不主动生成或代投。'));return;}
+  const where=o.key.startsWith('raid:')?'每日团闪活动':o.id===493?'世界首领活动':o.megaZone?'超级团体战活动':o.chroma?'地图中的异色神兽挑战':'地图中的神兽区域';
+  resumeWanted=false;void persist('reached',v.K);closePad('垫刀完成：下次首领投球是 K='+task.K+'。请前往原生'+where+'挑战「'+targetName+'」，不要先打其他首领。插件不代投，结果以入包为准。'+(task.parkNote||''));
  }
  function sources(){
   source.replaceChildren();function option(key,title){const el=doc.createElement('option');el.value=key;el.textContent=title;source.append(el);}
@@ -310,7 +311,7 @@ function bind(doc){
   }
   if(m&&terminal&&!targetComplete&&sameFrame(m,v)){
    if(v.K>=m.K){text(monitor,'已越过原定 K='+m.K+'，可能已被其他首领、定点或游走遭遇消耗；任务停止，不补发。');}
-   else if(v.K===m.K-1&&!v.raid){const s=root.PCG_SAVE?.read?.(),b=s?.adv?.battle;if(s&&scope(s)===m.scope&&(s.bossN??0)===v.K&&(b?.roam||b?.kind==='static'))text(monitor,'已到 K='+m.K+' 前一位；当前定点/游走遭遇可能消耗这球，请立即手动暂停或离开。插件不会改写游戏暂停状态。');}
+   else if(v.K===m.K-1&&!v.raid){const s=root.PCG_SAVE?.read?.(),b=s?.adv?.battle;if(s&&scope(s)===m.scope&&(s.bossN??0)===v.K&&(b?.roam||b?.kind==='static')){const foe=b.enemies?.[0]?.id;if(b.roam&&m.key==='roam:'+foe)text(monitor,'已自然遇到指定游走目标，下一球 K='+m.K+'，请在原生战斗完成捕获；插件不会代投。');else text(monitor,'已到 K='+m.K+' 前一位；当前定点/游走遭遇可能消耗这球，请立即手动暂停或离开。插件不会改写游戏暂停状态。');}}
   }
   if(m&&monitoring){
    const phase=monitorState(m,v);
