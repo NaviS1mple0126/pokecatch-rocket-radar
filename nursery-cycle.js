@@ -46,9 +46,14 @@
     const appended=(old,next)=>Array.isArray(old)&&old.length<6&&!old.includes(id)&&eq([...old,id],next);
     return appended(a[4],b[4])&&(eq(a[5],b[5])||appended(a[5],b[5]));
   }
+  function spikyEgg(cfg,s){
+    const p=cfg?.feed?.breeding?.spiky,row=s?.breeding?.spiky?.find(x=>x.uid===p?.uid);
+    if(p?.enabled!==true||!row||!Array.isArray(row.pending)||(p.shiny?row.shinyOwned:row.normalOwned)!==false)return null;
+    return s.eggs?.find(e=>e.ready&&e.disposition==='collect'&&row.pending.some(x=>x.uid===e.uid&&x.shiny===p.shiny))||s.eggs?.find(e=>p.bridge===true&&e.ready&&e.disposition==='collect'&&row.bridgeUids?.includes(e.uid))||null;
+  }
   function eggKind(cfg,s){
-    if(cfg?.collectEggs!==true||!int(s?.hatched)||!eggRows(s.eggs))return null;
-    return s.eggs.find(e=>e.ready&&['collect','resolve'].includes(e.disposition))?.disposition||null;
+    if(!int(s?.hatched)||!eggRows(s.eggs))return null;
+    return (cfg?.collectEggs===true?s.eggs.find(e=>e.ready&&['collect','resolve'].includes(e.disposition)):spikyEgg(cfg,s))?.disposition||null;
   }
   function actionIdle(s,kind){
     if(!s)return false;
@@ -110,7 +115,7 @@
     const ditto=choose(d,1)[0];
     const layer=m=>m&&!m.ditto&&m.breedingEligible===true&&available(m)&&!groupConflict(m,[...fixed,...(ditto?[ditto]:[])]);
     const targetPool=parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>byUid.get(p.uid)).filter(layer);
-    const regularPool=targetPool.filter(m=>!directedOnly.has(m.uid)&&m.familyState!=='full');
+    const regularPool=targetPool.filter(m=>!directedOnly.has(m.uid)&&m.familyState!=='full'&&opts?.spiky?.uid!==m.uid);
     const trainingPool=opts?.trainingParents===true?trainPool.filter(layer):[];
     // Absence of the prediction module cannot assume an ordinary slot for a
     // configured target. No new consent => preserve the legacy ordinary policy.
@@ -172,12 +177,12 @@
     // Only extend new roster/feed intents; ordinary egg collection remains an
     // independent authorization even if the projection or target ledger is unknown.
     const b=s.breeding,opts=cfg.feed?.breeding;
-    const decisionProof=opts&&cfg.mode!=='train'&&(opts.trainingParents===true||opts.targets?.length||cfg.feed?.shinyPolicy==='smart')?{...(int(b?.eggIndex)?{eggIndex:b.eggIndex}:{}),
+    const decisionProof=opts&&cfg.mode!=='train'&&(opts.trainingParents===true||opts.targets?.length||opts.spiky?.enabled===true||cfg.feed?.shinyPolicy==='smart')?{...(int(b?.eggIndex)?{eggIndex:b.eggIndex}:{}),
       ...(root.PCG_NURSERY_TARGETS?.validProgress?.(b?.progress,opts)?{breedingProgress:b.progress.map(x=>({...x}))}:{})}:{};
     const action=(kind,u,extra={})=>({kind,uid:u,scope:s.scope,observedAt:s.observedAt,residentUids:s.residents.map(x=>x.uid),hatched:s.hatched,eggUids:eggRows(s.eggs)?s.eggs.map(x=>x.uid):null,...(['add','remove'].includes(kind)?decisionProof:{}),...extra});
-    if(cfg.collectEggs===true){
+    if(cfg.collectEggs===true||spikyEgg(cfg,s)){
       if(!int(s.hatched)||!eggRows(s.eggs))return stop('蛋位记录不完整');
-      const ready=s.eggs.filter(e=>e.ready),enabled=ready.filter(e=>e.disposition==='collect'||e.disposition==='resolve');
+      const ready=s.eggs.filter(e=>e.ready),enabled=cfg.collectEggs===true?ready.filter(e=>e.disposition==='collect'||e.disposition==='resolve'):[spikyEgg(cfg,s)].filter(Boolean);
       if(enabled.length&&!deferEgg){
         const egg=enabled[0];
         if(s.collectOnly===true&&(!array(s.supportUids,2)||!s.supportUids.every(uid)||!unique([...s.residents.map(m=>m.uid),...s.supportUids])||egg.disposition!=='collect'||egg.twinUid!==null&&(!uid(egg.twinUid)||s.eggs.some(e=>e.uid===egg.twinUid))))return wait('辅助位或双胞胎待核实');
@@ -224,6 +229,27 @@
         const current=layer.length===1&&parentsList.some(p=>p.uid===layer[0])?layer[0]:null,canReturn=s.pcSpaceKnown===true&&s.pcFree>0;
         const available=parentsList.map(x=>s.candidates.find(m=>m.uid===x.uid&&!m.ditto&&m.canAdd===true&&m.groupKnown===true&&[...s.residents.filter(y=>y.uid!==current),...groups].every(y=>y.groupKnown===true&&(m.singleGroup===null||m.singleGroup!==y.singleGroup)))).filter(Boolean);
         const opFor=u=>b?.opportunities?.find(o=>o.uid===u),proof={mode:'breed',supportUids:[...s.supportUids],twinUid:null},parentAction=p=>action('add',p.uid,{...proof,reason:'fill',role:'parent'});
+        const spiky=opts?.spiky,sp=b?.spiky?.find(x=>x.uid===spiky?.uid);
+        if(spiky?.enabled===true){
+          if(!sp||!Array.isArray(sp.pending)||sp.eggIndex!==b?.eggIndex)return wait('刺刺耳目标原生蛋序或亲代待核实');
+          const done=spiky.shiny?sp.shinyOwned:sp.normalOwned;
+          if(done===false){
+            const pending=sp.pending.some(e=>e.shiny===spiky.shiny),selected=available.find(m=>m.uid===spiky.uid),actual=opFor(current);
+            if(pending){
+              // 精确目标已入槽；不为下一颗继续推进本计划，暂停唯一已授权亲代以保留下一 K。
+              if(current===spiky.uid&&canReturn&&s.eggWindowMs>60000&&b.boostQueued===0)return action('remove',current,{...proof,reason:'spiky-hold'});
+              return wait('目标刺刺耳蛋已入槽，等待孵化与回执');
+            }
+            if(current===spiky.uid)return wait(sp.actual===spiky.shiny?'下一颗为指定刺刺耳，等待原生产蛋':'保留指定亲代，自然推进至刺刺耳机会（不喂果）');
+            if(selected&&sp.known===true&&b.boostQueued===0){
+              if(!layer.length&&s.residents.length<s.cap)return parentAction(selected);
+              if(current&&actual?.deterministic===true&&actual.selectedNow===true&&actual.eventShinyCount===0&&s.eggWindowMs>60000&&canReturn)return action('remove',current,{...proof,reason:'switch',replacement:selected.uid});
+            }
+            return wait('等待指定刺刺耳亲代；不移动当前未授权或可能闪光的亲代');
+          }
+          if(done!==true)return wait('刺刺耳收藏状态待核实');
+          if(current===spiky.uid&&!wanted.some(t=>t.parents.includes(current))&&canReturn&&s.eggWindowMs>60000&&b.boostQueued===0)return action('remove',current,{...proof,reason:'spiky-hold'});
+        }
         let natural=null,boost=null,bridge=null,bridgeDistance=Infinity,ordinary=null;const berryReady=int(cfg.feed?.shinyReserve)&&int(b?.berryStock)&&b.berryStock>cfg.feed.shinyReserve&&b.boostQueued===0,fruitWindow=int(s.eggWindowMs)&&s.eggWindowMs>60000;
         if(wanted.length&&b?.modernForecast===true&&b.known===true&&int(b.eggIndex)&&T?.validProgress(b.progress,opts)){
           for(const t of wanted){const progress=b.progress.find(x=>x.id===t.id),room=T.capacityForGoal(t,b)?.actualAvailable;
@@ -265,7 +291,7 @@
         if(layer.length){if(F.active(cfg.feed)){const fruit=F.planModern(cfg,s,now);if(fruit.kind==='feed')return fruit;}return wait(b?.actualParentKnown&&parentsList.some(p=>p.uid===b.actualParentUid)?'辅助百变怪与亲代已就位，等待原生产蛋':'当前原生亲代并非授权目标，保留现有训练位');}
         if(s.residents.length>=s.cap)return wait('训练位已满，暂无可用亲代位');
         if(natural||boost||bridge||ordinary)return parentAction(natural||boost||bridge||ordinary);
-        const bound=new Set(wanted.flatMap(t=>t.parents)),p=available.find(m=>!bound.has(m.uid)&&opFor(m.uid)?.capacity?.known&&opFor(m.uid).capacity.remaining>0);
+        const bound=new Set([...wanted.flatMap(t=>t.parents),...(opts?.spiky?[opts.spiky.uid]:[])]),p=available.find(m=>!bound.has(m.uid)&&opFor(m.uid)?.capacity?.known&&opFor(m.uid).capacity.remaining>0);
         return p?parentAction(p):wait('定向闪光或亲代家族余量待核实，暂不更换');
       }
       const fit=m=>m&&!m.ditto&&m.canAdd===true&&m.groupKnown===true&&[...s.residents,...groups].every(x=>x.groupKnown===true&&(m.singleGroup===null||m.singleGroup!==x.singleGroup));

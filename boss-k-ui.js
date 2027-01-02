@@ -106,6 +106,7 @@ function bind(doc){
  const text=(e,s)=>{if(e.textContent!==s)e.textContent=s;};
  const scope=s=>s?.trainer?.since+':'+s?.trainer?.id+'|'+(s?.link?s.link.from+'>'+s.link.to+':'+s.link.side:'all');
  const label=o=>o.base?o.label+(o.key==='rotom'&&o.onceUsed?'（遭遇已完成）':''):(root.PCG_MON_VISUALS?.name?.(o.foe||o.id)||'#'+(o.foe||o.id))+' · '+o.label+(o.region?' · '+o.region:'');
+ const autoSupported=o=>!!o&&exact(o.key)&&o.id!==493&&capability?.target===true&&(o.megaZone?capability?.targetMega===true:!o.chroma||capability?.targetElite===true);
  const prepare=()=>{capability=root.PCG_NATIVE_NAVIGATION?.bossPad?.('bossPadCheck')||null;return capability;};
  const active=()=>monitoring||padActive||targetActive||!!autoTask;
  const visible=()=>!outer.hidden&&!doc.hidden&&!doc.getElementById('pc-panel')?.hidden;
@@ -130,7 +131,7 @@ function bind(doc){
   manualField.hidden=running||mode!=='pad'||target.value!=='manual';advanced.hidden=running;
   refresh.hidden=running;refresh.disabled=busy;stop.hidden=!running;
   plan.hidden=!m;sourceRow.hidden=!m||running;source.disabled=busy||running;auto.hidden=true;readOnly.hidden=true;
-  const exactTarget=m&&result?.options.find(o=>o.key===m.key);if(targetOptRow)targetOptRow.hidden=running||mode!=='target'||!exactTarget||!exact(exactTarget.key)||exactTarget.chroma||exactTarget.megaZone||exactTarget.id===493||capability?.target!==true;
+  const exactTarget=m&&result?.options.find(o=>o.key===m.key);if(targetOptRow)targetOptRow.hidden=running||mode!=='target'||!autoSupported(exactTarget);
   if(targetOpt)targetOpt.disabled=running||busy||targetOptRow?.hidden;
   if(!m)return;
   text(planName,plannedLabel);text(planK,'K '+m.K.toLocaleString('zh-CN'));
@@ -153,7 +154,7 @@ function bind(doc){
   if(routeKey&&(!priorRoute||priorRoute.result!==result||priorRoute.key!==routeKey))priorRoute={result,key:routeKey,value:padRoutePreview({...result,options:result.options.filter(o=>!capability?.verified||(isRotom(o)?capability.rotom:capability.raid))},m.K,m.key,p.source,speeds)};
   const forecast=routeKey?priorRoute.value:null;
   const autoChosen=!!(targetOpt?.checked&&!targetOptRow?.hidden);
-  const manualNote=mode==='target'&&exactTarget&&(!capability?.target||exactTarget.chroma||exactTarget.megaZone||exactTarget.id===493)?' 此类别/构建尚无已核实的一次自动投球契约，到点后手动原生挑战。':'';
+  const manualNote=mode==='target'&&exactTarget&&!autoSupported(exactTarget)?' 此类别/构建尚无已核实的一次自动投球契约，到点后手动原生挑战。':'';
   const routeNote=forecast&&forecast.segments.length>1?' 预计来源：'+forecast.segments.map(x=>label(result.options.find(o=>o.key===x.key))+' '+x.count+' K').join(' → ')+(forecast.remaining?'；还差 '+forecast.remaining+' K 待重新核实。':'。'):'';
 
   text(planNote,!p.ok?p.reason:!proofReady?'正在核对当前游戏原生垫刀接口。':direct?(autoChosen?'已到目标前一 K，按已确认原生条件挑战此神兽一次。':'已到目标前一 K，无需再推进。')+manualNote:p.current&&!p.gap?'已到目标前一 K，立即原生退出当前团闪。'+(autoChosen?'核实后抓指定神兽一次。':'不再投球。')+manualNote:'只用已核实的洛托姆或每日团闪；'+(autoChosen?'到点核实后抓指定神兽一次。':'到点停止，不代投目标。')+(p.source&&p.source.capacity<p.gap?' 本来源预计最多推进 '+p.source.capacity+' K，提前捕获后会核对余量并换已授权的来源。':'')+routeNote+manualNote);
@@ -228,7 +229,7 @@ function bind(doc){
   if(!r||!sameFrame(task,v)||pool()?.identity?.()!==task.build||v.K!==task.K-1||!exact(o?.key)||!planAt(r,task.key,task.K)){
    resumeWanted=false;void persist('uncertain');closePad('目标、捕获概率或 K 已变化。已停止，不代选其他目标。');return;
   }
-  if(task.autoCapture&&targetOpt?.checked===true&&prepare()?.target===true&&!o.chroma&&!o.megaZone&&o.id!==493){await autoTarget(task,o,v);return;}
+  if(task.autoCapture&&targetOpt?.checked===true&&prepare()?.target===true&&autoSupported(o)){await autoTarget(task,o,v);return;}
   const targetName=label(o),where=o.id===493?'世界首领活动':o.megaZone?'超级团体战活动':o.chroma?'地图中的异色神兽挑战':'地图中的神兽区域';
   resumeWanted=false;void persist('reached',v.K);closePad('垫刀完成：下次首领投球是 K='+task.K+'。请前往原生'+where+'挑战「'+targetName+'」，不要先打其他首领。插件不代投，结果以入包为准。');
  }
