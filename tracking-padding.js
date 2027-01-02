@@ -26,7 +26,7 @@
           meter.sync(options.metricsSave?.() || save);
           return meter.fastest(save, engine, new Map(), Infinity, 0, current.cutoff).chapter;
         }
-        return root.PCG_PADDING_STRATEGY.available(save, engine, current.chapter) ? current.chapter : null;
+        return root.PCG_PADDING_STRATEGY.available(save, engine, current.chapter,new Set(),current.cutoff) ? current.chapter : null;
       }
       // 原图来自本轮开始时的真实章节；也必须在当前同地区、已解锁、普通章节内。
       const ch = job.original;
@@ -284,7 +284,7 @@
       const track = options.getTrack(), base = save?.wildN;
       return task === job && track === job.track && options.enabled() && compatible(save) && !track.failure && !track.restarted && root.PCG_SHINY_INVENTORY?.autoAllowed?.(track,save)!==false &&
         root.PCG_TRACKING_CONTROLLER.source(track, save, base) &&
-        !root.PCG_MAP_ACTIONS.isBlocked() && !root.PCG_MAP_ACTIONS.settling(save?.adv) &&
+        !root.PCG_MAP_ACTIONS.isBlocked() && !root.PCG_MAP_ACTIONS.settling(save?.adv) && !root.PCG_PADDING_STRATEGY.choiceBlocked(save,job.chId,settings().mode==='speed'?speedPolicy:settings().cutoff) &&
         track.K - base > lead(track, save, true);
     }
     async function prepare(track, chId) {
@@ -397,6 +397,7 @@
       if (remaining <= guard) { handoff(track); return false; }
       handedOff = false; engaged = true;
       owner = true;
+      if(adv.nodes?.[adv.node]?.type==='gift'){meter.discardCycle();cancel('当前原生礼物或兑换选择待手动处理，领取或关闭后重新核对垫步');return true;}
       if (root.PCG_MAP_ACTIONS.isBlocked() || root.PCG_MAP_ACTIONS.settling(adv)) {
         const temporaryReward=!root.PCG_MAP_ACTIONS.isBlocked()&&!adv.event&&!adv.zone&&!adv.league&&!adv.tower&&(adv.pending||adv.reward);
         if(!temporaryReward)meter.discardCycle();if(!temporaryReward||!task?.prepared)cancel('垫步等待游戏回前台、弹窗或事件结算');else message='等待正常战斗奖励结算，保留尚未提交的垫步准备';
@@ -440,7 +441,7 @@
         const engine = root.PCG_ENCOUNTERS.create(save);
         decision = config.mode === 'speed' ? meter.fastest(save, engine, excluded, remaining, lead(track, save), config.cutoff, routeCh) : null;
         routeCh = config.mode === 'income' ? incomeChapter : config.mode !== 'speed'
-          ? root.PCG_PADDING_STRATEGY.available(save, engine, config.chapter, excluded) ? config.chapter : null
+          ? root.PCG_PADDING_STRATEGY.available(save, engine, config.chapter, excluded,policy) ? config.chapter : null
           : decision.chapter;
       }
       const chId = cutBattle?adv.chapter:routeCh;

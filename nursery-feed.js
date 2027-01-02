@@ -22,14 +22,21 @@
     if(t!==undefined&&(!t||typeof t.enabled!=='boolean'||!(uid(t.home)||t.auto===true&&t.home===null&&ids(t.baselineSupports,2)&&t.homeIndex===t.baselineSupports.length&&!t.baselineSupports.includes(t.borrow))||!uid(t.borrow)||t.home===t.borrow||t.auto===true&&(!int(t.k)||!int(t.homeIndex)||t.homeIndex>1||!['planned','borrowed'].includes(t.phase))))return null;
     return {enabled:value.enabled,locked:value.locked.slice(),...(value.eggAware===true?{eggAware:true}:{}),...(value.autoPair===true?{autoPair:true}:{}),...(int(value.autoLastK)?{autoLastK:value.autoLastK}:{}),...(t?{temporary:{enabled:t.enabled,home:t.home,borrow:t.borrow,...(t.auto===true?{auto:true,k:t.k,homeIndex:t.homeIndex,phase:t.phase,...(t.home===null?{baselineSupports:t.baselineSupports.slice()}: {})}:{})}}:{})};
   }
+  // 护士仅对玩家指定的自有 UID 授权。撤销只关闭新借入，保留已借归还证明。
+  function normalizeNurse(n){
+    if(!n||typeof n.enabled!=='boolean'||!uid(n.uid)||typeof n.shiny!=='boolean')return null;
+    const l=n.loan;
+    if(l!==undefined&&(!l||!(l.home===null||uid(l.home))||l.home===n.uid||!ids(l.guests,4)||!ids(l.layers,4)||!l.layers.length||!l.layers.every(u=>l.guests.includes(u))||!int(l.index)||l.index>3||l.home===null&&l.index!==l.guests.length||l.home!==null&&l.guests[l.index]!==l.home||l.guests.includes(n.uid)||!int(l.k)||!['planned','borrowed'].includes(l.phase)))return null;
+    return {enabled:n.enabled,uid:n.uid,shiny:n.shiny,...(l?{loan:{home:l.home,index:l.index,guests:[...l.guests],layers:[...l.layers],k:l.k,phase:l.phase}}:{})};
+  }
   function normalize(value){
     const fruits={};
     for(const key of keys){
       const reserve=value?.fruits?.[key];
       if(int(reserve)&&reserve<=999999999)fruits[key]=reserve;
     }
-    const breeding=T?.normalize(value?.breeding),supportAuto=normalizeSupportAuto(value?.supportAuto);
-    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true,...(reserveOk(value?.shinyReserve)?{shinyReserve:value.shinyReserve,...(value.shinyPolicy==='smart'?{shinyPolicy:'smart'}:{})}:{}),...(breeding?{breeding}:{}),...(supportAuto?{supportAuto}:{})};
+    const breeding=T?.normalize(value?.breeding),supportAuto=normalizeSupportAuto(value?.supportAuto),nurse=normalizeNurse(value?.nurse);
+    return {enabled:value?.enabled===true,fruits,fullOnly:value?.fullOnly===true,...(reserveOk(value?.shinyReserve)?{shinyReserve:value.shinyReserve,...(value.shinyPolicy==='smart'?{shinyPolicy:'smart'}:{})}:{}),...(breeding?{breeding}:{}),...(supportAuto?{supportAuto}:{}),...(nurse?{nurse}:{})};
   }
   function validProof(p){
     return !!p&&uid(p.dittoUid)&&ids(p.parentUids,p.modern===true?4:3)&&p.parentUids.length>0&&(p.modern!==true||ids(p.supportUids,2)&&p.supportUids.includes(p.dittoUid)&&p.parentUids.every(u=>!p.supportUids.includes(u))&&(p.event===undefined||validEvent(p.event)))&&!p.parentUids.includes(p.dittoUid)&&

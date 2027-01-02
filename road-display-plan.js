@@ -88,7 +88,19 @@
   }
   const randomPreview=q=>q?.allowRandom===true||q?.result==='random'||q?.firstFruit?.random===true&&q.k===q.firstFruit.k;
   // 自动选择才按实际路线归属的背包过滤家族。在手动搜索/全部候选显示中保留满家族。
-  function autoRows(rows,base,inventory){
+  const rarityRank=row=>root.PCG_HUD_UI.rarityRank[root.PCG_HUD_UI.rarity(row.id)]||0;
+  const isYoung=id=>!!root.PC_ENCOUNTER_DATA?.evolutions?.[id]?.length&&!root.PC_CATCH?.prevo?.[id];
+  let rotationMemo;
+  function rotation(save){
+    if(rotationMemo?.save===save)return rotationMemo.rows;
+    const rows=new Map();
+    for(const mon of root.PCG_SHINY_INVENTORY.individuals(save)){
+      if(!mon.shiny||!Number.isSafeInteger(mon.wk)||mon.wk<0||mon.wk>=save.wildN)continue;
+      const fam=root.PCG_WISHLIST?.familyRoot(save,mon.id);if(fam)rows.set(fam,Math.max(rows.get(fam)??-1,mon.wk));
+    }
+    rotationMemo={save,rows};return rows;
+  }
+  function autoRows(rows,base,inventory,filter={}){
     const UI=root.PCG_HUD_UI;
     return UI.prioritizeReachable(rows.flatMap(row=>{
       const available=(row.routes||[row]).map(route=>({route,stock:inventory.roadFamily(row.id,route.chId)}))
@@ -97,13 +109,13 @@
       const owned=Math.min(...available.map(x=>x.stock.owned)),routes=available.filter(x=>x.stock.owned===owned).map(x=>x.route);
       const route=root.PCG_ROUTING.selectRoute({...row,routes},base,true);
       return route?[{...row,...route,routes,familyOwned:owned,routePlanBase:base,routePlan:route}]:[];
-    }),base).sort((a,b)=>Number(a.familyOwned>0)-Number(b.familyOwned>0));
+    }),base).sort((a,b)=>Number(a.familyOwned>0)-Number(b.familyOwned>0)||(filter.young?Number(isYoung(b.id))-Number(isYoung(a.id)):0));
   }
   // 首页推荐仅取本轮规划结果，按明确追踪偏好筛选，不继承高级浏览名称、稀有度和闪点。
   function recommendedRow(rows,base,scope,filter,inventory){
     const UI=root.PCG_HUD_UI;
     const eligible=UI.filterCandidates(UI.displayDexCandidates(rows,scope),{...filter,capturableOnly:true});
-    return autoRows(eligible.map(r=>exactRow(r,base,false)).filter(Boolean),base,inventory).find(r=>!r.captureOutcome?.dependency&&r.probability===1&&UI.actionable(r,base));
+    return autoRows(eligible.map(r=>exactRow(r,base,false)).filter(Boolean),base,inventory,filter).find(r=>!r.captureOutcome?.dependency&&r.probability===1&&UI.actionable(r,base));
   }
   // 自动补图鉴无合格路线时的兜底：只挑实际必出形态、当前 K 四次投球均通过、
   // 不依赖捕获果的普通候选。名称/稀有度仍由自动偏好约束，不能用于指定任务。
@@ -114,12 +126,19 @@
       if(row.special||row.roam||row.override||row.veiled)return [];
       const route=exactRow({...row,K},base,false);return route?[route]:[];
     });
-    const exact=autoRows(certain,base,inventory).flatMap(route=>{
+    const exact=autoRows(certain,base,inventory,filter).flatMap(route=>{
       const outcome=root.PCG_CAPTURE_OUTCOME.evaluate(save,route,K,odds);
       return outcome.state==='catch'&&outcome.withoutBerry===true&&outcome.dependency===false
         ?[{...route,captureOutcome:outcome,automaticFallback:true,routePlanBase:base,routePlan:route}]:[];
     });
     // 优先未持有（即使图鉴已点亮），然后当前可靠路线；只改变自动兜底任务，不扩大列表范围。
+    if(filter.rotate){
+      const native=save.adv?.roadFamily,last=native?.recentWild?null:rotation(save),age=row=>{
+        const fam=root.PCG_WISHLIST?.familyRoot(save,row.id),reg=root.PC_ENCOUNTER_DATA?.chapters?.[row.chId]?.region;
+        return native?.recentWild?.[native.byRegion?.[reg]]?.[fam]??last?.get(fam)??-1;
+      };
+      exact.sort((a,b)=>Number(a.familyOwned>0)-Number(b.familyOwned>0)||age(a)-age(b)||rarityRank(b)-rarityRank(a)||(filter.young?Number(isYoung(b.id))-Number(isYoung(a.id)):0));
+    }
     return exact[0]||null;
   }
   // 愿望优先级仅参与已授权的后续自动推荐；复用普通安全兜底的实际投球与家族核验。
@@ -152,14 +171,14 @@
       if(unmet[rank].need==='hot'){
         let partial=null;
         for(const [fam] of hotRanks){
-          const best=fallbackRow(candidates.filter(r=>wishes.familyRoot(save,r.id)===fam),base,K,save,odds,filter||{},inventory);
+          const best=fallbackRow(candidates.filter(r=>wishes.familyRoot(save,r.id)===fam),base,K,save,odds,{...filter,rotate:false},inventory);
           if(best){partial??=best;if(best.familyOwned===0){partial=best;break;}}
         }
         if(partial)return {...partial,wishlistTarget:true,wishPriority:rank};
         continue;
       }
       const family=familyRows(candidates,base,K,save,odds,inventory,unmet[rank]);
-      const row=fallbackRow([...family,...candidates],base,K,save,odds,filter||{},inventory);
+      const row=fallbackRow([...family,...candidates],base,K,save,odds,{...filter,rotate:false},inventory);
       if(row)return {...row,wishlistTarget:true,wishPriority:rank};
     }
     return null;
@@ -712,7 +731,7 @@
         if(wish?.wish.wishPriority===0)return wish;
       }
       if(fallbackMode==='skip')continue;
-      const rows=autoRows(nearFilter?root.PCG_HUD_UI.filterCandidates(routing.species,nearFilter):routing.species,base,inventory)
+      const rows=autoRows(nearFilter?root.PCG_HUD_UI.filterCandidates(routing.species,nearFilter):routing.species,base,inventory,nearFilter||{})
         .filter(row=>root.PCG_HUD_UI.displayDexPass({...row,collection:inventory.inspect(row.id),shinyBonusGain:inventory.bonusGain(row.id)},includeNonBonusForms)&&
         root.PCG_CAPTURE_OUTCOME.evaluate(save,row,base+hit.gap,odds).state==='catch');
       if(rows.some(row=>row.familyOwned===0)){if(!wishItems.length)return {next:hit,routing};normal??={next:hit,routing};}
@@ -743,5 +762,18 @@
     return !!track?.fixedTarget&&!track.failure&&!track.restarted&&base<=track.K&&
       (checked.state==='missed'||checked.recoverable&&checked.state==='paused'||checked.state==='deferred'&&base+lead>=track.entryK);
   }
-  root.PCG_ROAD_DISPLAY_PLAN = {cleanQueue, futureQueueRow, familyRows, create, browser, suggestions, exactRow, familyChance, acceptsManualChance, recommendedRow, autoRows, fallbackRow, wishedRow, bindWishUI, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
+  function readOnlyHints(save){
+    const g=save?.adv?.gifts,forms=[[479,'普通','rotom-tv','森之洋馆夜间'],[47901,'加热','rotom-heat','227号道路：晴天/火山灰'],[47902,'清洗','rotom-wash','213号道路：雨天/雷暴'],[47903,'结冰','rotom-frost','217号道路：夜间暴雪'],[47904,'旋转','rotom-fan','山谷发电厂：雷暴'],[47905,'切割','rotom-mow','自豪后院：白天']];
+    return [...forms.map(([id,name,key,where])=>'洛托姆·'+name+'（'+id+'） '+where+' · '+(!g?'解锁待核实':g[key]?'已解锁':id===479?'需完成对应定点捕获':'需先捕获普通洛托姆并完成对应定点捕获')),
+      ...(save?.adv?.nodes||[]).flatMap((n,i)=>i>=(save.adv.node??0)&&n.special&&!n.event&&!n.way&&n.specialPoolHint?.length?['当前特殊野怪格 '+(i+1)+'：'+n.specialPoolHint.map(id=>nameOf(id)).join('、')+'（仅来源提示，时段天气未核验，不是可追踪预测）']:[])];
+  }
+  function reminderDue(base,K,ahead,last){
+    return Number.isSafeInteger(base)&&Number.isSafeInteger(K)&&Number.isSafeInteger(ahead)&&ahead>0&&ahead<=500&&K>=base&&K-base<=ahead&&last!==K;
+  }
+  function chime(){
+    try{const C=root.AudioContext||root.webkitAudioContext;if(!C)return false;const c=new C();if(c.state!=='running'){void c.close();return false;}
+      const o=c.createOscillator(),g=c.createGain();o.frequency.value=650;g.gain.value=.04;o.connect(g);g.connect(c.destination);o.onended=()=>{void c.close();};o.start();o.stop(c.currentTime+.13);return true;
+    }catch{return false;}
+  }
+  root.PCG_ROAD_DISPLAY_PLAN = {readOnlyHints,reminderDue,chime,cleanQueue, futureQueueRow, familyRows, create, browser, suggestions, exactRow, familyChance, acceptsManualChance, recommendedRow, autoRows, fallbackRow, wishedRow, bindWishUI, createFixedSearch, planNext, buildRouting, shouldHoldFixed };
 })(typeof window !== 'undefined' ? window : globalThis);

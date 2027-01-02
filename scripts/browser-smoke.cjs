@@ -15,8 +15,8 @@ async function main() {
   const continueOnly = flag('title-continue'), berriesOnly = flag('berries'), updatesOnly = flag('updates');
   const updateZip = Buffer.from([80, 75, 3, 4, 1, 2, 3, 4]);
   const navigationOnly = flag('navigation'), eliteOnly = flag('elite'), todayOnly = flag('today-layout'), visualsOnly = flag('visuals');
-  const coordinationOnly=flag('coordination'),bossRecoveryOnly=flag('boss-recovery'),soakOnly=flag('release-soak'),releaseUI=flag('release-ui'),startupOnly=flag('release-startup'),upgradeOnly=flag('release-upgrade');
-  const pageTest = ['nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || coordinationOnly || bossRecoveryOnly || soakOnly || releaseUI || startupOnly || upgradeOnly || flag('ui-proof') || flag('hud');
+  const coordinationOnly=flag('coordination'),bossRecoveryOnly=flag('boss-recovery'),bossOptionalOnly=flag('boss-optional'),soakOnly=flag('release-soak'),releaseUI=flag('release-ui'),startupOnly=flag('release-startup'),upgradeOnly=flag('release-upgrade');
+  const pageTest = ['nursery','nature','candy'].find(flag), hudOnly = !!pageTest || todayOnly || visualsOnly || coordinationOnly || bossRecoveryOnly || bossOptionalOnly || soakOnly || releaseUI || startupOnly || upgradeOnly || flag('ui-proof') || flag('hud');
   const targetScenario = process.argv.find(arg => arg.startsWith('--offline-target='))?.split('=')[1];
   if (targetScenario && !['challenge', 'capture'].includes(targetScenario)) throw Error('未知离线目标测试场景');
   const temp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'pcg-offline-smoke-'))), extension = path.join(temp, 'extension');
@@ -407,6 +407,7 @@ async function main() {
       };
       if(flag('ui-proof')){await require('./ui-page-proof.cjs')({controls,call,game,session:sourceSession,temp});await call('Browser.close');return;}
       if(visualsOnly)return await require('./visual-stability-smoke.cjs')({controls,call,session:sourceSession});
+      if(bossOptionalOnly){await require('./boss-optional-browser-smoke.cjs')({controls,call,session:sourceSession,temp,source,origin,attach,contexts,delay,evaluate});await call('Browser.close');return;}
       if(bossRecoveryOnly){await require('./boss-recovery-browser-smoke.cjs')({controls,call,session:sourceSession,temp,source,origin,attach,contexts,delay,evaluate});await call('Browser.close');return;}
       if(coordinationOnly){
         const extensionId=await controls('chrome.runtime.id');

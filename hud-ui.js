@@ -516,6 +516,9 @@
                   </div>
                   <details class="pc-road-auto-filter"><summary>可选：限定自动追踪范围</summary><div class="pc-road-dex-prefs"><label class="pc-road-pref">名称限制<input id="pc-road-auto-name" type="text" maxlength="80" placeholder="不限名称"></label><label class="pc-road-pref">稀有度<select id="pc-road-auto-tier"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select></label></div><small>用于首页推荐、自动补图鉴及中断重选，与全部闪点浏览筛选分开。</small></details>
                   <label class="pc-road-pref">愿望无匹配时<select id="pc-road-wish-fallback"><option value="new">优先补缺图鉴</option><option value="any">任意安全候选</option><option value="skip">跳过 · 只追愿望</option></select></label>
+                  <div class="pc-settings-common"><label class="pc-label"><input type="checkbox" id="pc-road-young">优先幼崽（仅自动选目标）</label>
+                  <label class="pc-road-pref">提前提醒场数（0关闭）<input id="pc-road-remind-ahead" type="number" min="0" max="500" value="0" style="appearance:auto;width:100%;height:36px;box-sizing:border-box;padding:5px 8px;background:var(--pc-card-fill);color:var(--pc-text);border:1px solid var(--pc-border);border-radius:8px"></label><label class="pc-label"><input type="checkbox" id="pc-road-remind-sound">提醒时响一声</label><p id="pc-road-remind-status" class="pc-road-settings-note" role="status" hidden></p></div>
+                  <details id="pc-road-readonly-hints"><summary>洛托姆与特殊野怪来源提示</summary><p id="pc-road-readonly-list" class="pc-road-settings-note" style="white-space:pre-line"></p></details>
                   <section id="pc-road-wishlist" class="pc-road-wishlist" aria-label="路闪愿望清单">
                     <header><strong>愿望清单</strong><small>从上到下优先，不更换当前目标</small></header>
                     <label for="pc-road-wish-search">查找精灵<input id="pc-road-wish-search" type="search" placeholder="名称或编号" autocomplete="off"></label>
@@ -577,10 +580,16 @@
               </div>
             </div>
               <label id="pc-boss-k-source-row" hidden>用谁垫（可调整）<select id="pc-boss-k-source" aria-label="每日团闪垫刀来源"></select></label>
+            <details id="pc-boss-k-optional" class="pc-boss-advanced" hidden><summary>其他可选垫刀来源（默认关闭）</summary>
+              <p id="pc-boss-k-optional-hint" class="pc-auto-help">勾选具体神兽，仅手动规划，不自动进入或投球。</p>
+              <label><input type="checkbox" id="pc-boss-k-optional-run"> 前台自动垫刀（失联可能继续投球）</label>
+              <div id="pc-boss-k-optional-list" class="pc-boss-optional-list"></div>
+            </details>
             <p id="pc-boss-k-monitor" class="pc-boss-monitor" role="status"></p>
             <div class="pc-boss-actions">
               <button type="button" id="pc-boss-k-auto-stop" class="pc-boss-primary" hidden>开始垫刀</button>
               <button type="button" id="pc-boss-k-readonly" hidden>仅监测</button>
+              <button type="button" id="pc-boss-k-optional-exit" hidden disabled>原生退出此来源</button>
               <button type="button" id="pc-boss-k-stop" class="pc-boss-primary" hidden>停止任务</button>
               <button type="button" id="pc-boss-k-refresh">刷新预测</button>
             </div>

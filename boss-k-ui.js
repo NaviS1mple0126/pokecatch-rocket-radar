@@ -42,6 +42,29 @@ function padRoutePreview(result,K,targetKey,first,speeds=null){
  }
  return {segments,remaining};
 }
+// 额外首领原生失败后会继续投球。只规划预计不命中的连续区间；不提供自动出发权限。
+const optionalKind=o=>o?.padRisk&&['normal','elite','mega','world'].includes(o.padRisk.kind)&&typeof o.key==='string'&&(o.key.startsWith('zone:')||o.key.startsWith('world:'));
+function optionalProbability(o,count=0){const r=o?.padRisk;if(!r||!valid(count)||!valid(r.tries)||!valid(r.from)||!Number.isFinite(r.p)||r.p<=0||r.p>1||!Number.isFinite(r.growth)||r.growth<0||!Number.isFinite(r.cap)||r.cap<=0||r.cap>1||r.p>r.cap+1e-9)return null;const extra=(Math.max(0,r.tries+count-r.from+1)-Math.max(0,r.tries-r.from+1))*r.growth;return Math.min(r.cap,1,r.p+extra);}
+function optionalSources(result,K,targetKey,allowed=new Set(),protectedSet=new Set(),speeds=null,now=Date.now()){
+ if(!result||!valid(result.start)||!valid(K)||K<=result.start+1||!Array.isArray(result.options)||!Array.isArray(result.draws))return [];
+ const needed=Math.min(K-1-result.start,result.draws.length),target=result.options.find(o=>o.key===targetKey);
+ return result.options.filter(o=>optionalKind(o)&&o.key!==targetKey&&(!target||o.foe!==target.foe)&&allowed.has(o.key)&&!protectedSet.has(o.key)).map(o=>{
+  const r=o.padRisk,p=optionalProbability(o),expired=r.end!=null&&(!Number.isFinite(r.end)||r.end<=now);let count=0;
+  if(r.ready===true&&!expired&&p!=null)for(;count<needed;count++){const pr=optionalProbability(o,count),d=result.draws[count];if(pr==null||!Number.isFinite(d)||d<0||d>=1||hit(d,pr))break;}
+  const ms=speeds?.get(o.key);return {...o,capacity:count,covered:count,nextHit:count<needed?result.start+count+1:null,expired,p,...(Number.isFinite(ms)&&ms>0?{msPerK:ms}:{})};
+ }).sort((a,b)=>Number(!!b.msPerK)-Number(!!a.msPerK)||(a.msPerK&&b.msPerK?a.msPerK-b.msPerK:0)||b.covered-a.covered||a.key.localeCompare(b.key));
+}
+function optionalRoute(result,K,targetKey,allowed,protectedSet,speeds=null,preferred=null,now=Date.now()){
+ if(!result||!valid(result.start)||!valid(K,1)||!Array.isArray(result.draws))return {segments:[],remaining:0,until:null};
+ const sources=optionalSources(result,K,targetKey,allowed,protectedSet,speeds,now).filter(o=>o.padRisk.ready===true&&!o.expired&&o.p!=null),counts=new Map(),segments=[];let k=result?.start??0,prior=preferred;
+ for(;k<K-1&&k-result.start<result.draws.length;k++){
+  const d=result.draws[k-result.start],safe=o=>{const p=optionalProbability(o,counts.get(o.key)||0);return p!=null&&Number.isFinite(d)&&d>=0&&d<1&&!hit(d,p);};
+  const o=sources.find(x=>x.key===prior&&safe(x))||sources.find(safe);if(!o)break;counts.set(o.key,(counts.get(o.key)||0)+1);
+  if(segments.at(-1)?.key===o.key)segments.at(-1).until=k+1;else segments.push({key:o.key,from:k+1,until:k+1});prior=o.key;
+ }
+ return {segments,remaining:Math.max(0,K-1-k),until:k};
+}
+function activeOptionalZone(s,o){const z=s?.adv?.zone;if(!z||!optionalKind(o)||z.id!==o.id||z.foe!==o.foe||z.riddle)return false;return o.chroma?z.elite===5&&z.chroma===2&&!z.mcap:o.megaZone?z.elite===1&&z.mcap===true&&!z.chroma:!z.elite&&!z.chroma&&!z.mcap;}
 const currentRaidKey=v=>v?.raid?'raid:'+v.raid.reg+':'+v.raid.date+':'+v.raid.id:null;
 const exact=key=>typeof key==='string'&&(key.startsWith('zone:')||key.startsWith('raid:')||key.startsWith('world:')||key.startsWith('roam:'));
 const sameFrame=(f,v)=>!!f&&!!v&&f.scope===v.scope&&f.revision===v.revision;
@@ -84,7 +107,7 @@ function readCheckpoint(record,v,build,now=Date.now()){
  return {...record,passed:v.K>=record.K,regressed:v.K<record.lastK,sourceChanged:!!v.raid&&currentRaidKey(v)!==record.sourceKey,throwsRegressed:valid(v.throws)&&valid(record.throws)&&v.throws<record.throws};
 }
 function resumableCheckpoint(record,v,saved){
- if(!record?.resume||record.passed||record.regressed||record.sourceChanged||record.throwsRegressed||!valid(record.throws)||!valid(v?.throws)||saved?.stats?.throws!==v.throws||(saved?.bossN??0)!==v.K||v.throws-record.throws!==v.K-record.lastK)return false;
+ if(!record?.resume||record.optional===true||record.passed||record.regressed||record.sourceChanged||record.throwsRegressed||!valid(record.throws)||!valid(v?.throws)||saved?.stats?.throws!==v.throws||(saved?.bossN??0)!==v.K||v.throws-record.throws!==v.K-record.lastK)return false;
  if(record.phase==='armed'){const e=saved.adv?.event;return !!v.raid&&currentRaidKey(v)===record.sourceKey&&e?.raid===true&&e.reg===v.raid.reg&&e.date===v.raid.date&&e.id===v.raid.id;}
  // 仅实际原生退出/提前捕获成功落盘，且离开后 K 未推进，才可继续已授权的剩余任务。
  return ['stopped','ended'].includes(record.phase)&&!v.raid&&v.K===record.lastK&&!saved.adv?.event&&!saved.adv?.zone;
@@ -97,9 +120,9 @@ function bind(doc){
  box.dataset.bound='1';
  let capability=null,targetActive=false,targetComplete=false;const targetOpt=get('auto-target'),targetOptRow=get('auto-target-row');
  let mode='target',result=null,frame=null,busy=false,page=0,m=null,monitoring=false,timer=null,padTimer=null,padActive=false,autoTask=null,holding=false,generation=0,plannedLabel='',sample=null,timing='',terminal=false,needsRefresh=false,opened=false,lastOpen=false;
- const categoriesBox=get('categories'),speeds=new Map();let speedScope=null,chosen=['daily'];
+ const categoriesBox=get('categories'),speeds=new Map(),optionalKeys=new Set(),optionalBox=get('optional'),optionalList=get('optional-list'),optionalHint=get('optional-hint'),optionalExit=get('optional-exit'),optionalRun=get('optional-run');let speedScope=null,chosen=['daily'],optionalWatch=null,optionalProtected=new Set(),optionalCache=null,optionalMemo=null,protectionMemo=null;
  const selectedKey=()=>target.value==='group'?groupKey(chosen):target.value;
- function syncSpeed(v){const key=v&&v.scope+'|'+v.revision+'|'+pool()?.identity?.();if(key!==speedScope){speeds.clear();speedScope=key;}}
+ function syncSpeed(v){const key=v&&v.scope+'|'+v.revision+'|'+pool()?.identity?.();if(key!==speedScope){speeds.clear();optionalKeys.clear();if(optionalRun)optionalRun.checked=false;optionalCache=null;optionalWatch=null;speedScope=key;}}
  let priorRoute=null,recovered=null,restoreScope=null,checkpoint=null,resumeWanted=false,resumeOnVisible=false,resumeUntil=0,writeQueue=Promise.resolve();
  const drafts={target:null,pad:null};let readSession=null,readInterrupted=null,selectionRequired=false;
  const pageSize=10,state=()=>root.PCG_NATIVE_NAVIGATION?.bossState?.()||null,pool=()=>root.PCG_RAID_POOL;
@@ -114,8 +137,8 @@ function bind(doc){
  function persist(phase,K=state()?.K){
   const v=state(),task=autoTask||m,store=root.chrome?.storage?.local;
   if(!store?.set||!task||!sameFrame(task,v)||!valid(K)||K!==v.K||!task.build)return null;
-  const record={v:1,scope:task.scope,build:task.build,key:task.key,K:task.K,lastK:K,throws:valid(v.throws)?v.throws:null,mode,phase,autoCapture:autoTask?autoTask.autoCapture===true:checkpoint?.autoCapture===true,resume:resumeWanted,expiresAt:resumeUntil||checkpoint?.expiresAt||Date.now()+checkpointTTL,sourceKey:autoTask?.sourceKey||checkpoint?.sourceKey||null,at:Date.now(),unavailable:[...(autoTask?.unavailable||checkpoint?.unavailable||[])].slice(0,20),speeds:[...speeds.entries()].slice(0,20)};
-  if(checkpoint&&['phase','autoCapture','resume','expiresAt','lastK','sourceKey','K','key','scope','build'].every(k=>checkpoint[k]===record[k]))return writeQueue;
+  const record={v:1,scope:task.scope,build:task.build,key:task.key,K:task.K,lastK:K,throws:valid(v.throws)?v.throws:null,mode,phase,autoCapture:autoTask?autoTask.autoCapture===true:checkpoint?.autoCapture===true,resume:resumeWanted,expiresAt:resumeUntil||checkpoint?.expiresAt||Date.now()+checkpointTTL,sourceKey:autoTask?.sourceKey||checkpoint?.sourceKey||null,optional:autoTask?.optionalArm===true,sourceStopK:autoTask?.sourceStopK??null,at:Date.now(),unavailable:[...(autoTask?.unavailable||checkpoint?.unavailable||[])].slice(0,20),speeds:[...speeds.entries()].slice(0,20)};
+  if(checkpoint&&['phase','autoCapture','resume','expiresAt','lastK','sourceKey','optional','sourceStopK','K','key','scope','build'].every(k=>checkpoint[k]===record[k]))return writeQueue;
   checkpoint=record;
   writeQueue=writeQueue.then(()=>store.set({[checkpointKey(record.scope)]:record})).catch(()=>false);return writeQueue;
  }
@@ -124,12 +147,36 @@ function bind(doc){
   restoreScope=v.scope;if(!store?.get)return null;
   try{await writeQueue;const key=checkpointKey(v.scope),data=await store.get([key]),record=readCheckpoint(data?.[key],v,build);if(record){checkpoint=record;for(const pair of record.speeds||[])if(Array.isArray(pair)&&typeof pair[0]==='string'&&Number.isFinite(pair[1])&&pair[1]>=300&&pair[1]<=300000)speeds.set(pair[0],pair[1]);}return record;}catch{return null;}
  }
+ function optionalProtection(v=state()){
+  const blocked=new Set(),target=result?.options.find(o=>o.key===m?.key),save=root.PCG_SAVE?.read?.(),W=root.PCG_WISHLIST,owner=W?.scope?.(save),lists=owner===v?.scope?['road','egg'].map(kind=>W.get(kind,owner)):[];
+  const wishesReady=lists.length===2&&lists.every(x=>x?.ready===true),items=wishesReady?lists.flatMap(x=>x.items||[]):[],key=JSON.stringify([v?.scope,m?.key,wishesReady,items.map(x=>[x.mode,x.id])]);
+  if(protectionMemo?.result===result&&protectionMemo.key===key)return protectionMemo.value;
+  for(const o of result?.options||[])if(optionalKind(o)){const family=W?.familyRoot?.(save,o.foe);if(m?.key===o.key||target&&target.foe===o.foe||!wishesReady||items.some(x=>x.mode==='fam')&&!valid(family,1)||Number.isFinite(W?.priority?.(items,o.foe,family)))blocked.add(o.key);}
+  const value={blocked,wishesReady};protectionMemo={result,key,value};return value;
+ }
+ function renderOptional(v=state()){
+  if(!optionalList||!optionalBox||!m||active()||!optionalBox.open&&!optionalKeys.size)return;
+  const {blocked,wishesReady}=optionalProtection(v);optionalProtected=blocked;const cacheKey=JSON.stringify([m?.K,m?.key,wishesReady,[...blocked],[...optionalKeys]]);
+  if(optionalCache?.result===result&&optionalCache?.key===cacheKey)return;optionalCache={result,key:cacheKey};optionalList.replaceChildren();
+  const options=(result?.options||[]).filter(optionalKind);optionalBox.hidden=!m||!options.length||active();
+  for(const o of options){const row=doc.createElement('label'),check=doc.createElement('input'),span=doc.createElement('span');check.type='checkbox';check.id='pc-boss-k-optional-source-'+o.key;check.dataset.source=o.key;check.checked=optionalKeys.has(o.key)&&!blocked.has(o.key);check.disabled=blocked.has(o.key)||active()||busy;if(check.disabled)optionalKeys.delete(o.key);
+   const counts=optionalSources(result,m?.K,m?.key,new Set([o.key]),blocked,speeds),choice=counts[0],p=optionalProbability(o),risk=o.padRisk;
+   span.textContent=label(o)+' · '+(p==null?'概率待核对':(p*100).toFixed(2)+'%')+' · '+(blocked.has(o.key)?(wishesReady?'目标/愿望清单保护':'愿望清单待核对'):!risk.ready?risk.reason||'原生条件待核对':choice?.expired?'活动已过期':(choice?.covered||0)+' K 预计不命中')+(risk.end?' · 截止 '+new Date(risk.end).toLocaleString('zh-CN'):'')+(risk.historyMs?' · 历史战斗 '+Math.round(risk.historyMs/1000)+'秒（非实测投球）':' · 未实测秒/K');
+   check.onchange=()=>{if(active()||busy||optionalProtected.has(o.key))return;if(check.checked)optionalKeys.add(o.key);else optionalKeys.delete(o.key);optionalCache=null;sources(source.value);refreshControls();};row.append(check,span);optionalList.append(row);
+  }
+  if(optionalHint)text(optionalHint,'四类逐个勾选，默认关闭。另开启前台自动垫刀后才发起；原生失败会继续投球，失联可能消耗下一 K，不能保证硬停。'+(!wishesReady?' 正在核对两份愿望清单。':''));
+ }
+ function optionalSelection(v=state()){
+  if(!optionalKeys.has(source.value)||!m||!sameFrame(frame,v))return null;
+  const {blocked}=optionalProtection(v);optionalProtected=blocked;
+  const key=JSON.stringify([m.K,m.key,source.value,[...optionalKeys],[...blocked],Math.floor(Date.now()/60000)]);if(optionalMemo?.result!==result||optionalMemo?.key!==key)optionalMemo={result,key,source:optionalSources(result,m.K,m.key,optionalKeys,blocked,speeds).find(o=>o.key===source.value)||null,route:null};return optionalMemo.source;
+ }
  function refreshControls(v=state()){
   const running=active();for(const t of Object.values(tabs))t.disabled=running;
   target.parentElement.hidden=running;target.disabled=busy||running;
   if(categoriesBox)categoriesBox.hidden=running||mode!=='pad'||target.value!=='group';
   manualField.hidden=running||mode!=='pad'||target.value!=='manual';advanced.hidden=running;
-  refresh.hidden=running;refresh.disabled=busy;stop.hidden=!running;
+  refresh.hidden=running;refresh.disabled=busy;stop.hidden=!running;if(optionalBox)optionalBox.hidden=running||!m||!(result?.options||[]).some(optionalKind);if(optionalExit){optionalExit.hidden=true;optionalExit.disabled=true;}if(optionalRun)optionalRun.disabled=running||busy;
   plan.hidden=!m;sourceRow.hidden=!m||running;source.disabled=busy||running;auto.hidden=true;readOnly.hidden=true;
   const exactTarget=m&&result?.options.find(o=>o.key===m.key);if(targetOptRow)targetOptRow.hidden=running||mode!=='target'||!autoSupported(exactTarget);
   if(targetOpt)targetOpt.disabled=running||busy||targetOptRow?.hidden;
@@ -138,6 +185,7 @@ function bind(doc){
   const phase=monitorState(m,v),gap=phase==='unknown'?'待核实':phase==='passed'?'已过点':Math.max(0,m.K-1-v.K)+' 次';
   text(gapEl,gap);
   if(running){
+   if(optionalWatch){text(planSource,optionalWatch.label);text(planNote,'仅观察用户手动开启的原生来源；预计安全至 K '+optionalWatch.until+'，失联无法保证停止。');const s=root.PCG_SAVE?.read?.();if(optionalExit&&v&&s&&(s.bossN??0)===v.K&&scope(s)===v.scope&&activeOptionalZone(s,optionalWatch.source)){optionalExit.hidden=false;optionalExit.disabled=false;optionalExit.dataset.source=optionalWatch.key;}return;}
    text(planSource,monitoring?'仅监测':autoTask?.sourceLabel||'核对垫刀来源');
    text(planNote,timing||(monitoring?'只读，不会自动推进或抓取。':'捕获垫刀来源后核对余量；目标前一 K 停止。'));
    return;
@@ -146,6 +194,7 @@ function bind(doc){
   if(!sameFrame(frame,v)||v.K!==result?.start||phase==='passed'){
    text(planSource,'待刷新');text(planNote,'实时 K 或游戏依据已变。刷新预测后再开始，不自动换 K。');return;
   }
+  renderOptional(v);const chosenOptional=optionalSelection(v);if(chosenOptional){const route=optionalMemo.route??=optionalRoute(result,m.K,m.key,optionalKeys,optionalProtected,speeds,chosenOptional.key);const canAuto=optionalRun?.checked===true&&capability?.optionalPad===true&&chosenOptional.covered>0;text(planSource,label(chosenOptional)+(canAuto?'（前台自动）':'（仅手动）'));text(planNote,(chosenOptional.covered?'预计连续 '+chosenOptional.covered+' 次不命中，至 K '+(result.start+chosenOptional.covered)+'。':'下一球预计命中或条件未核实，勿用此来源。')+(route.segments.length?' 建议手动路线：'+route.segments.map(x=>label(result.options.find(o=>o.key===x.key))+' K'+x.from+'–'+x.until).join(' → ')+(route.remaining?'；剩余 '+route.remaining+' K 无可核实代垫。':'。'):' 无安全代垫。')+(canAuto?' 前台自动垫刀在安全边界尝试原生退出并换已授权来源；失联可能继续。':' 不自动开始；手动原生进入后仅监测，失联可能消耗下一球。'));auto.hidden=!canAuto;auto.disabled=busy;text(auto,'开始前台自动垫刀');readOnly.hidden=false;text(readOnly,'监测手动来源');return;}
   const p=sourcePlan(result,m,v,source.value||'auto',capability,speeds),direct=p.direct;
   text(planSource,direct?'无需垫刀':p.current?(p.gap?'当前团闪':'当前团闪 · 原生立即退出'):p.source?label(p.source):'无可用垫刀来源');
   const proofReady=direct||capability?.verified&&(isRotom(p.source)?capability.rotom:capability.raid);
@@ -157,13 +206,13 @@ function bind(doc){
   const manualNote=mode==='target'&&exactTarget&&!autoSupported(exactTarget)?(exactTarget.roaming?' 普通游走仅自然遭遇，不会主动生成或代投。':' 此类别/构建尚无已核实的一次自动投球契约，到点后手动原生挑战。'):'';
   const routeNote=forecast&&forecast.segments.length>1?' 预计来源：'+forecast.segments.map(x=>label(result.options.find(o=>o.key===x.key))+' '+x.count+' K').join(' → ')+(forecast.remaining?'；还差 '+forecast.remaining+' K 待重新核实。':'。'):'';
 
-  text(planNote,!p.ok?p.reason:!proofReady?'正在核对当前游戏原生垫刀接口。':direct?(autoChosen?'已到目标前一 K，按已确认原生条件挑战此神兽一次。':'已到目标前一 K，无需再推进。')+manualNote:p.current&&!p.gap?'已到目标前一 K，立即原生退出当前团闪。'+(autoChosen?'核实后抓指定神兽一次。':'不再投球。')+manualNote:'只用已核实的洛托姆或每日团闪；'+(autoChosen?'到点核实后抓指定神兽一次。':'到点停止，不代投目标。')+(p.source&&p.source.capacity<p.gap?' 本来源预计最多推进 '+p.source.capacity+' K，提前捕获后会核对余量并换已授权的来源。':'')+routeNote+manualNote);
+  text(planNote,!p.ok?p.reason:!proofReady?'正在核对当前游戏原生垫刀接口。':direct?(autoChosen?'已到目标前一 K，按已确认原生条件挑战此神兽一次。':'已到目标前一 K，无需再推进。')+manualNote:p.current&&!p.gap?'已到目标前一 K，立即原生退出当前团闪。'+(autoChosen?'核实后抓指定神兽一次。':'不再投球。')+manualNote:'洛托姆/团闪仅持续前台监测停止，隐藏或失联可能继续投球；'+(autoChosen?'到点核实后抓指定神兽一次。':'到点停止，不代投目标。')+(p.source&&p.source.capacity<p.gap?' 本来源预计最多推进 '+p.source.capacity+' K，提前捕获后会核对余量并换已授权的来源。':'')+routeNote+(optionalRun?.checked&&optionalKeys.size?' 另已确认 '+optionalKeys.size+' 个额外来源，可用时在默认源后核对；失联风险相同。':'')+manualNote);
   auto.hidden=!p.ok||!proofReady||mode==='pad'&&direct;auto.disabled=busy;
   text(auto,mode==='target'&&direct?(autoChosen?'抓指定神兽（一次）':'查看原生挑战指引'):p.current&&!p.gap?(autoChosen?'原生退出并抓此神兽':'立即退出，保留目标 K'):recovered?'重新核对并继续':autoChosen?'开始垫刀，到点抓指定神兽':'开始垫刀，到点停止');
-  readOnly.hidden=false;
+  readOnly.hidden=false;text(readOnly,'仅监测');
  }
  function closePad(reason){
-  padActive=false;targetActive=false;autoTask=null;monitoring=false;root.clearInterval(padTimer);padTimer=null;sample=null;timing='';terminal=true;needsRefresh=true;hold(false);
+  padActive=false;targetActive=false;autoTask=null;monitoring=false;optionalWatch=null;root.clearInterval(padTimer);padTimer=null;sample=null;timing='';terminal=true;needsRefresh=true;hold(false);
   if(reason)text(monitor,reason);
   refreshControls();
  }
@@ -173,25 +222,26 @@ function bind(doc){
   if(sample&&K<m.K){timing=estimateTime(sample,K,m.K-1-K,Date.now());if(timing)text(planNote,timing);}
  }
  function arm(fields){
-  const task=autoTask,receipt=persist('pending',state()?.K);
-  if(!receipt){if(root.chrome?.storage?.local?.set){closePad('提交前未能确认恢复记录和原生 K，未发起操作');return;}padPoll('bossPadArm',fields);return;}
-  void receipt.then(ok=>{if(autoTask!==task)return;if(!sameFrame(task,state())||state().K!==sample?.K||doc.hidden||pool()?.identity?.()!==task.build){resumeWanted=false;void persist('uncertain');closePad('提交前账号、K、构建或页面状态变化，未发起操作。');return;}if(ok===false){resumeWanted=false;void persist('uncertain');closePad('垫刀恢复记录写入失败，未提交原生操作');return;}padPoll('bossPadArm',fields);});
+  const task=autoTask,optional=optionalKind(fields.source);if(optional){resumeWanted=false;const target=result?.options.find(o=>o.key===task?.key);fields={...fields,optional:true,consent:true,startK:state()?.K,startThrows:state()?.throws,stopK:state()?.K+fields.source.covered,targetKey:task?.key,protectedFoe:target?.foe??null};task.optionalArm=true;task.sourceStopK=fields.stopK;}else{task.optionalArm=false;task.sourceStopK=null;}const receipt=persist('pending',state()?.K);
+  if(!receipt){if(root.chrome?.storage?.local?.set){closePad('提交前未能确认恢复记录和原生 K，未发起操作');return;}padPoll(optional?'bossPadOptionalArm':'bossPadArm',fields);return;}
+  void receipt.then(ok=>{if(autoTask!==task)return;if(!sameFrame(task,state())||state().K!==sample?.K||doc.hidden||pool()?.identity?.()!==task.build){resumeWanted=false;void persist('uncertain');closePad('提交前账号、K、构建或页面状态变化，未发起操作。');return;}if(ok===false){resumeWanted=false;void persist('uncertain');closePad('垫刀恢复记录写入失败，未提交原生操作');return;}padPoll(optional?'bossPadOptionalArm':'bossPadArm',fields);});
  }
  function padPoll(command='bossPadPoll',fields={}){
   const r=root.PCG_NATIVE_NAVIGATION?.bossPad?.(command,fields);
   if(!r){resumeWanted=false;void persist('uncertain');closePad('原生自动停接口暂不可用，请立即手动核对当前团战。');return;}
   text(monitor,r.reason+(valid(r.K)?' · K='+r.K:''));
   progress(r.K);
-  if(['armed','reached','ended'].includes(r.phase)&&autoTask&&sample&&sameFrame(autoTask,state())&&r.K===state().K&&r.K>(sample.measuredK??sample.K)&&pool()?.identity?.()===autoTask.build){
+  if(['armed','reached','ended','optional-ended'].includes(r.phase)&&autoTask&&sample&&sameFrame(autoTask,state())&&r.K===state().K&&r.K>(sample.measuredK??sample.K)&&pool()?.identity?.()===autoTask.build){
    const now=Date.now(),elapsed=now-(sample.measuredAt??sample.at),count=r.K-(sample.measuredK??sample.K),key=autoTask.sourceKey,ms=elapsed/count;
    sample.measuredK=r.K;sample.measuredAt=now;
    if(key&&ms>=300&&ms<=300000){syncSpeed(state());speeds.set(key,speeds.has(key)?speeds.get(key)*.7+ms*.3:ms);}
   }
   if(['missed','uncertain','reached'].includes(r.phase))resumeWanted=false;
-  if(['armed','reached','ended','stopped','missed','uncertain'].includes(r.phase))void persist(r.phase,r.K);
+  if(['armed','reached','ended','optional-ended','stopped','missed','uncertain'].includes(r.phase))void persist(r.phase==='optional-ended'?'ended':r.phase,r.K);
   if(r.phase==='armed'){const first=!padActive;padActive=true;hold(true);text(stop,'停止垫刀');if(!padTimer)padTimer=root.setInterval(()=>padPoll(),100);if(first)refreshControls();}
   else if(r.phase==='reached'&&autoTask?.handoff){autoTask.parkNote=r.reason.includes('；')?r.reason.slice(r.reason.indexOf('；')):'';padActive=false;root.clearInterval(padTimer);padTimer=null;void finishTarget();}
   else if(r.phase==='unusable'&&autoTask?.chain&&autoTask.sourceKey){(autoTask.unavailable??=new Set()).add(autoTask.sourceKey);padActive=false;root.clearInterval(padTimer);padTimer=null;void chainNext(true);}
+  else if(r.phase==='optional-ended'&&autoTask?.chain){padActive=false;root.clearInterval(padTimer);padTimer=null;void chainNext();}
   else if(r.phase==='ended'&&autoTask?.chain){if(autoTask.sourceKey)(autoTask.unavailable??=new Set()).add(autoTask.sourceKey);padActive=false;root.clearInterval(padTimer);padTimer=null;void chainNext();}
   else {if(r.phase!=='stopped'&&!['reached','missed','uncertain'].includes(r.phase)){resumeWanted=false;void persist('uncertain',r.K);}closePad();}
  }
@@ -202,7 +252,7 @@ function bind(doc){
   const v=state();if(!r||!sameFrame(task,v)||pool()?.identity?.()!==task.build||v.K>=task.K||sample&&(unchanged?v.K!==sample.K:v.K<=sample.K)){resumeWanted=false;void persist('uncertain');closePad('账号、K 或原生回执未确认推进，已停止垫刀');return;}
   if(v.K===task.K-1){if(task.handoff)await finishTarget();else{resumeWanted=false;void persist('reached',v.K);closePad('已经到达预定 K 前一位，等待指定神兽');}return;}
   if(task.key!=='manual'&&!planAt(r,task.key,task.K)){resumeWanted=false;void persist('uncertain');closePad('指定 K 的目标概率已变化，暂停重新核对');return;}
-  const best=padCandidates(r,task.K,task.key,speeds).find(o=>!task.unavailable?.has(o.key)&&(!capability?.verified||(isRotom(o)?capability.rotom:capability.raid)));if(!best){resumeWanted=false;void persist('paused');closePad('暂无下一处已核实垫刀来源，保留原目标 K='+task.K+'，不自动切换其他玩法');return;}
+  const optional=task.optionalAllowed?.size&&optionalRun?.checked&&capability?.optionalPad===true?optionalSources(r,task.K,task.key,task.optionalAllowed,optionalProtection(v).blocked,speeds).filter(o=>o.covered>0&&!task.unavailable?.has(o.key)):[];const base=task.optionalOnly?null:padCandidates(r,task.K,task.key,speeds).find(o=>!task.unavailable?.has(o.key)&&(!capability?.verified||(isRotom(o)?capability.rotom:capability.raid)));const best=base||optional[0];if(!best){resumeWanted=false;void persist('paused');closePad('暂无下一处已核实垫刀来源，保留原目标 K='+task.K+'，不自动切换其他玩法');return;}
   task.sourceLabel=label(best);task.sourceKey=best.key;sample={K:v.K,at:Date.now()};timing='';
   arm({scope:v.scope,revision:v.revision,targetK:task.K,source:best});
  }
@@ -234,11 +284,11 @@ function bind(doc){
   const where=o.key.startsWith('raid:')?'每日团闪活动':o.id===493?'世界首领活动':o.megaZone?'超级团体战活动':o.chroma?'地图中的异色神兽挑战':'地图中的神兽区域';
   resumeWanted=false;void persist('reached',v.K);closePad('垫刀完成：下次首领投球是 K='+task.K+'。请前往原生'+where+'挑战「'+targetName+'」，不要先打其他首领。插件不代投，结果以入包为准。'+(task.parkNote||''));
  }
- function sources(){
+ function sources(preserve='auto'){
   source.replaceChildren();function option(key,title){const el=doc.createElement('option');el.value=key;el.textContent=title;source.append(el);}
   option('auto','自动推荐');if(state()?.raid)option('current','当前正在打的每日团闪');
   for(const o of padCandidates(result,m?.K,m?.key,speeds))option(o.key,label(o)+' · 预计可推进 '+o.covered+' K'+(o.msPerK?' · 实测 '+Math.round(o.msPerK/1000)+' 秒/K':''));
-  source.value='auto';sourceRow.hidden=!m;
+  const blocked=optionalKeys.size?optionalProtection().blocked:new Set();optionalProtected=blocked;for(const o of optionalSources(result,m?.K,m?.key,optionalKeys,blocked,speeds))option(o.key,label(o)+' · 可选，预计 '+o.covered+' K');source.value=[...source.options].some(o=>o.value===preserve)?preserve:'auto';sourceRow.hidden=!m;renderOptional();
  }
  function selectRow(row,key){
   const v=state();
@@ -295,8 +345,8 @@ function bind(doc){
    const rotom=r.options.find(o=>o.key==='rotom'),forms=r.options.filter(o=>o.key.startsWith('rotom:')&&o.eligible).length,daily=r.options.filter(o=>o.key.startsWith('raid:')).length;
    text(status,'当前概率预测未来 3000 次首领投球；已核实团闪 '+daily+' 场。洛托姆'+(!rotom?'待核实':rotom.onceUsed?'固定遭遇已完成':!rotom.unlocked?'章节未开放':rotom.night?'夜间候选':'等待夜间')+'，其他可用形态 '+forms+' 种。'+(r.masterBall?'游走神兽会优先用大师球。':'')+'类别基准仅供参考，以原生回执为准。');
    if(!internal){busy=false;needsRefresh=false;selectionRequired=false;renderTargets(previous?.key);render();if(previous&&sameFrame(previous,now)&&previous.build!==build){m=null;needsRefresh=true;selectionRequired=true;text(monitor,'游戏构建已变化，旧 K 不再使用，请手动选择目标。');}else if(previous&&sameFrame(previous,now)){if(previous.key===selectedKey()&&planAt(r,previous.key,previous.K))selectRow({K:previous.K},previous.key);else{m=previous;needsRefresh=true;selectionRequired=true;text(monitor,'原定 K 已变化或错过，请重新选择，不会自动换目标。');}}else recommend();
-    if(restored){recovered=restored;if(restored.phase==='target-caught'){targetComplete=true;m=previous;plannedLabel='已捕获指定神兽';terminal=true;needsRefresh=true;text(monitor,'上次指定神兽入包回执已核实；任务结束，不再投球。');}else if(restored.passed||restored.regressed||restored.throwsRegressed||restored.sourceChanged||!planAt(r,restored.key,restored.K)){m=previous;plannedLabel='已保留原定目标';terminal=true;needsRefresh=true;selectionRequired=true;text(monitor,restored.passed?'刷新后已越过原定 K='+restored.K+'，任务停止，不补发。':'原定 K 或来源依据改变，任务停止，请重新选择。');}
-     else{autoResume=resumableCheckpoint(restored,now,saved);if(autoResume&&restored.autoCapture===true&&targetOpt)targetOpt.checked=true;text(monitor,'已找回原定 K='+restored.K+'；上次状态 '+(['pending','uncertain','target-pending','target-armed'].includes(restored.phase)?'回执待核实':'已暂停或结束')+'，当前存档与 K 已重新核对，'+(autoResume?'原生回执及来源一致，正在恢复已授权任务。':'须手动继续，不自动重发。'));}}
+    if(restored){recovered=restored;if(restored.phase==='target-caught'){targetComplete=true;m=previous;plannedLabel='已捕获指定神兽';terminal=true;needsRefresh=true;text(monitor,'上次指定神兽入包回执已核实；任务结束，不再投球。');}else if(restored.passed||restored.regressed||restored.throwsRegressed||restored.sourceChanged||restored.optional===true&&(!valid(restored.sourceStopK)||now.K>restored.sourceStopK)||!planAt(r,restored.key,restored.K)){m=previous;plannedLabel='已保留原定目标';terminal=true;needsRefresh=true;selectionRequired=true;text(monitor,restored.passed?'刷新后已越过原定 K='+restored.K+'，任务停止，不补发。':restored.optional===true?'刷新后已越过额外来源安全区间或依据不明，请核对原生场次，不补发。':'原定 K 或来源依据改变，任务停止，请重新选择。');}
+     else{autoResume=restored.optional!==true&&resumableCheckpoint(restored,now,saved);if(autoResume&&restored.autoCapture===true&&targetOpt)targetOpt.checked=true;text(monitor,'已找回原定 K='+restored.K+'；'+(restored.optional===true?'额外来源刷新前可能仍在原生战斗，请先核对当前 K 和来源，不重复进入。':'')+'上次状态 '+(['pending','uncertain','target-pending','target-armed'].includes(restored.phase)?'回执待核实':'已暂停或结束')+'，当前存档与 K 已重新核对，'+(autoResume?'原生回执及来源一致，正在恢复已授权任务。':'须手动继续，不自动重发。'));}}
     if(!target.value&&!restored){text(monitor,mode==='target'&&!targetOptions(r,mode).length?'暂无已核实的具体神兽，可查看单独垫刀。':'请选择目标。仅查看不会开始抓取。');}}
    return result;
   }catch(e){if(serial===generation){result=null;frame=null;selectionRequired=false;if(!internal){const now=state();if(previous&&sameFrame(previous,now)){m=previous;needsRefresh=true;}else{m=null;drafts.target=drafts.pad=null;renderTargets();}render();text(monitor,'预测未核实：'+String(e?.message||e)+(m?' · 已保留原定 K，恢复后重新核对。':''));}}}finally{reader?.close();if(readSession?.reader===reader)readSession=null;busy=false;refresh.disabled=false;target.disabled=active();refreshControls();if(autoResume&&visible()&&recovered===restored&&sameFrame(m,state())&&state().K===v.K){const latest=await root.chrome.storage.local.get([checkpointKey(v.scope)]).catch(()=>null);const stored=latest?.[checkpointKey(v.scope)];if(!stored||stored.at!==restored.at||stored.phase!==restored.phase||stored.resume!==true||stored.expiresAt!==restored.expiresAt||stored.K!==restored.K||stored.key!==restored.key||recovered!==restored||active()||!visible()||!sameFrame(m,state())||state().K!==v.K||pool()?.identity?.()!==restored.build)return;const latestState=state(),latestSave=root.PCG_SAVE?.parse?.(root.PCG_SAVE?.raw?.(true));if(!resumableCheckpoint(readCheckpoint(stored,latestState,restored.build),latestState,latestSave))return;if(restored.phase==='ended'&&restored.sourceKey&&v.K<m.K-1){const allowed=padCandidates(result,m.K,m.key,speeds).find(o=>o.key!==restored.sourceKey&&!(restored.unavailable||[]).includes(o.key)&&(!capability?.verified||(isRotom(o)?capability.rotom:capability.raid)));if(!allowed){text(monitor,'已核实提前捕获，但暂无其他来源，请等待或手动选择。');return;}source.value=allowed.key;}start(true);}}
@@ -309,11 +359,13 @@ function bind(doc){
   }else if(frame&&!liveBuild&&!busy&&!autoTask&&!padActive){
    result=null;frame=null;capability=null;selectionRequired=false;needsRefresh=true;monitoring=false;render();text(monitor,'当前构建暂待核实，原定 K 保留，重新核对后再开始。');
   }
+  if(padActive&&autoTask?.optionalArm&&optionalProtection(v).blocked.has(autoTask.sourceKey)){resumeWanted=false;autoTask.chain=false;if(optionalRun)optionalRun.checked=false;padPoll('bossPadCancel');return;}
   if(m&&terminal&&!targetComplete&&sameFrame(m,v)){
    if(v.K>=m.K){text(monitor,'已越过原定 K='+m.K+'，可能已被其他首领、定点或游走遭遇消耗；任务停止，不补发。');}
    else if(v.K===m.K-1&&!v.raid){const s=root.PCG_SAVE?.read?.(),b=s?.adv?.battle;if(s&&scope(s)===m.scope&&(s.bossN??0)===v.K&&(b?.roam||b?.kind==='static')){const foe=b.enemies?.[0]?.id;if(b.roam&&m.key==='roam:'+foe)text(monitor,'已自然遇到指定游走目标，下一球 K='+m.K+'，请在原生战斗完成捕获；插件不会代投。');else text(monitor,'已到 K='+m.K+' 前一位；当前定点/游走遭遇可能消耗这球，请立即手动暂停或离开。插件不会改写游戏暂停状态。');}}
   }
-  if(m&&monitoring){
+  if(m&&monitoring&&optionalWatch){const w=optionalWatch,s=root.PCG_SAVE?.read?.();if(!sameFrame(m,v)||pool()?.identity?.()!==m.build||v.K<w.start||v.K>=m.K){closePad('账号或 K 已变化，停止仅监测任务；请核对是否消耗保护 K。');}else if(v.K>=w.until){const route=w.next?('；下一处手选来源 '+w.next):'；无安全替代请停手';text(monitor,'已到预计安全边界 K='+w.until+'，请立即原生退出，不要继续投球'+route+'。');}else if(s&&(s.bossN??0)===v.K&&scope(s)===v.scope&&activeOptionalZone(s,w.source))text(monitor,'已在原生'+w.label+'；当前 K='+v.K+'，预计仅安全至 K='+w.until+'，勿离开前台。');else text(monitor,'请手动进入'+w.label+'的原生捕获场，插件不会代出发。');}
+  else if(m&&monitoring){
    const phase=monitorState(m,v);
    if(phase==='unknown')text(monitor,'现场待核实，只读监测暂不可用');
    else if(phase==='passed')closePad('已经过预定 K='+m.K+'，已停止监测，请重新预测。');
@@ -350,20 +402,22 @@ function bind(doc){
   const v=state();if(active()||busy||terminal||needsRefresh||!m||!sameFrame(frame,v)||v.K!==result?.start||!planAt(result,m.key,m.K)){text(monitor,'请先刷新预测，再明确选择目标 K。');return;}
   if(root.PCG_UPDATE_UI?.riskAccepted?.()===false){text(monitor,'请先确认版本使用风险');return;}
   if(root.PCG_OFFLINE_TRANSITION_ALLOWED?.()===false){text(monitor,'现有自动操作运行中，不能同时垫刀。');return;}
-  const p=sourcePlan(result,m,v,source.value||'auto',capability,speeds),handoff=mode==='target'&&exact(m.key);
+  const selected=optionalSelection(v),optionalAuthorized=optionalRun?.checked===true&&capability?.optionalPad===true;if(selected&&(!optionalAuthorized||!selected.covered)){text(monitor,'需明确开启前台自动并核实该来源预计不命中，未出发。');return;}
+  const p=selected?{ok:true,source:selected,gap:m.K-1-v.K}:sourcePlan(result,m,v,source.value||'auto',capability,speeds),handoff=mode==='target'&&exact(m.key);
   if(!p.ok){text(monitor,p.reason);return;}
-  const proof=prepare();if(!p.direct&&(!proof?.verified||!(isRotom(p.source)?proof.rotom:proof.raid))){text(monitor,'原生垫刀规则尚在核实，请等待后再开始。');return;}
-  resumeWanted=true;resumeUntil=autoRestore===true?recovered.expiresAt:Date.now()+checkpointTTL;autoTask={...m,chain:true,handoff,autoCapture:handoff&&targetOpt?.checked===true&&capability?.target===true,unavailable:new Set(recovered?.unavailable||[]),sourceKey:p.source?.key||currentRaidKey(v)||null,sourceLabel:p.direct?'无需垫刀':p.current?'当前团闪':label(p.source)};sample={K:v.K,at:Date.now()};timing='';text(stop,'停止垫刀');refreshControls(v);
+  const proof=prepare();if(!p.direct&&(!proof?.verified||!(selected?proof.optionalPad:isRotom(p.source)?proof.rotom:proof.raid))){text(monitor,'原生垫刀规则尚在核实，请等待后再开始。');return;}
+  resumeWanted=!selected;resumeUntil=autoRestore===true?recovered.expiresAt:Date.now()+checkpointTTL;autoTask={...m,chain:true,handoff,optionalAllowed:optionalAuthorized?new Set(optionalKeys):new Set(),optionalOnly:!!selected,autoCapture:handoff&&targetOpt?.checked===true&&capability?.target===true,unavailable:new Set(recovered?.unavailable||[]),sourceKey:p.source?.key||currentRaidKey(v)||null,sourceLabel:p.direct?'无需垫刀':p.current?'当前团闪':label(p.source)};sample={K:v.K,at:Date.now()};timing='';text(stop,'停止垫刀');refreshControls(v);
   if(p.direct){resumeWanted=false;if(handoff){hold(true);void finishTarget();}else{void persist('reached',v.K);closePad('已到预定 K 前一位，不需要垫刀，直接核对目标。');}return;}
   recovered=null;hold(true);arm({scope:v.scope,revision:v.revision,targetK:m.K,...(p.source?{source:p.source}:{})});
  }
- if(targetOpt)targetOpt.onchange=()=>refreshControls();
+ if(targetOpt)targetOpt.onchange=()=>refreshControls();if(optionalRun)optionalRun.onchange=()=>refreshControls();if(optionalBox)optionalBox.ontoggle=()=>{if(optionalBox.open){optionalCache=null;renderOptional();}};
  refresh.onclick=()=>void load();target.onchange=()=>{if(active()||busy)return;page=0;render();recommend();};source.onchange=()=>refreshControls();prev.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};
  manualSet.onclick=()=>{const K=Number(manual.value),row=planAt(result,'manual',K);if(row)selectRow(row,'manual');else text(monitor,'请输入当前 K 后、未来 3000 次范围内的整数 K。');};
- auto.onclick=start;readOnly.onclick=()=>{if(active()||busy||terminal||needsRefresh||!m||monitorState(m,state())==='unknown'||monitorState(m,state())==='passed')return;monitoring=true;text(stop,'停止监测');tick();};
+ auto.onclick=start;readOnly.onclick=()=>{const v=state();if(active()||busy||terminal||needsRefresh||!m||monitorState(m,v)==='unknown'||monitorState(m,v)==='passed')return;const o=optionalSelection(v);if(o){if(!o.covered){text(monitor,'该来源下一球可能命中，或原生条件未核实；不会开始监测。');return;}const route=optionalRoute(result,m.K,m.key,optionalKeys,optionalProtected,speeds,o.key);optionalWatch={key:o.key,source:o,label:label(o),start:v.K,until:v.K+o.covered,next:route.segments[1]?label(result.options.find(x=>x.key===route.segments[1].key)):null};}monitoring=true;text(stop,'停止监测');tick();};
+ if(optionalExit)optionalExit.onclick=()=>{const v=state(),w=optionalWatch;if(!w||!sameFrame(m,v)||doc.hidden||optionalExit.disabled)return;optionalExit.disabled=true;const r=root.PCG_NATIVE_NAVIGATION?.bossPad?.('bossPadOptionalExit',{scope:v.scope,revision:v.revision,K:v.K,throws:v.throws,source:w.source,consent:true});if(r?.phase==='optional-left'){closePad(r.reason+'；刷新后重新选择安全来源。');}else if(r?.phase==='uncertain'){closePad('退出回执未知，不重复提交；请核对原生状态。');}else{text(monitor,r?.reason||'当前无可核实原生退出窗口，请手动核对。');}};
  stop.onclick=()=>{resumeWanted=false;resumeOnVisible=false;if(targetActive){targetPoll('bossPadTargetCancel');return;}void persist('stopped');recovered=null;if(padActive){autoTask=null;padPoll('bossPadCancel');return;}generation++;closePad('已停止任务');};
  for(const [key,t] of Object.entries(tabs))t.onclick=()=>show(key);
- timer=root.setInterval(tick,1000);doc.addEventListener?.('visibilitychange',()=>{if(targetActive&&doc.hidden){targetPoll('bossPadTargetCancel');}else if(padActive&&doc.hidden){if(autoTask){autoTask.chain=false;resumeOnVisible=true;}padPoll();}else if(autoTask&&doc.hidden){resumeWanted=false;void persist('uncertain');generation++;closePad('窗口隐藏，已停止选择下一场');}});
+ timer=root.setInterval(tick,1000);doc.addEventListener?.('visibilitychange',()=>{if(optionalWatch&&doc.hidden){closePad('窗口隐藏，已解除手动来源监测。原生可能继续投球，请立即核对。');}else if(targetActive&&doc.hidden){targetPoll('bossPadTargetCancel');}else if(padActive&&doc.hidden){if(autoTask){autoTask.chain=false;resumeOnVisible=true;}padPoll();}else if(autoTask&&doc.hidden){resumeWanted=false;void persist('uncertain');generation++;closePad('窗口隐藏，已停止选择下一场');}});
  root.addEventListener?.('pagehide',()=>{readSession?.reader.close();readInterrupted=null;readSession=null;if(targetActive){targetPoll('bossPadTargetCancel');}else if(padActive){void persist('paused');autoTask=null;padPoll('bossPadCancel');}else if(autoTask){void persist('paused');closePad();}else closePad();root.clearInterval(timer);root.clearInterval(padTimer);m=null;generation++;},{once:true});
  renderTargets();render();refreshControls();
  // 仅在玩家打开神兽页时核对旧记录，绝不写回旧授权或调用旧执行器。
@@ -382,6 +436,6 @@ function bind(doc){
  if(!outer.hidden)root.PCG_BOSS_K_UI.open();
  return true;
 }
-const api={checkpointKey,readCheckpoint,resumableCheckpoint,hit,matchRows,groupKey,raidPityPreview,padRoutePreview,padCandidates,monitorState,currentRaidKey,targetOptions,planAt,sourcePlan,estimateTime,bind};
+const api={checkpointKey,readCheckpoint,resumableCheckpoint,hit,matchRows,groupKey,raidPityPreview,padRoutePreview,padCandidates,optionalProbability,optionalSources,optionalRoute,activeOptionalZone,monitorState,currentRaidKey,targetOptions,planAt,sourcePlan,estimateTime,bind};
 if(typeof module==='object'&&module.exports)module.exports=api;else if(!bind(root.document)){const t=root.setInterval(()=>{if(bind(root.document))root.clearInterval(t);},500);root.setTimeout(()=>root.clearInterval(t),10000);}
 })(typeof window!=='undefined'?window:globalThis);

@@ -208,3 +208,24 @@ test('HUD队首未进图且原K经过，不能静默更换同形态K或开启下
  assert.equal(get('auto-track').checked,false,get('track').innerHTML);assert.equal(data[key].roadQueue.length,2);assert.equal(data[key].roadQueueRunning,false);
  assert.equal(data[key].reservation.K,200);assert.equal(data[key].reservation.queueExact,true);assert.deepEqual(h.actions,[]);
 });
+
+test('任意安全兜底轮换真实已获野遇家族，稀有先行，绝不放宽满族、随机、脱球或需果',()=>{
+ const {c,P,S,base,K,row,odds,inv,full,bad,fruit}=wishFixture();
+ const rare=Object.keys(c.PC_ENCOUNTER_DATA.tiers).map(Number).find(id=>c.PC_ENCOUNTER_DATA.tiers[id]==='rare'&&c.PC_DATA[id]&&id!==1&&id!==25);
+ const common=Object.keys(c.PC_ENCOUNTER_DATA.tiers).map(Number).find(id=>c.PC_ENCOUNTER_DATA.tiers[id]==='common'&&c.PC_DATA[id]&&id!==1&&id!==rare);
+ const candidates=[row(common),row(rare)],pick=(s=S)=>P.fallbackRow(candidates,base,K,s,odds,{rotate:true},inv)?.id;
+ assert.ok(rare&&common);assert.equal(pick(),rare);
+ const s={...S,wildN:100,mons:[{uid:'native-receipt',id:rare,shiny:true,wk:90}]};
+ assert.equal(pick(s),common);full.add(common);assert.equal(pick(s),rare);
+ bad.add(rare);assert.equal(pick(s),undefined);bad.clear();fruit.add(rare);assert.equal(pick(s),undefined);
+});
+test('幼崽、提醒和特殊来源仅选择/展示，固定目标与消耗授权不改变',()=>{
+ const {P,S,base,K,row,odds,inv}=wishFixture();
+ const rows=[row(2),row(1)];inv.roadFamily=()=>({owned:0,remaining:2});
+ assert.equal(P.autoRows(rows,base,inv,{young:true})[0].id,1);
+ assert.equal(P.reminderDue(180,200,20,null),true);assert.equal(P.reminderDue(180,200,0,null),false);
+ assert.equal(P.reminderDue(180,200,20,200),false);assert.equal(P.reminderDue(201,200,20,null),false);
+ const text=P.readOnlyHints({...S,adv:{...S.adv,gifts:{'rotom-tv':true},node:0,nodes:[{special:true,specialPoolHint:[25]},{special:true,event:true,specialPoolHint:[1]}]}});
+ assert.equal(text.length,7);assert.match(text[0],/已解锁/);assert.match(text[1],/需先捕获普通洛托姆/);assert.match(text[6],/仅来源提示/);
+ assert.equal(P.planNext({save:S,base,scan:{merged:[{gap:100,tier:0}]},odds,track:{id:2,K,manual:true,fixedTarget:true},routingFor:()=>({species:rows}),nearFilter:{young:true,rotate:true}}).next.gap,100);
+});

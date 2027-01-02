@@ -141,6 +141,10 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-boss-target-world.cjs $g --shiny --weak
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --shiny --weak --separate-team
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --cross --shiny --no-poll --separate-team
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-boss-target-world.cjs $g --forecast
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-boss-target-world.cjs $g --shiny --forecast
@@ -191,6 +195,72 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-boss-target-world.cjs $g --cross --shiny --no-poll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-padding-choice-native.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-family-stock.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-nursery-nurse.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-nursery-nurse.cjs $g --shiny --full
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-nursery-nurse.cjs $g --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --multi
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --cross
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --elite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --elite --weak
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --hidden
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --multi --hidden-after
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --save-fail
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --cross --forecast
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-auto.cjs $g --cross --elite --forecast
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-mega.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-mega.cjs $g --shiny
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-mega.cjs $g --cross --forecast
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-world.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-world.cjs $g --shiny
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-world.cjs $g --shiny --weak
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-world.cjs $g --expired
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-auto-world.cjs $g --cross --shiny --forecast
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-chain.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-manual-exit.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome native candy trusted action verification
+        if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' }}
+        run: |
+          $env:PYTHONUTF8='1'
+          $env:PYTHONIOENCODING='utf-8'
+          $g=Join-Path $env:ROCKET_FIXTURES 'app.f69a4c4cb9.js'
+          $b=$env:ROCKET_BASELINE
+          $o=Join-Path $env:GITHUB_WORKSPACE 'validation-evidence'
+          New-Item -ItemType Directory -Path $o -Force | Out-Null
+          $env:PCG_HISTORY_MODE='candy-ui-panel'
+          foreach($layout in @('batch','pause','fault')) {
+            $env:PCG_HISTORY_SPEED_LAYOUT=$layout
+            node --experimental-websocket scripts/verify-history-road-chrome.cjs (Join-Path $env:ROCKET_FIXTURES 'boot.js') (Join-Path $env:ROCKET_FIXTURES 'vendor-supabase.8596965fe9.js') $g | Tee-Object "$o/candy-panel-$layout.log"
+            if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          }
+          Remove-Item Env:PCG_HISTORY_MODE,Env:PCG_HISTORY_SPEED_LAYOUT
       - name: Chrome functional and visual acceptance
         if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' }}
         run: |
@@ -212,6 +282,8 @@ jobs:
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           python -X utf8 scripts/verify-today-fete-chrome.py "$o/fete" --chrome $c
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-road-last-options-chrome.py $c "$o/road-options"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 scripts/verify-road-target-layout.py $c "$o/road"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           python -X utf8 scripts/verify-shell-layout-chrome.py $c "$o/shell"
@@ -226,19 +298,27 @@ jobs:
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           python -X utf8 scripts/verify-boss-multi-chrome.py $c "$o/boss-multi"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          if (!(Test-Path "$o/nursery-native.jsonl")) { node scripts/verify-nursery-640-future.cjs $g | Tee-Object "$o/nursery-native.jsonl"; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
           python -X utf8 scripts/verify-nursery-parity-ui.py "$o/nursery-native.jsonl" $c "$o/nursery-parity"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-nursery-nurse-chrome.py $c "$o/nursery-nurse"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 scripts/verify-nursery-temp-chrome.py $c "$o/nursery-temp"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          if (!(Test-Path "$o/nursery-spiky-shiny.json")) { node scripts/verify-nursery-spiky.cjs $g --shiny | Tee-Object "$o/nursery-spiky-shiny.json"; if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE } }
           python -X utf8 scripts/verify-nursery-spiky-chrome.py "$o/nursery-spiky-shiny.json" $c "$o/nursery-spiky"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
-          $env:PCG_HISTORY_MODE='candy-ui-panel'
-          foreach($layout in @('batch','pause','fault')) {
-            $env:PCG_HISTORY_SPEED_LAYOUT=$layout
-            node --experimental-websocket scripts/verify-history-road-chrome.cjs (Join-Path $env:ROCKET_FIXTURES 'boot.js') (Join-Path $env:ROCKET_FIXTURES 'vendor-supabase.8596965fe9.js') $g | Tee-Object "$o/candy-panel-$layout.log"
-            if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
-          }
-          Remove-Item Env:PCG_HISTORY_MODE,Env:PCG_HISTORY_SPEED_LAYOUT
+      - name: Chrome MV3 coordination, upgrade and soak
+        if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' }}
+        run: |
+          $env:PYTHONUTF8='1'
+          $env:PYTHONIOENCODING='utf-8'
+          $g=Join-Path $env:ROCKET_FIXTURES 'app.f69a4c4cb9.js'
+          $b=$env:ROCKET_BASELINE
+          $o=Join-Path $env:GITHUB_WORKSPACE 'validation-evidence'
+          New-Item -ItemType Directory -Path $o -Force | Out-Null
+          node scripts/browser-smoke.cjs --boss-optional
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/browser-smoke.cjs --boss-recovery
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           node scripts/browser-smoke.cjs --coordination
