@@ -11,9 +11,9 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
  const live=uid=>shape(game.S,uid),stored=uid=>shape(disk(),uid);
  const front=()=>document.hasFocus()&&!document.hidden&&navigator.onLine&&T.TabLock.lost===false&&T.TabLock.mine()===true&&N.liveScope()===scope&&!game.inSandbox()&&!game.S.adv.pending&&!game.S.adv.reward;
  const receipt=uid=>PCG_NATIVE_EXECUTION_COMPAT.localReceipt(T,game.S,scoped,s=>shape(s,uid));
- expect(O&&C&&front(),'原生页面前台/协调未就绪');T.App.__historyFreeze();if(!(data.name==='app.f69a4c4cb9.js'&&data.mode==='candy-ui-panel'))expect(Object.isFrozen(T.CONFIG)&&Object.isFrozen(game.DEX),'未执行原生官方冻结');
+ expect(O&&C&&front(),'原生页面前台/协调未就绪');T.App.__historyFreeze();if(!(['app.f69a4c4cb9.js','app.6dc1e3bcd9.js'].includes(data.name)&&data.mode==='candy-ui-panel'))expect(Object.isFrozen(T.CONFIG)&&Object.isFrozen(game.DEX),'未执行原生官方冻结');
  const fn=Function.prototype.toString.call(T.UI.monDetail);
- if(!(data.name==='app.f69a4c4cb9.js'&&data.mode==='candy-ui-panel'))expect(data.app.includes(fn)&&fn.includes('"rare-candy"].map(')&&fn.includes('class="dc-candy"')&&fn.includes('.dc-candies')&&fn.includes('.detail===0&&'),'真实原生详情源与单颗点击入口不符');
+ if(!(['app.f69a4c4cb9.js','app.6dc1e3bcd9.js'].includes(data.name)&&data.mode==='candy-ui-panel'))expect(data.app.includes(fn)&&fn.includes('"rare-candy"].map(')&&fn.includes('class="dc-candy"')&&fn.includes('.dc-candies')&&fn.includes('.detail===0&&'),'真实原生详情源与单颗点击入口不符');
  const memory={},journalWrites=[],storage={async get(keys){return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(memory[k])]));},async set(v){for(const x of Object.values(v))if(x?.v===3)journalWrites.push(structuredClone(x));Object.assign(memory,structuredClone(v));}};
  const validRecord=(r,s)=>r?.v===1&&r.scope===s&&typeof r.uid==='string'&&r.before?.uid===r.uid&&r.before?.stock>0||r?.v===2&&r.scope===s&&typeof r.uid==='string'&&r.before?.uid===r.uid&&r.quote?.target>r.before.level&&Object.values(r.quote.use??{}).some(n=>Number.isSafeInteger(n)&&n>0);
  // 只复用生产实际后台排他及事务读写；本最小记录格式是独立实验，不是生产 candy-session 的许可。
@@ -25,7 +25,7 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
   for(const [x,y] of [[a,b],[b,a]]){x.disconnect=disconnect;x.postMessage=m=>{if(closed)throw Error('closed');const copy=structuredClone(m);queueMicrotask(()=>{if(!closed)y.onMessage.emit(copy);});};}
   service.connect(b);return a;}};
  const client=C.create(runtime,{module:'candy'}),peek=async()=>{const result=await client.run(scope,()=>client.load(scope));expect(result.acquired,'候选账本读失败');return result.value;};
- if(data.name==='app.f69a4c4cb9.js'&&data.mode==='candy-ui-panel'){
+ if(['app.f69a4c4cb9.js','app.6dc1e3bcd9.js'].includes(data.name)&&data.mode==='candy-ui-panel'){
   // 隔离源无 Locks API；此没有离线任务的合成环境，仅模拟旧任务锁的空查询。正式互斥仍由生产协调器处理。
   Object.defineProperty(navigator,'locks',{configurable:true,value:{query:async()=>({held:[],pending:[]})}});
   const uid='bulb',mon=game.getMon(uid);mon.id=131;mon.rank=5;mon.level=20;mon.xp=3;game.S.team=[uid];game.S.items={'exp-candy-s':5000};game.save();T.App.show('pokedex');

@@ -585,6 +585,7 @@
               <label><input type="checkbox" id="pc-boss-k-optional-run"> 前台自动垫刀（失联可能继续投球）</label>
               <div id="pc-boss-k-optional-list" class="pc-boss-optional-list"></div>
             </details>
+            <div id="pc-boss-k-pace-row" class="pc-boss-actions" hidden><button type="button" id="pc-boss-k-pace">试算垫刀速度（只读）</button><small id="pc-boss-k-pace-note" class="pc-auto-help" role="status"></small></div>
             <p id="pc-boss-k-monitor" class="pc-boss-monitor" role="status"></p>
             <div class="pc-boss-actions">
               <button type="button" id="pc-boss-k-auto-stop" class="pc-boss-primary" hidden>开始垫刀</button>

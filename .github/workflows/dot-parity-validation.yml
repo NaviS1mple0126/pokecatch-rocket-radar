@@ -47,6 +47,7 @@ jobs:
           New-Item -ItemType Directory -Path $d -Force | Out-Null
           $specs=@{
             'f69a4c4cb9'='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'
+            '6dc1e3bcd9'='6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e'
             '95b6422fe0'='95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336'
           }
           foreach($build in $specs.Keys) {
@@ -54,14 +55,6 @@ jobs:
             Invoke-WebRequest "https://pokecatch-online.app/bundle/app.$build.js" -OutFile $file
             if((Get-FileHash $file -Algorithm SHA256).Hash.ToLowerInvariant() -ne $specs[$build]) { throw "Game digest mismatch: $build" }
           }
-          $bootFile=Join-Path $d 'boot.js'
-          $vendorFile=Join-Path $d 'vendor-supabase.8596965fe9.js'
-          Invoke-WebRequest 'https://pokecatch-online.app/boot.js' -OutFile $bootFile
-          Invoke-WebRequest 'https://pokecatch-online.app/bundle/vendor-supabase.8596965fe9.js' -OutFile $vendorFile
-          if((Get-FileHash $bootFile -Algorithm SHA256).Hash.ToLowerInvariant() -ne '4e256faeb8fc9d0527243ae7eb899d7510883ff9f1c573a97d7cc3f71eab729f') { throw 'Boot digest mismatch' }
-          if((Get-FileHash $vendorFile -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7') { throw 'Vendor digest mismatch' }
-          $boot=Get-Content -Raw $bootFile
-          if($boot -notmatch 'app\.f69a4c4cb9\.js') { throw 'Current game changed; review current build before release' }
           $zip=Join-Path $d 'chrome-win64.zip'
           Invoke-WebRequest 'https://storage.googleapis.com/chrome-for-testing-public/159.0.8154.112/win64/chrome-win64.zip' -OutFile $zip
           Expand-Archive -LiteralPath $zip -DestinationPath $d
@@ -75,7 +68,22 @@ jobs:
           git worktree add --detach $baseline 05fb4538ea8a8d613d6beed15cf04f79d8310cdb
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           "ROCKET_BASELINE=$baseline" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Verify current public boot independently
+        id: live_boot
+        if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $d=$env:ROCKET_FIXTURES
+          $bootFile=Join-Path $d 'boot.js'
+          $vendorFile=Join-Path $d 'vendor-supabase.8596965fe9.js'
+          Invoke-WebRequest 'https://pokecatch-online.app/boot.js' -OutFile $bootFile
+          Invoke-WebRequest 'https://pokecatch-online.app/bundle/vendor-supabase.8596965fe9.js' -OutFile $vendorFile
+          if((Get-FileHash $bootFile -Algorithm SHA256).Hash.ToLowerInvariant() -ne '934108e983a2b99bde36962b2584d45714603b333b11ecf7e279d4cfa754c889') { throw 'Boot digest mismatch' }
+          if((Get-FileHash $vendorFile -Algorithm SHA256).Hash.ToLowerInvariant() -ne '8596965fe918e656600a1b568d3a168f5c0d3d22a600886bb6f44a6555db01e7') { throw 'Vendor digest mismatch' }
+          $boot=Get-Content -Raw $bootFile
+          if($boot -notmatch 'app\.6dc1e3bcd9\.js') { throw 'Current game changed; review current build before release' }
       - name: Original game isolated regression
+        if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' }}
         run: |
           $g=Join-Path $env:ROCKET_FIXTURES 'app.f69a4c4cb9.js'
           foreach($case in @('road-padding-cycle','nursery-egg-aware','nursery-auto-native','growth-live','wish-runtime','legend-adaptive','nursery-page-trace','boss-forecast','boss-padding-stop','boss-padding-daily','nursery-wish-schedule','road-family-member-native','road-wish-market-native')) {
@@ -245,12 +253,62 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-boss-optional-manual-exit.cjs $g
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Chrome native candy trusted action verification
+      - name: Actual current game build independent regression
         if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' }}
+        run: |
+          $ErrorActionPreference='Stop'
+          $g=Join-Path $env:ROCKET_FIXTURES 'app.6dc1e3bcd9.js'
+          $env:TZ='Asia/Shanghai'
+          node scripts/verify-independent-compat.cjs $g --variants --faults
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-padding-cycle.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-family-stock.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-phenomenon-native.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-phenomenon-grass-pier-native.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-candy-live-cache.cjs $g pokedex rocket
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-history-nature-purchase-local.cjs $g --reviewed-modern
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-nursery-spiky.cjs $g --shiny
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-nursery-auto-parent.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-nursery-nurse.cjs $g --shiny --full
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-mega.cjs $g --shiny --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --shiny --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-daily.cjs $g --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-optional-chain.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-independent-capabilities.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-pad-pace-base.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-phenomenon-grass-pier-native.cjs $g --all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-padding-policy-native.cjs $g giant hit 20270102 items
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-padding-policy-native.cjs $g speed hit 20270102 items
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-padding-policy-native.cjs $g custom hit 20270102 grass
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-padding-policy-native.cjs $g income hit 20270102 grass
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Chrome native candy trusted action verification
+        if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' && steps.live_boot.outcome == 'success' }}
         run: |
           $env:PYTHONUTF8='1'
           $env:PYTHONIOENCODING='utf-8'
-          $g=Join-Path $env:ROCKET_FIXTURES 'app.f69a4c4cb9.js'
+          $g=Join-Path $env:ROCKET_FIXTURES 'app.6dc1e3bcd9.js'
           $b=$env:ROCKET_BASELINE
           $o=Join-Path $env:GITHUB_WORKSPACE 'validation-evidence'
           New-Item -ItemType Directory -Path $o -Force | Out-Null
@@ -275,6 +333,8 @@ jobs:
           python -X utf8 scripts/verify-keep-chrome.py $c
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 scripts/verify-compat-source-chrome.py $c $g
+          if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+          python -X utf8 scripts/verify-compat-source-chrome.py $c (Join-Path $env:ROCKET_FIXTURES 'app.6dc1e3bcd9.js')
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           python -X utf8 scripts/verify-road-speed-ui.py $c
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}

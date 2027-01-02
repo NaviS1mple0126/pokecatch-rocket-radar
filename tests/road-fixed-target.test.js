@@ -221,7 +221,8 @@ test('指定精灵按路闪来源而非全图鉴搜索，名称、编号、旧�
  assert.equal(h.reads.length,0);assert.equal(h.remembered(),0);
  h.api.restore(null,[249,682,377,479],648);assert.deepEqual([...h.api.recent],[682,479]);assert.equal(h.api.savedQuery,null);
  assert.ok(c.PCG_DEX_OVERVIEW.exactLookup({id:479,mode:'shiny',regionLocked:true},h.scope)?.regionLocked);
- assert.ok(c.PCG_ENCOUNTERS.hasRoadSource(47901));assert.ok(!c.PCG_ENCOUNTERS.hasRoadSource(66604));
+ assert.ok(c.PCG_ENCOUNTERS.hasRoadSource(47901));assert.ok(!c.PCG_ENCOUNTERS.hasRoadSource(66604));assert.ok(!c.PCG_ENCOUNTERS.hasRoadSource(66613));
+ assert.equal(c.PCG_DEX_OVERVIEW.exactLookup({id:66604,mode:'shiny'},h.scope),null);assert.equal(c.PCG_DEX_OVERVIEW.exactLookup({id:66613,mode:'shiny'},h.scope),null);
  assert.equal(c.PCG_ROAD_DISPLAY_PLAN.createFixedSearch()({record:{id:249,scope:h.scope,fixedTarget:true,needsNext:true},scope:h.scope}),null);
 });
 

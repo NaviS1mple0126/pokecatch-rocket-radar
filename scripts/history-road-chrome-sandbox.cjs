@@ -13,7 +13,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
   let opaque=false;try{void parent.document}catch{opaque=true}
   expect(opaque&&location.protocol==='chrome-extension:','必须是无权限不透明源沙盒');
   const define=(obj,k,v)=>{Object.defineProperty(obj,k,{configurable:false,writable:false,value:v});expect(obj[k]===v,'隔离属性 '+k);};
-  const NativeDate=Date;let testNow=anchor;const wallStart=NativeDate.now(),now=()=>(data.mode==='padding-speed'||data.mode==='candy-ui-panel'&&data.name==='app.f69a4c4cb9.js')?anchor+NativeDate.now()-wallStart:testNow;
+  const NativeDate=Date;let testNow=anchor;const wallStart=NativeDate.now(),now=()=>(data.mode==='padding-speed'||data.mode==='candy-ui-panel'&&['app.f69a4c4cb9.js','app.6dc1e3bcd9.js'].includes(data.name))?anchor+NativeDate.now()-wallStart:testNow;
   function ClockDate(...args){return new.target?new NativeDate(...(args.length?args:[now()])):new NativeDate(now()).toString();}
   Object.setPrototypeOf(ClockDate,NativeDate);ClockDate.prototype=NativeDate.prototype;ClockDate.now=now;
   define(window,'Date',ClockDate);
@@ -160,7 +160,7 @@ function historicalRoadSandbox(nurseryScenario,growthScenario,evolutionScenario,
     if(['nature-local','nature-purchase'].includes(data.mode)){stage='真实原生本地性格授权及原生保存';return await growthScenario({data,T,game,N,seed,restore,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},inits,initErrors});}
     if(data.mode==='evolution-clock'){stage='真实原生自然昼夜与昨日/今日日界';return await evolutionClockScenario({data,T,game,N,expect,sleep,advance:at=>{expect(Number.isSafeInteger(at)&&at>=testNow,'合成时钟不能倒退');testNow=at;},clockTrace:()=>({...clockAudit}),inits,initErrors});}
     const trustedClick=async (el,text)=>{
-     el.scrollIntoView({block:'center',inline:'nearest'});await sleep(data.name==='app.f69a4c4cb9.js'&&data.mode==='candy-ui-panel'?0:50);const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
+     el.scrollIntoView({block:'center',inline:'nearest'});await sleep(['app.f69a4c4cb9.js','app.6dc1e3bcd9.js'].includes(data.name)&&data.mode==='candy-ui-panel'?0:50);const r=el.getBoundingClientRect(),x=r.left+r.width/2,y=r.top+r.height/2;
      expect(x>=0&&x<innerWidth&&y>=0&&y<innerHeight,'实际面板控件超出可点击视区');
      await new Promise((resolve,reject)=>{const timer=realTimeout(()=>reject(Error('Chrome 未向实际面板提交可信点击')),10000);el.addEventListener('click',e=>{if(e.isTrusted){clearTimeout(timer);resolve();}},{once:true});send({focusProbe:{x,y,...(typeof text==='string'?{text}:{})}});});
     };

@@ -1,19 +1,21 @@
 // 0.6.40 已审查原生训练位入口。辅助位和繁育策略独立，不因恢复训练取回/入驻而获得授权。
 (function(root){
 'use strict';
-const hashes=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47']);
+const hashes=new Set(['6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e','279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47']);
 const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128,eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const unique=a=>Array.isArray(a)&&a.every(uid)&&new Set(a).size===a.length;
 const ids=rows=>rows.map(x=>x.mon.uid),setEq=(a,b)=>unique(a)&&unique(b)&&a.length===b.length&&a.every(u=>b.includes(u));
 // 只读预览和真实写入分开核对。只读副本依赖前段原生规则与尾部启动/借用；
 // 调整界面标题不影响这些规则。任何未核实的业务代码变化均不据此开放写入。
 const nativeCores=Object.freeze({
+ '1cd378b01185c3bd78d20511b08de4357c37e7ab9969031528ac35ab25c06999':'6dc1e3bcd9',
  '452ac2a3fa23f2a9956846d32e64f69225d332e99d5db012fd09bdc1c0cba0ce':'95b6422fe0',
  'd5df8e48d92d5cd456599c3fb300c53e68076b04ce881b627b35e32ae6b3f01f':'b24eef4629',
  'd79467aa395a14a4092b92ffdaf85f58fe4408185f59711b6d75e612f05cde5b':'5af94fde34',
  '1adee0919db262d454a1223745c455b0df4966cb57a39e9b6e597efb01d21a02':'f69a4c4cb9'
 });
 const nativeTextProfiles=Object.freeze({
+ '63dbfc2832cbd7c9026d1ff83e436c5d9427d21bcc976e98c4f2ab82ef199bb5':'6dc1e3bcd9',
  'fec1eb39e2ddf699527b2c84f0dc6419da42b37f2c0c98357c82b2290b757e6f':'95b6422fe0',
  'f3503a82935c35bc6338031360bd05580dc6ae6d3fa29619e053cbf5101d979e':'b24eef4629',
  '94f6d8ace9346bfb2bb43b2de49fc2a49c954f3f49714b2921aafc9d23046bed':'5af94fde34',
@@ -21,6 +23,7 @@ const nativeTextProfiles=Object.freeze({
 });
 // 原生函数组单独核对；仅凭蛋闪接口不能给祈愿预测作证。
 const wishProfiles=Object.freeze({
+ '6dc1e3bcd9':'00cf5c5387678fa73907f56df65a33d18bd5b87e29e0df0dfa35b775d0462159',
  '95b6422fe0':'df3a715bef50c7a16c5a4e4eee92df8a53ac33e8667aea5f2786642bd6eae3b4',
  'b24eef4629':'41289b9c1c2c589585c1f3e0a249f96fba861419f625a902ca7d9fee1e2abf1f',
  '5af94fde34':'6b8fabf5ad756fd6388f6bb7c90d30f0239e66102dd1eb52ce1dd62247de61fc',

@@ -86,8 +86,8 @@ function starterProof(){
 
 const route1=process.argv.includes('--route1'),file=process.argv[2],raw=fs.readFileSync(file),batches={};let sha,reference;
 let starterReport;
-for(const kind of route1?['grass']:['grass','shadow']){
- const lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:true});
+for(const kind of route1?['grass']:process.argv.includes('--all')?['grass','shadow','dust','ripple']:['grass','shadow']){
+ const lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:true,randomSeed:20270102});
  attach(lab,raw,{holdout:false,modules,probeExpression:'(()=>{const n=PCG_NATIVE_NAVIGATION;return {...n.roadRuleStatus(true),rate:n.read(true)?.adv?.roadRate,habitat:n.read(true)?.adv?.habitatStamp}})()',ready:r=>r?.verified&&r?.quiet&&r?.rate?.base&&r?.habitat?.verified});
  sha=lab.sha;reference=lab.referenceSha;
  if(route1)starterReport=lab.runJSON('('+starterProof.toString()+')()');

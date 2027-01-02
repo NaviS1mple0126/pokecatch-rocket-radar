@@ -10,10 +10,10 @@ const reviewed=new Set([
  'ce02d6d06a5f00ee9448560c5ab1ab36f78f4e8bd06507600a5c25d2d88a8171',
  '279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b',
  '95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9',
- '5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'
+ '5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47','6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e'
 ]);
 const src=f=>Function.prototype.toString.call(f),padProofs=new WeakMap(),rotomProofs=new WeakMap(),targetProofs=new WeakMap(),targetSources=new WeakMap(),targetSourcesBySha=new Map();
-const modernPad=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47']);
+const modernPad=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47','6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e']);
 function padProof(source,sha){
  if(!modernPad.has(sha))return null;
  const ex=[...source.matchAll(/leaveEvent:([\w$]+),startZone:/g)];if(ex.length!==1)return null;
@@ -59,14 +59,15 @@ function sourceProof(source,sha,allowTarget=true){
  if(!go.includes('.startZone(')||!go.includes('.App.show("adventure")')||!zone.includes('.healTeam()')||!zone.includes('.save()'))return null;
  const proof={go,zone,...(pad?{padLeave:pad.leave,padStart:pad.start??null}:{}),...(rotom?{rotom}:{})};
  // 一次性自动抓只允许完整已审查构建。原包证明不进入公开兼容对象，避免投影外观等价比较和日志携带整包。
- if(allowTarget&&sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'){targetSources.set(proof,source);targetSourcesBySha.set(sha,source);}
+ if(allowTarget&&['f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47','6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e'].includes(sha)){targetSources.set(proof,source);targetSourcesBySha.set(sha,source);}
  return proof;
 }
 // 仅投影图鉴描述、公告文本和图标版本。所有玩法、依赖、区服/存档/世界首领代码仍须逐字节相符。
 // 仅在当前完整构建未审查时运行，命中后仍逐项核实已加载的原生函数和玩家现场。
 const projectionRefs=new Map([
  ['0e83558e2cec3a6abf8bdeab1f4a0aa544ef86b2ee1c3cf435d58d9926692726','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e'],
- ['fac8f1d9128afb6317868879d36b7c3dee38e6814c72c5c9ac745595bb995d1e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47']
+ ['fac8f1d9128afb6317868879d36b7c3dee38e6814c72c5c9ac745595bb995d1e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'],
+ ['5cad0b393a25083e0571b85c13bb5ebc1eedc45a7c760e851f5dcc414174d005','6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e']
 ]);
 async function adaptiveProof(source,hash){
  if(typeof source!=='string'||source.length>12000000||typeof hash!=='function')return null;
@@ -84,14 +85,39 @@ function refs(ns){
  const g=ns.Game,z=ns.LegendZones,a=ns.Adventure,sc=ns.Screens?.adventure;
  return [g,z,a,sc,ns.App,ns.STORY,ns.CONFIG,ns.TabLock,ns.SaveWire,sc?.goZone,a?.startZone,g?.save,g?.getMon,g?.owns,g?.can,g?.healTeam,g?.enterRegion,g?.eventTeam,g?.zoneTeam,z?.get,z?.state,z?.foe,ns.App?.show,ns.TabLock?.mine,ns.SaveWire?.unpack];
 }
-const targetFns=ns=>[ns.Adventure?.startZone,ns.Adventure?.leaveZone,ns.Adventure?.tryCapture,ns.Adventure?.catchProb,ns.Adventure?.catchCtx,ns.Adventure?.buildChapter,ns.DAYTIME?.indoorNode,ns.STORY?.regionUnlocked,ns.Game?.enterRegion,ns.Game?.fixedRoll,ns.Game?.buffMult,ns.Game?.sandbox,ns.Game?.hasRoom,ns.Game?.zoneTeam,ns.Game?.plannedTeam,ns.Game?.getMon,ns.Game?.can,ns.Game?.owns,ns.Game?.isDup,ns.Game?.overRoom,ns.Game?.save,ns.LegendZones?.state,ns.LegendZones?.foe,ns.LegendZones?.eliteOpen,ns.LegendZones?.chromaStage,ns.LegendZones?.chromaFoe,ns.MegaRaid?.today,ns.MegaRaid?.weekKey,ns.MegaRaid?.bosses,ns.MegaRaid?.open,ns.MegaRaid?.nextStep,ns.MegaRaid?.capDone,ns.MegaRaid?.odds,ns.MegaRaid?.chosen,ns.MegaRaid?.picked,ns.Raids?.formOf,ns.Raids?.pityReady,ns.Raids?.lentOf,ns.WorldBoss?.state,ns.WorldBoss?.catchable,ns.WorldBoss?.shinyId,ns.WorldBoss?.newTry,ns.WorldBoss?.markCaught,ns.TabLock?.mine,ns.SaveWire?.unpack];
-function targetReady(ns){try{const p=targetProofs.get(ns);return !!p&&targetFns(ns).every((f,i)=>f===p[i]);}catch{return false;}}
+// 任一类别原生函数发生变化只撤销该类别；共用投球/存档函数变化则撤销所有写权限。
+const targetGroups=ns=>({
+ common:[ns.Game?.fixedRoll,ns.Game?.buffMult,ns.Game?.sandbox,ns.Game?.hasRoom,ns.Game?.getMon,ns.Game?.can,ns.Game?.owns,ns.Game?.isDup,ns.Game?.overRoom,ns.Game?.save,ns.TabLock?.mine,ns.SaveWire?.unpack],
+ loans:ns.FriendLend?.sweep?[ns.FriendLend.sweep,ns.FriendLend.isCopy,ns.FriendLend.mon,ns.FriendLend.taken,ns.FriendLend.offers,ns.FriendLend.keep]:[],
+ zone:[ns.Adventure?.startZone,ns.Adventure?.leaveZone,ns.Adventure?.tryCapture,ns.Adventure?.catchProb,ns.Adventure?.catchCtx,ns.STORY?.regionUnlocked,ns.Game?.enterRegion,ns.Game?.zoneTeam,ns.Game?.plannedTeam,ns.LegendZones?.state,ns.LegendZones?.foe],
+ elite:[ns.LegendZones?.eliteOpen,ns.LegendZones?.chromaStage,ns.LegendZones?.chromaFoe,ns.LegendZones?.eliteFoe],
+ mega:[ns.MegaRaid?.today,ns.MegaRaid?.weekKey,ns.MegaRaid?.bosses,ns.MegaRaid?.open,ns.MegaRaid?.nextStep,ns.MegaRaid?.capDone,ns.MegaRaid?.odds,ns.MegaRaid?.chosen,ns.MegaRaid?.picked],
+ world:[ns.WorldBoss?.state,ns.WorldBoss?.catchable,ns.WorldBoss?.shinyId,ns.WorldBoss?.newTry,ns.WorldBoss?.markCaught],
+ raid:[ns.Adventure?.startRaid,ns.Adventure?.leaveEvent,ns.Adventure?.tryCapture,ns.Raids?.formOf,ns.Raids?.pityReady,ns.Raids?.lentOf],
+ park:[ns.Adventure?.buildChapter,ns.DAYTIME?.indoorNode]
+});
+const needs={normal:['zone'],elite:['zone','elite'],mega:['zone','elite','mega'],world:['zone','elite','world'],raid:['raid'],park:['park'],loans:[]};
+const kindOf=(o)=>o?.raid||o?.key?.startsWith('raid:')?'raid':o?.world||o?.id===493?'world':o?.mega||o?.megaZone?'mega':o?.chroma?'elite':'normal';
+function targetReady(ns,kind='normal'){try{const p=targetProofs.get(ns),groups=targetGroups(ns);return !!p&&['common','loans',...(needs[kind]||[])].every(key=>!!p[key]&&p[key].length===groups[key].length&&groups[key].every((f,i)=>f===p[key][i]));}catch{return false;}}
 function runtime(ns,p,verifiedSha){
  try{const ok=!!p&&src(ns.Screens.adventure.goZone)===p.go&&src(ns.Adventure.startZone)===p.zone&&refs(ns).every(x=>x!=null);
  if(ok&&p.padLeave&&!padProofs.has(ns)&&src(ns.Adventure.leaveEvent)===p.padLeave&&padRefs(ns).every(x=>x!=null))padProofs.set(ns,{leave:p.padLeave,start:p.padStart,refs:padRefs(ns)});
  if(ok&&p.rotom&&!rotomProofs.has(ns)&&rotomRefs(ns).every(x=>x!=null)&&src(ns.Adventure.setChapter)===p.rotom.set&&src(ns.Screens.adventure.goChapter)===p.rotom.go&&src(ns.Screens.adventure.restartChapter)===p.rotom.restart)rotomProofs.set(ns,{...p.rotom,refs:rotomRefs(ns)});
- const targetSource=verifiedSha===undefined?targetSources.get(p):targetSourcesBySha.get(verifiedSha);if(!targetSource)targetProofs.delete(ns);if(ok&&targetSource&&!targetProofs.has(ns)){const refs=targetFns(ns);if(refs.every(f=>typeof f==='function'&&targetSource.includes(src(f))))targetProofs.set(ns,refs);}
+ const targetSource=verifiedSha===undefined?targetSources.get(p):targetSourcesBySha.get(verifiedSha);if(!targetSource)targetProofs.delete(ns);if(ok&&targetSource&&!targetProofs.has(ns)){const groups=targetGroups(ns);targetProofs.set(ns,Object.fromEntries(Object.entries(groups).filter(([,refs])=>refs.every(f=>typeof f==='function'&&targetSource.includes(src(f))))));}
  return ok;}catch{return false;}
+}
+// 新版原生进图及保存会清理已用/失效的好友助战。仅在隔离副本核对可能涉及的已保存队伍，不主动清理。
+function noLoanCleanup(ns,s){
+ const f=ns.FriendLend;if(!f?.sweep)return true;
+ const g=ns.Game;if(g?.S!==s)return false;
+ try{const rows=Object.entries(s.eventTeams||{}).flatMap(([key,team])=>(team||[]).filter(u=>f.isCopy(u)).map(u=>[key,u]));
+  const road=(s.road||[]).filter(u=>f.isCopy(u));if(!rows.length&&!road.length)return true;
+  if(!targetReady(ns,'loans'))return false;
+  const copy=JSON.parse(JSON.stringify(s));return g.sandbox(copy,()=>{
+   const offers=ns.Cloud?.friends?.loaded?new Set(f.offers().map(m=>m.uid)):null;
+   return rows.every(([key,u])=>{const m=f.mon(u);return key!=='zone:493'&&!!m?.lent&&!f.taken(m)&&(!offers||offers.has(u));})&&road.every(u=>!offers||offers.has(u));
+  })===true&&g.S===s;
+ }catch{return false;}
 }
 const norm=m=>m&&[m.uid,m.id,m.level,m.rank||0,!!m.shiny,m.ban||[],m.taste||null];
 const stable=x=>JSON.stringify(x,(_,v)=>v&&typeof v==='object'&&!Array.isArray(v)?Object.fromEntries(Object.keys(v).sort().map(k=>[k,v[k]])):v);
@@ -116,6 +142,7 @@ function create(env){
    const want=r.team[i],matches=s.mons?.filter(m=>m.uid===want?.uid),mon=matches?.length===1?matches[0]:null;
    if(!want||want.borrowed||!mon||typeof mon.uid!=='string'||/^[fct]:/.test(mon.uid)||mon.lent||team[i]!==mon.uid||g.getMon(mon.uid)!==mon||g.can(mon,'zone',r.zone)!==null||stable(norm(mon))!==stable(norm(want)))return wait('神兽队员、招式、口味或上阵资格已变化');
   }
+  if(!noLoanCleanup(ns,s))return wait('原生会整理已借用队伍，请先核对好友助战');
   return {available:true,called:false,ok:true,page,chapter:a.chapter,k:s.wildN,team:stable(r.team.map(norm))};
  }
  const projection=s=>[s.wildN,s.adv?.chapter,s.adv?.node,s.adv?.zone,s.adv?.nodes,s.eventTeams,s.road,s.mons?.map(m=>[...norm(m),m.hp]),s.items,s.money];
@@ -164,7 +191,7 @@ function worldChromaPhase(ns,s){
 function parkBossK(env,ns,g,k,throws){
  const s=g.S,a=s?.adv,page=ns.App.current,unsafe=n=>n?.type==='static'||!!n?.roamer;
  if(!Array.isArray(a?.nodes)||!a.nodes.slice(a.node).some(unsafe))return {ok:true,reason:''};
- if(!env.verified()||!targetReady(ns)||!rotomReady(ns)||!env.ready()||env.busy()||!padPage(page)||a.battle||a.pending||a.reward||a.event||a.zone||a.tower||a.league)return {ok:true,reason:'；返回章节含定点/游走遭遇，请手动离开以保留下一球'};
+ if(!env.verified()||!targetReady(ns,'park')||!noLoanCleanup(ns,s)||!rotomReady(ns)||!env.ready()||env.busy()||!padPage(page)||a.battle||a.pending||a.reward||a.event||a.zone||a.tower||a.league)return {ok:true,reason:'；返回章节含定点/游走遭遇，请手动离开以保留下一球'};
  const region=ns.STORY.regionOf(a.chapter)?.key;
  const roamingPossible=(ns.CONFIG.ROAMING?.GROUPS||[]).some(x=>x.regions?.includes(region)&&x.ids?.some(id=>!s.roam?.caught?.includes(id)));
  const candidate=ns.STORY.chaptersOf(region).filter(ch=>ch!==a.chapter&&ch<=a.unlocked&&ns.STORY.regionOf(ch)?.open===true&&!ns.STORY.CHAPTERS[ch]?.league).find(ch=>{
@@ -208,7 +235,7 @@ function createRotomPad(env){
  const result=(phase,reason,K,target)=>({available:true,phase,reason,K,target});
  const stop=(phase,reason,v)=>{const target=grant?.target;grant=null;return result(phase,reason,v?.k??null,target);};
  function enter(v,ch,expectRotom,preferred=null){
-  const {ns,g,s,k,throws}=v,page=ns.App.current;if(!padPage(page))return null;
+  const {ns,g,s,k,throws}=v,page=ns.App.current;if(!padPage(page)||!noLoanCleanup(ns,s))return null;
   // 原生章节函数会重新生成地图、治疗并保存；仅冒险画面需要额外重置屏幕提示。
   try{if(page==='adventure'){const screen=ns.Screens.adventure;if(v.a.chapter===ch)screen.restartChapter(ch);else screen.goChapter(ch);}
    else if(ns.Adventure.setChapter(ch)!==true)return null;}catch{/* 原生可能已落盘，只核对回执，不重发。 */}
@@ -284,7 +311,7 @@ function createTargetCapture(env){
  let grant=null,status={available:true,phase:'idle',reason:'未启动指定神兽'};
  const int=n=>Number.isSafeInteger(n)&&n>=0;
  const state=c=>{const ns=env.namespace(),g=ns?.Game,s=c?.save,a=c?.adv,k=s?.bossN??0,throws=s?.stats?.throws;return g?.S===s&&ns.Adventure?.state===a&&int(k)&&int(throws)?{ns,g,s,a,k,throws}:null;};
- const verified=v=>!!v&&env.verified()&&targetReady(v.ns)&&env.ready()&&v.ns.TabLock.mine()===true&&v.ns.TabLock.lost===false&&v.g.inSandbox()===false&&v.g.saveFailed===false;
+ const verified=(v,kind)=>!!v&&env.verified()&&targetReady(v.ns,kind)&&env.ready()&&v.ns.TabLock.mine()===true&&v.ns.TabLock.lost===false&&v.g.inSandbox()===false&&v.g.saveFailed===false;
  const out=(phase,reason,v,target=grant?.target)=>status={available:true,phase,reason,K:v?.k??null,target};
  const end=(phase,reason,v)=>{const target=grant?.target;grant=null;return out(phase,reason,v,target);};
  const sameZone=(v,p)=>p.raid?v.a.event?.raid===true&&!v.a.event.fete&&v.a.event.reg===p.raid.region&&v.a.event.date===p.raid.date&&v.a.event.id===p.id:v.a.zone?.id===p.id&&v.a.zone.foe===p.foe&&(p.chroma?v.a.zone.elite===5&&v.a.zone.chroma===2&&!v.a.zone.mcap:p.mega?v.a.zone.elite===1&&v.a.zone.mcap===true&&!v.a.zone.chroma:!v.a.zone.elite&&!v.a.zone.chroma&&!v.a.zone.mcap)&&!v.a.zone.riddle;
@@ -293,12 +320,13 @@ function createTargetCapture(env){
  const persisted=(v,foe,chroma,mega,raid)=>root.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(v.ns,v.s,env.scope,s=>raid?[projection(s,foe,chroma,mega),s.adv?.event??null,s.raids?.done,s.raids?.doneBoss,s.raids?.pity]:projection(s,foe,chroma,mega));
  function armRaid(r,c){
   const v=state(c),from=r.source;
-  if(!verified(v)||!padReady(v.ns)||r.consent!==true||root.document?.getElementById('pc-boss-k-auto-target')?.checked!==true||env.hidden()||env.busy()||!padPage(v.ns.App.current)||v.s.link||v.a.paused||v.a.pending||v.a.reward||v.a.event||v.a.zone||v.a.tower||v.a.league||
+  if(!verified(v,'raid')||!padReady(v.ns)||r.consent!==true||root.document?.getElementById('pc-boss-k-auto-target')?.checked!==true||env.hidden()||env.busy()||!padPage(v.ns.App.current)||v.s.link||v.a.paused||v.a.pending||v.a.reward||v.a.event||v.a.zone||v.a.tower||v.a.league||
     r.scope!==env.scope(v.s)||r.revision!==env.revision()||!int(r.targetK)||r.targetK!==v.k+1)return out('idle','团闪目标或原生状态未核实',v,r.targetK);
   const {ns,g,s,a}=v,R=ns.Raids,region=from.region,date=from.date,id=from.id,foe=from.foe,team=s.eventTeams?.['raid:'+region],b=a.battle;
   if(typeof region!=='string'||!int(id)||!int(foe)||from.key!=='raid:'+region+':'+date+':'+id||!Array.isArray(team)||!team.length||new Set(team).size!==team.length||team.length>6||s.teamAway?.['raid:'+region]?.length||s.raids?.pick?.[region]?.length||!team.every(u=>typeof u==='string'&&!/^[fct]:/.test(u)&&s.mons.some(m=>m.uid===u&&!m.lent))||!g.hasRoom()||!a.capture?.on||g.isDup({id:foe,shiny:true,level:ns.CONFIG.MAX_LEVEL},region)||g.overRoom({id:foe,shiny:true,level:ns.CONFIG.MAX_LEVEL},region)||b&&(!['wild','trainer'].includes(b.kind)||b.roam||b.megaRaid||b.event||b.raid||b.horde||b.enemies?.some(x=>x.shiny||x.nocatch||x.spirit||g.isLegend(x.id))))return out('idle','团闪目标、背包空间或已保存自有队伍未核实',v,r.targetK);
   try{
    const snapshot=()=>JSON.stringify([s.eventTeams,s.teamAway,s.items,s.mons,s.raids,s.bossN,s.stats.throws]);
+   if(!noLoanCleanup(ns,s))return out('idle','原生会整理已借用队伍，请先核对好友助战',v,r.targetK);
    const initial=snapshot(),copy=JSON.parse(JSON.stringify(s));
    const proof=g.sandbox(copy,()=>date===R.dateKey()&&R.ready()===true&&R.bossOn(region,date)===id&&R.formOf(id,region,date)===foe&&!R.done(region,date,id)&&R.block(region)==null&&Array.isArray(R.lentOf(region))&&R.lentOf(region).length===0&&(R.picked(region)||[]).every(x=>typeof x.key==='string'&&!/^f[-:]/.test(x.key))?{prob:R.pityReady(region,date)===true?1:ns.CONFIG.RAID.CATCH}:null);
    if(!proof||snapshot()!==initial||g.S!==s||JSON.stringify(copy.eventTeams)!==JSON.stringify(s.eventTeams)||!Number.isFinite(proof.prob)||proof.prob<=0||proof.prob>1||![0,1,2,3].every(i=>g.fixedRoll('bosscatch',r.targetK,i)<Math.pow(proof.prob,.25)))return out('idle','团闪原生条件、固定 K 或助战权限未通过核验',v,r.targetK);
@@ -326,7 +354,7 @@ function createTargetCapture(env){
   const v=state(c),src=r.source,chroma=src?.chroma===true,mega=src?.megaZone===true,world=src?.id===493,padding=r.optional===true;
   if(grant)return status;
   if(typeof src?.key==='string'&&src.key.startsWith('raid:'))return padding?out('idle','额外来源仅选择确定神兽',v,r.targetK):armRaid(r,c);
-  if(!verified(v)||r.consent!==true||(padding?!optionalConsent(src?.key):root.document?.getElementById('pc-boss-k-auto-target')?.checked!==true)||env.hidden()||env.busy()||!padPage(v.ns.App.current)||v.s.link||v.a.paused||v.a.pending||v.a.reward||v.a.event||v.a.zone||v.a.tower||v.a.league||
+  if(!verified(v,kindOf(src))||r.consent!==true||(padding?!optionalConsent(src?.key):root.document?.getElementById('pc-boss-k-auto-target')?.checked!==true)||env.hidden()||env.busy()||!padPage(v.ns.App.current)||v.s.link||v.a.paused||v.a.pending||v.a.reward||v.a.event||v.a.zone||v.a.tower||v.a.league||
    r.scope!==env.scope(v.s)||r.revision!==env.revision()||!int(r.targetK)||(padding?(r.startK!==v.k||r.startThrows!==v.throws||!int(r.stopK)||r.stopK<=v.k||r.stopK>=r.targetK||r.targetK-v.k>3000||r.targetKey===src?.key||r.protectedFoe===src?.foe):r.targetK!==v.k+1)||!int(src?.id)||!int(src?.foe)||src.key!==(world?'world:'+src.edition+(chroma?':shiny:'+src.foe:''):'zone:'+src.id+':'+src.foe+':'+Number(chroma)))return out('idle','当前指定目标或原生环境尚未核实，不自动出发',v,r.targetK);
   const {ns,g,s,a}=v,z=ns.LegendZones.get(src.id),b=a.battle,w=world?ns.WorldBoss.state():null,enemy={id:src.foe,level:chroma||mega?ns.CONFIG.MAX_LEVEL:z?.level,shiny:chroma};
   if(!z||z.id!==src.id||!!z.wb!==world||!!z.mega!==mega||z.mch||z.roam&&!chroma||z.forms||z.cond?.kind==='riddle'||z.region!==ns.STORY.regionOf(a.chapter)?.key&&ns.STORY.regionUnlocked(z.region,a)!==true||z.chromaOf||(world?(!w||w.n!==src.edition||w.phase!=='capture'||!Number.isFinite(w.captureEnd)||w.captureEnd<=g.time()||mega||(chroma?!w.second?.fallAt||ns.WorldBoss.shinyId(w)!==src.foe||ns.LegendZones.eliteOpen(z)!==true||ns.LegendZones.chromaStage(src.id,src.foe)!==2:ns.WorldBoss.catchable(w)!==true||src.foe!==493||ns.LegendZones.state(z)!=='open')):mega?(ns.MegaRaid.today()!==true||!ns.MegaRaid.bosses().includes(src.id)||ns.MegaRaid.open(src.id)!==true||ns.MegaRaid.nextStep(src.id)!==(chroma?6:7)||ns.MegaRaid.capDone(src.id)!==chroma||ns.MegaRaid.chosen()!==src.id||stable(s.megaRaid?.pick)!==stable({w:ns.MegaRaid.weekKey(),id:src.id})||ns.LegendZones.eliteFoe(z)!==src.foe||chroma&&ns.LegendZones.chromaStage(src.id,src.foe)!==2):chroma?ns.LegendZones.eliteOpen(z)!==true||ns.LegendZones.chromaStage(src.id,src.foe)!==2||ns.LegendZones.chromaFoe(z)!==src.foe:ns.LegendZones.state(z)!=='open'||ns.LegendZones.foe(z)!==src.foe||g.owns(src.foe)!==false)||!g.hasRoom()||!a.capture?.on||g.isDup(enemy,z.region)||g.overRoom(enemy,z.region)||
@@ -335,6 +363,7 @@ function createTargetCapture(env){
   if(!Array.isArray(team)||!team.length||team.length>6||new Set(team).size!==team.length||s.teamAway?.['zone:'+src.id]?.length||!team.every(uid=>typeof uid==='string'&&!/^[fct]:/.test(uid)&&s.mons.some(m=>m.uid===uid&&!m.lent&&g.getMon(uid)===m&&g.can(m,'zone',src.id)===null)))return out('idle','没有已核实的原生自有队伍，不代编队或借队',v,r.targetK);
   try{
    // 原生临时行进队与玩家保存队分离；在隔离副本中预测原生入场及返回队伍。
+   if(!noLoanCleanup(ns,s))return out('idle','原生会整理已借用队伍，请先核对好友助战',v,r.targetK);
    const beforeTeams=JSON.stringify([s.team,s.eventTeams,s.teamAway??null,s.road,s.items]),roster=JSON.parse(JSON.stringify(s)),normalRoad=g.sandbox(roster,()=>g.plannedTeam().slice());
    const copy=JSON.parse(JSON.stringify(s));copy.adv={...copy.adv,zone:{id:src.id,foe:src.foe,level:z.level,...(chroma?{elite:5,chroma:2}:mega?{elite:1,mcap:true}:{})},battle:null,event:null,league:null,tower:null};
    const targetRoad=g.sandbox(copy,()=>g.plannedTeam().slice()),roadValid=road=>Array.isArray(road)&&road.length>0&&road.length<=6&&new Set(road).size===road.length&&road.every(u=>s.mons.some(m=>m.uid===u&&!m.lent));
@@ -370,7 +399,7 @@ function createTargetCapture(env){
  }
  function poll(r,c){
   const v=state(c),p=grant;if(!p)return status;
-  if(!verified(v)||v.s!==p.save||env.scope(v.s)!==p.scope||env.revision()!==p.revision||v.k<p.start||v.throws-p.throws<v.k-p.start||v.a.battle?.roam||v.a.battle?.megaRaid||v.a.battle?.event&&!p.raid)return end('uncertain','指定目标账号、K 或投球依据变化，不重复出发',v);
+  if(!verified(v,kindOf(p))||v.s!==p.save||env.scope(v.s)!==p.scope||env.revision()!==p.revision||v.k<p.start||v.throws-p.throws<v.k-p.start||v.a.battle?.roam||v.a.battle?.megaRaid||v.a.battle?.event&&!p.raid)return end('uncertain','指定目标账号、K 或投球依据变化，不重复出发',v);
   const caught=uidSet(v.s,p.foe,p.chroma).some(uid=>!p.before.includes(uid))&&(!p.raid||v.ns.Raids.done(p.raid.region,p.raid.date,p.id)===true)&&(!p.world||(p.chroma?v.s.elite?.[p.foe]?.cx?.ed===p.world.edition:v.s.wb?.caught===p.world.edition));
   if(p.padding)return pollPadding(r,v,p,caught);
   if(!sameZone(v,p)){const ok=v.k===p.target&&caught&&v.a.chapter===p.back&&(!p.roster||JSON.stringify([v.s.team,v.s.road])===p.roster)&&(!p.normalTeam||JSON.stringify(v.s.team)===p.normalTeam)&&persisted(v,p.foe,p.chroma,p.mega,p.raid);return end(ok?'target-caught':'uncertain',ok?'指定神兽入包已核实':'原生目标区域变化或入包回执未核实，不重发',v);}
@@ -420,6 +449,7 @@ function createPadStop(env){
     !Array.isArray(team)||!team.length||team.length>6||!team.every(u=>typeof u==='string'&&!/^[fct]:/.test(u)&&s.mons.some(m=>m.uid===u&&!m.lent))||
     (R.picked(reg)||[]).some(x=>typeof x.key!=='string'||/^f[-:]/.test(x.key)))return end('idle','团闪日程、已保存自有队伍或助战条件待核实，不代选队伍',k);
   try{
+   if(!noLoanCleanup(ns,s))return end('idle','原生会整理已借用队伍，请先核对好友助战',k);
    const page=ns.App.current,started=ns.Adventure.startRaid(reg),after=source({save:g.S,adv:g.S.adv});
    const project=q=>q?.adv?.event?.raid&&q.adv.event.reg===reg&&q.adv.event.date===date&&q.adv.event.id===id&&(q.bossN??0)===k&&q.stats?.throws===throws?[k,throws,reg,date,id]:null;
    if(started!==true||ns.App.current!==page||!after||!project(g.S)||!root.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(ns,g.S,env.scope,project))return end('uncertain','原生团闪出发回执待核实，不重发',k);
@@ -430,7 +460,7 @@ function createPadStop(env){
  function optionalExit(r,c){
   const ns=env.namespace(),g=ns?.Game,s=c?.save,a=c?.adv,z=a?.zone,from=r.source,k=s?.bossN??0,throws=s?.stats?.throws,button=root.document?.getElementById('pc-boss-k-optional-exit');
   const reply=(phase,reason)=>({available:true,phase,reason,K:k});
-  if(grant||rotomPad.active()||targetCapture.active()||!button||button.hidden||button.dataset?.source!==from?.key||r.consent!==true||!g||g.S!==s||ns.Adventure?.state!==a||!int(k)||!int(throws)||r.K!==k||r.throws!==throws||r.scope!==env.scope(s)||r.revision!==env.revision()||!env.verified()||!targetReady(ns)||!env.ready()||env.hidden()||env.busy()||ns.TabLock.mine()!==true||ns.TabLock.lost!==false||g.inSandbox()!==false||g.saveFailed!==false||!padPage(ns.App.current)||s.link)return reply('idle','当前账号、投球回执或原生退出条件待核实');
+  if(grant||rotomPad.active()||targetCapture.active()||!button||button.hidden||button.dataset?.source!==from?.key||r.consent!==true||!g||g.S!==s||ns.Adventure?.state!==a||!int(k)||!int(throws)||r.K!==k||r.throws!==throws||r.scope!==env.scope(s)||r.revision!==env.revision()||!env.verified()||!targetReady(ns,kindOf(from))||!env.ready()||env.hidden()||env.busy()||ns.TabLock.mine()!==true||ns.TabLock.lost!==false||g.inSandbox()!==false||g.saveFailed!==false||!padPage(ns.App.current)||s.link)return reply('idle','当前账号、投球回执或原生退出条件待核实');
   const world=from?.id===493,chroma=from?.chroma===true,mega=from?.megaZone===true;
   if(!z||z.id!==from.id||z.foe!==from.foe||z.riddle||from.key!==(world?'world:'+from.edition+(chroma?':shiny:'+from.foe:''):'zone:'+from.id+':'+from.foe+':'+Number(chroma))||world&&ns.WorldBoss.state()?.n!==from.edition||(chroma?z.elite!==5||z.chroma!==2||z.mcap:mega?z.elite!==1||z.mcap!==true||z.chroma:z.elite||z.chroma||z.mcap))return reply('idle','当前原生捕获场与所选垫刀来源不一致');
   if(a.pending||a.reward||a.battle||ns.Adventure.simulating)return reply('idle','等待原生战斗/结算安全空档；不会代取消战斗或自动重试');
@@ -443,7 +473,7 @@ function createPadStop(env){
  }
  function handle(r,c){
   if(r.command==='bossPadOptionalExit')return optionalExit(r,c);
-  if(r.command==='bossPadCheck'){const ns=env.namespace(),verified=!!env.verified();return {available:true,verified,rotom:verified&&rotomReady(ns),raid:verified&&padReady(ns),target:verified&&targetReady(ns),targetElite:verified&&targetReady(ns),targetMega:verified&&targetReady(ns),targetRaid:verified&&targetReady(ns)&&padReady(ns),targetWorld:verified&&targetReady(ns),optionalPad:verified&&targetReady(ns)};}
+  if(r.command==='bossPadCheck'){const ns=env.namespace(),verified=!!env.verified();return {available:true,verified,rotom:verified&&rotomReady(ns),raid:verified&&padReady(ns),target:verified&&['normal','elite','mega','raid','world'].some(k=>targetReady(ns,k)),targetNormal:verified&&targetReady(ns,'normal'),targetElite:verified&&targetReady(ns,'elite'),targetMega:verified&&targetReady(ns,'mega'),targetRaid:verified&&targetReady(ns,'raid')&&padReady(ns),targetWorld:verified&&targetReady(ns,'world'),optionalPad:verified&&['normal','elite','mega','world'].some(k=>targetReady(ns,k))};}
   if(r.command==='bossPadTargetArm'||r.command==='bossPadOptionalArm'){if((r.command==='bossPadOptionalArm')!==(r.optional===true))return {available:true,phase:'idle',reason:'来源授权类型不匹配'};return grant||rotomPad.active()?reply():targetCapture.arm(r,c);}
   if(r.command==='bossPadTargetPoll'||r.command==='bossPadTargetCancel'||targetCapture.active())return targetCapture.poll(r,c);
   if(rotomPad.active()){if(r.command==='bossPadArm')return reply();status=rotomPad.poll(r,c);return status;}
