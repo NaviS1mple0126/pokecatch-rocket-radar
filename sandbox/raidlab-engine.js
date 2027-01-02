@@ -239,7 +239,16 @@ function sweepBox({target,offers,advice=true}){
   const used=new Set((s.under?.slots||[]).flatMap(slot=>(slot?.mons||[]).map(m=>m?.uid)))
   for(const m of s.candy?.run?.mons||[])used.add(m?.src)
   const mons=[],friends=[],nativeScores=[],scoreCache=new Map(),nativeRetest=typeof currentSource==='string'&&currentSource.includes('"bosscatch"')
-  const enemyShinyBonus=row.chroma?chromaFoeBonus(row.foe):null,level=Number(zone?.level),tier=row.chroma?6:row.megaZone?7:0
+  // 0.6.42 将精英配队移入 FightSim，原生 stageBoss 负责实际敌方形态、天气、异色和阶级。
+  // 仅在隔离副本中使用原生竞技场读取；不靠旧版猜测敌方属性，不触碰真实账号。
+  const sim=T.FightSim,modern=typeof T.Adventure?.stageBoss==='function'&&['arena','ready','strengthOf','paper'].every(k=>typeof sim?.[k]==='function');
+  let arena=null;
+  if(modern){const spec={zone:row.id,foe:row.foe,...row.chroma?{elite:5,chroma:true}:row.megaZone?{elite:7}:{}};
+    const before=s.adv;arena=sim.arena(spec);
+    if(s.adv!==before||arena?.boss?.id!==row.foe||Boolean(arena.boss.shiny)!==Boolean(row.chroma)||!Number.isFinite(arena.lvl))throw Error('原生首领竞技场与当前目标不一致');
+  }
+  const enemyShinyBonus=row.chroma?(modern?g.shinyStat(arena.boss):chromaFoeBonus(row.foe)):null,level=modern?arena.lvl:Number(zone?.level),tier=row.chroma?6:row.megaZone?7:0;
+  if(row.chroma&&(!Number.isFinite(enemyShinyBonus)||enemyShinyBonus<0||enemyShinyBonus>1||modern&&enemyShinyBonus!==T.CONFIG.ELITE?.CHROMA?.STAT))throw Error('原生异色精英属性待核实');
   const nativeReady=advice&&nativeRetest&&Number.isInteger(level)&&level>0&&g.DEX[row.foe]&&typeof T.Adventure?.counterParts==='function'&&typeof T.Adventure?.counterTeam==='function'&&typeof g.teamApart==='function'
   const foe={id:row.foe,level,boss:!zone?.noBoss,...tier?{rank:tier,elite:tier}:{},...row.chroma?{shiny:true,sb:enemyShinyBonus*100}:{}}
   function add(mon,list){
@@ -253,7 +262,12 @@ function sweepBox({target,offers,advice=true}){
       if(!scoreCache.has(k)){
         const elite=tier>0&&T.EliteTeam?.has?.(foe.id,false)===true?T.EliteTeam.worth(mon,foe.id,tier):null;
         // 原生第六/七阶 counterParts 的 dot/para 可能未定义；优先使用游戏自己的精英配队分数。
-        const parts=Number.isFinite(elite)?{value:elite,dot:0,para:0,elite:true}:T.Adventure.counterParts(mon,foe,level);
+        let parts;
+        if(modern){const before=s.adv,prepared=sim.ready(arena,[mon]),strength=sim.strengthOf(arena,[mon]);
+          if(prepared.length!==1||s.adv!==before)throw Error('原生候选竞技场发生变化');
+          parts={value:sim.paper(arena,prepared[0],strength),dot:0,para:0};
+          if(s.adv!==before)throw Error('原生评分未恢复原状态');
+        }else parts=Number.isFinite(elite)?{value:elite,dot:0,para:0,elite:true}:T.Adventure.counterParts(mon,foe,level);
         scoreCache.set(k,parts)
       }const score=scoreCache.get(k)
       if(['value','dot','para'].every(key=>Number.isFinite(score?.[key])))nativeScores.push({uid:mon.uid,...score,legend:g.isLegend(mon.id),friend:list===friends,mon})

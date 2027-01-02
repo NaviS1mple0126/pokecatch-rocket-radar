@@ -356,7 +356,7 @@ function bind($,training,options={}) {
    const before=rewardStamp(a.s,a.live,uid),beforeStrategy=membershipStamp(a);
    refresh.disabled=true;r=p.openReader(a.raw);reader=r;const [lane]=await wait(r.ready),build=p.identity();
    if(seq!==generation)return;
-   if(![sha,dailySha].includes(build?.split('|').pop())){statusOnly('当前游戏构建的祈愿规则尚未核实');return;}
+   if(![sha,dailySha,'5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'].includes(build?.split('|').pop())){statusOnly('当前游戏构建的祈愿规则尚未核实');return;}
    const result=await wait(lane.task('nurserySupport',{uid,training:a.q,now:a.live.gameTime,horizon:n,...(options.context?{strategy:true,trainingTargets:a.ctx?.trainingTargets||[],...(a.ctx?.ready?{parentUids:a.ctx.parentUids}: {})}: {})},a.raw)),b=rawState();
    if(seq!==generation)return;
    if(result.variants?.some(v=>v.prize&&v.calendar?.length!==n))throw Error('祈愿预测数量核对失败');

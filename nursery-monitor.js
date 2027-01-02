@@ -82,7 +82,7 @@
     const helpers=save?.pension?.mons?.filter(r=>r.sup&&!r.lay);
     if(!Array.isArray(helpers)||!Number.isSafeInteger(live?.supportSlots)||helpers.length!==live.supportCount)return '祈愿预测';
     const labels=helpers.map(r=>species(r.mon?.id)+(r.mon?.shiny?' ✦':''));
-    if(root.PCG_RAID_POOL?.identity?.()?.split('|').pop()==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'&&live.clockSure===true&&int(live.gameTime)&&[...(save.mons||[]),...save.pension.mons.map(r=>r.mon)].some(m=>m?.id===385)){
+    if(['b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'].includes(root.PCG_RAID_POOL?.identity?.()?.split('|').pop())&&live.clockSure===true&&int(live.gameTime)&&[...(save.mons||[]),...save.pension.mons.map(r=>r.mon)].some(m=>m?.id===385)){
       const date=new Intl.DateTimeFormat('fr-FR',{timeZone:'Europe/Paris'});
       const at=Math.max(save.wish?.at||0,save.pension.prep?.wishAt||0);
       if(int(at))labels.push(at&&date.format(at)===date.format(live.gameTime)?'祈愿已用 · 巴黎零点重置':'祈愿就绪');

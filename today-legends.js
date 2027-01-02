@@ -141,17 +141,31 @@
           const phase=ns.Cloud?.hold?'held':!ns.Cloud?.user?'sign-in':!positive(st.hp)?'shield-sync':remaining===0?'spent':'shield';
           events.push({kind:'arceus',boss:493,phase,remaining,until:st.dayEnd});
         }else if(st.phase==='capture'&&positive(st.fallAt)&&st.fallAt<=now&&positive(st.captureEnd)&&st.captureEnd>now){
-          let phase=W.caught(st)===true?'caught':W.catchable(st)===true?'capture':ns.Cloud?.hold?'held':null,boss=493;
-          // 普通捕获后还有原生第二阶段；不能因本期 wb.caught 就宣布整个活动结束。
-          if(phase==='caught'&&st.second){
-            if(!positive(st.second.fallAt))phase='secondShield';
-            else{
-              const foe=W.shinyId?.(st),stage=positive(foe)?ns.LegendZones?.chromaStage?.(493,foe):null;
+          const L=ns.LegendZones,eligible=W.caught(st)===true||!!st.second&&L?.wbFull?.()===true;
+          let phase=eligible?'caught':W.catchable(st)===true?'capture':ns.Cloud?.hold?'held':null,boss=493,remaining=null,until=st.captureEnd,types=null,reset=false;
+          // 同原生阶段：本期捕获或原生认定形态齐全方可进第二阶段；尚未同步不是完成。
+          if(eligible&&typeof W.second==='function'){
+            const second=W.second(now);
+            if(!st.second)phase='secondWait';
+            else if(!positive(st.second.fallAt)){
+              types=Array.isArray(second?.types)?second.types.filter(x=>typeof x==='string').slice(0,3):null;
+              const limit=ns.CONFIG?.WORLDBOSS?.PER_DAY,own=save.wb?.s2;
+              if(second?.phase==='shield'&&second.two===true&&second.n===st.n&&count(second.day)&&positive(second.dayEnd)){
+                const used=own?.ed===st.n&&own.day===second.day?(own.n??0):0;
+                remaining=positive(limit)&&count(used)&&used<=limit?limit-used:null;
+                until=Math.min(second.dayEnd,st.captureEnd);reset=second.dayEnd<st.captureEnd;
+              }
+              phase=ns.Cloud?.hold?'held':!ns.Cloud?.user?'sign-in':remaining===0?'secondSpent':remaining!==null?'secondShield':'shield-sync';
+            }else{
+              const foe=W.shinyId?.(st),stage=positive(foe)?L?.chromaStage?.(493,foe):null;
               if(positive(foe))boss=foe;
               phase=stage===3?'caught':stage===2?'worldChroma':stage===0||stage===1?'worldElite':'shield-sync';
             }
+          }else if(eligible&&st.second){ // 旧原生仅有 state 时继续只读显示。
+            if(!positive(st.second.fallAt))phase='secondShield';
+            else{const foe=W.shinyId?.(st),stage=positive(foe)?L?.chromaStage?.(493,foe):null;if(positive(foe))boss=foe;phase=stage===3?'caught':stage===2?'worldChroma':stage===0||stage===1?'worldElite':'shield-sync';}
           }
-          if(phase)events.push({kind:'arceus',boss,phase,until:st.captureEnd});
+          if(phase)events.push({kind:'arceus',boss,phase,until,...remaining!==null?{remaining}:{},...types?.length?{types}:{},...reset?{reset:true}:{}});
         }
       }
     }catch{/* unsupported rules: do not guess from weekday */}

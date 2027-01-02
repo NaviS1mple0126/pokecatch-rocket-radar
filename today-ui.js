@@ -223,25 +223,27 @@
   }
   function eventView(raw,now){
     if(!Array.isArray(raw)||!epoch(now))return [];
-    const phases={'shield-sync':'护盾待同步',shield:'挑战护盾',spent:'等待全服破盾',capture:'可捕获阿尔宙斯',caught:'本期已捕获',secondShield:'后续护盾进行中',worldElite:'后续异色挑战',worldChroma:'可捕获后续异色',held:'暂不可挑战','sign-in':'登录后可挑战',
+    const phases={'shield-sync':'护盾待同步',shield:'挑战护盾',spent:'等待全服破盾',capture:'可捕获阿尔宙斯',caught:'本期已捕获',secondWait:'等待后续护盾同步',secondSpent:'第二护盾今日次数已用完',secondShield:'后续护盾进行中',worldElite:'后续异色挑战',worldChroma:'可捕获后续异色',held:'暂不可挑战','sign-in':'登录后可挑战',
       sync:'首领待同步',choose:'选择本周对手',base:'需持有原形态',done:'本期已完成',challenge:'可挑战捕获',chroma:'可挑战异色',elite:'精英挑战'};
-    const validPhases={arceus:['shield-sync','shield','spent','capture','caught','held','sign-in','secondShield','worldElite','worldChroma'],mega:['sync','choose','base','done','challenge','chroma','elite']};
+    const validPhases={arceus:['shield-sync','shield','spent','capture','caught','held','sign-in','secondWait','secondSpent','secondShield','worldElite','worldChroma'],mega:['sync','choose','base','done','challenge','chroma','elite']};
     const shown=new Set();
     return raw.slice(0,2).flatMap(e=>{
       if(!e||!Object.hasOwn(validPhases,e.kind)||!validPhases[e.kind].includes(e.phase)||shown.has(e.kind)||!epoch(e.until)||e.until<=now)return [];
       shown.add(e.kind);
       const label=e.kind==='arceus'?'阿尔宙斯':'传说超级团体战';
       const boss=count(e.boss)&&e.boss>0&&e.boss<=999999?e.boss:null;
+      const typeLabels={normal:'一般',fire:'火',water:'水',electric:'电',grass:'草',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
+      const revealed=Array.isArray(e.types)?e.types.filter(t=>Object.hasOwn(typeLabels,t)).slice(0,3).map(t=>typeLabels[t]).join('/'):'';
       const name=e.kind==='mega'&&boss?root.PC_DATA?.[boss]?.n:'';
       const phase=e.kind==='arceus'&&(e.phase==='spent'&&e.remaining!==0||e.phase==='shield'&&(!count(e.remaining)||e.remaining===0))?'shield-sync':
         e.kind==='mega'&&(e.phase!=='choose'&&!boss||e.phase==='elite'&&!(count(e.step)&&e.step>=1&&e.step<=5))?'sync':e.phase;
-      const status=phases[phase]+(phase==='shield'?' · 剩 '+number(e.remaining)+' 次':phase==='elite'?' '+e.step:'');
+      const status=phases[phase]+((phase==='shield'||phase==='secondShield'&&count(e.remaining))?' · 剩 '+number(e.remaining)+' 次':phase==='elite'?' '+e.step:'');
       const stage=e.kind==='arceus'?phase==='spent'?'今日护盾次数已用完':phase==='shield'||phase==='shield-sync'?'护盾阶段':phase==='capture'||phase==='caught'?'捕获阶段':'':'';
       // 一项限时活动计为一个待办，按当前原生阶段判定，而不是累计阶段数。
       // 护盾次数今日用尽不代表本期捕获完成；进入捕获阶段重新成为待办。
-      const state=['caught','spent','done'].includes(phase)?'done':phase==='base'?'locked':
+      const state=['caught','spent','secondSpent','done'].includes(phase)?'done':phase==='base'?'locked':
         ['capture','shield','challenge','chroma','elite','choose','secondShield','worldElite','worldChroma'].includes(phase)?'todo':'unknown';
-      return [{kind:e.kind,label,boss,state,status,detail:[name,stage,localTime(e.until,true,'Asia/Shanghai')+(e.kind==='arceus'&&!['capture','caught','held','secondShield','worldElite','worldChroma'].includes(e.phase)?' 重置':' 结束')+'（北京时间）'].filter(Boolean).join(' · '),shiny:e.phase==='chroma'||e.phase==='worldChroma'}];
+      return [{kind:e.kind,label,boss,state,status,detail:[name,stage,revealed,localTime(e.until,true,'Asia/Shanghai')+(e.reset===true||e.kind==='arceus'&&!['capture','caught','held','secondWait','secondSpent','secondShield','worldElite','worldChroma'].includes(e.phase)?' 重置':' 结束')+'（北京时间）'].filter(Boolean).join(' · '),shiny:e.phase==='chroma'||e.phase==='worldChroma'}];
     });
   }
   const validMon=n=>count(n)&&n>=1&&n<=999999;

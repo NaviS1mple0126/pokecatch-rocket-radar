@@ -412,7 +412,7 @@ async function inspectSource(bytes,sha,hash,onPartial){
  const purchase640=root.PCG_NATIVE_EXECUTION_COMPAT?.purchase640Proof?.(source,sha);if(purchase640&&nature640&&owned){early.naturePurchaseLocal=purchase640;early.naturePurchase640=true;}
  const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;
  const guest=root.PCG_NATIVE_NURSERY_GUEST?.sourceProof?.(source,sha);if(guest&&eggOutcome?.supportRate)early.nurseryGuest=guest;
- if(eggOutcome?.supportRate&&['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'].includes(sha))early.nurseryExecute='nursery-collect-640-v1';
+ if(eggOutcome?.supportRate&&['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'].includes(sha))early.nurseryExecute='nursery-collect-640-v1';
  const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source,true);if(roadRng)early.roadRngRead=roadRng;
  early.roadRate=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRateSource?.(source)||false;
  const stageContract=root.PCG_NATIVE_PREDICTION_CONTRACT?.stageSource;
@@ -442,7 +442,7 @@ async function inspectSource(bytes,sha,hash,onPartial){
   lane(async put=>{
    if(!nativePadding)return;
    const cosmetic=await cosmeticJob,projected=await padding?.quietProfile?.(source,nativePadding);
-   const path=(cosmetic||projected||sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9')&&padding?.quietProof?.(source,nativePadding);
+   const path=(cosmetic||projected||sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'||sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'||sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e')&&padding?.quietProof?.(source,nativePadding);
    if(path)put('roadQuiet',Object.freeze({...path,extraPages:!!projected}));
   }),
   lane(async put=>put('paddingSpeed',nativePadding&&await padding?.speed?.(source,nativePadding,sha))),

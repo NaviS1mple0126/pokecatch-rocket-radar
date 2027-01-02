@@ -354,3 +354,17 @@ test('垫刀后指定 K 扫荡：过期序号禁止计划进图，配队期间 K
  h.box=()=>{reads++;K=80;return {mons:[{id:6,uid:'own'}],legends:[],friends:[],bonus:{}};};
  r=await api.sweep(null,75,1000,{preciseK:80});assert.equal(enters,0);assert.ok(r.stopped||r.skipped);
 });
+
+test('0.6.42 第二护盾采用独立次数及截止时间，三属性逐步揭示，后续状态不会提前完成',()=>{
+ const {summarize}=require('../today-legends.js'),now=Date.parse('2027-01-02T00:35:00Z');
+ const S={wb:{ed:9,day:0,n:3,s2:{ed:9,day:0,n:2}}},st={n:9,start:now-8e6,fallAt:now-40e5,phase:'capture',captureEnd:now+8e6,second:{fallAt:null}};
+ let caught=true,full=false,stage=0;
+ const W={state:()=>st,open:()=>true,caught:()=>caught,catchable:()=>!caught,second:()=>st.second?{two:true,n:9,phase:'shield',day:0,dayEnd:now+10e6,types:['poison','normal',null]}:null,shinyId:()=>493,mine:()=>assert.fail('不能初始化状态'),left:()=>assert.fail('不能初始化次数')};
+ const ns={Game:{S,time:()=>now},WorldBoss:W,LegendZones:{wbFull:()=>full,chromaStage:()=>stage},Clock:{sure:true},TabLock:{lost:false},Cloud:{user:{}},CONFIG:{WORLDBOSS:{PER_DAY:3}}};
+ const read=()=>{const before=JSON.stringify(S),r=summarize(ns,S,'scope',now).events[0];assert.equal(JSON.stringify(S),before);return r;};
+ assert.deepEqual(read(),{kind:'arceus',boss:493,phase:'secondShield',until:st.captureEnd,remaining:1,types:['poison','normal']});
+ S.wb.s2.n=3;assert.equal(read().phase,'secondSpent');S.wb.s2.day=-1;assert.equal(read().remaining,3);
+ caught=false;assert.equal(read().phase,'capture');full=true;assert.equal(read().phase,'secondShield');
+ st.second.fallAt=now-1000;assert.equal(read().phase,'worldElite');stage=2;assert.equal(read().phase,'worldChroma');stage=3;assert.equal(read().phase,'caught');
+ st.second=null;caught=true;assert.equal(read().phase,'secondWait');
+});

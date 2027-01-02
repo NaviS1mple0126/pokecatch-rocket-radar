@@ -1,7 +1,7 @@
 // MAIN: native useItem only, exact ownership/quote/action proof, no purchases or rank actions.
 (function(root){
   'use strict';
-  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417','279cf4dacc','95b6422fe0','b24eef4629']);
+  const profiles=new Set(['9cd34683c1','cd5ebdd3b7','60316f0bbb','443c0fff1a','a01ad7ce1a','a8d6877e98','a1d85fb417','279cf4dacc','95b6422fe0','b24eef4629','5af94fde34','f69a4c4cb9']);
   const batchProfiles=profiles;
   const P=root.PCG_CANDY_PLANNER,nat=P.nat,refUid=x=>typeof x==='string'&&x.length>0&&x.length<=128,uid=x=>refUid(x)&&!/^(?:c|t|f):/.test(x);
   function create({getNamespace,getBuild=()=>null,getOwnedRead=null,getXpRead=()=>false,getUseBuild=getBuild,getUiCandidates=()=>null,getGrowthBuild=getBuild,compatReason=()=>null,context,scopeOf,sourceReady,idleReason,now=Date.now}){

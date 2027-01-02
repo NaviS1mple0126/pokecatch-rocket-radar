@@ -5,8 +5,8 @@
     const rules = root.PCG_BERRIES, data = root.PC_ENCOUNTER_DATA, regions = new Map();
     const labels = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
     const frame=root.PCG_ROAD_SHINY.rateFrame(save);
-    const native = save.adv?.roadRate?.capture, rawCapture=save.buffs?.capture;
-    const capture = native ? (rawCapture?.until>now && !(rawCapture.side==='from'&&save.link?.side==='to') ? rawCapture : null) : rules.active(save, 'capture', now), shiny = rules.active(save, 'shiny', now);
+    const native = save.adv?.roadRate?.capture;
+    const capture = native ? rules.currentBuff(save,'capture',now) : rules.active(save, 'capture', now), shiny = rules.active(save, 'shiny', now);
     // 预览和远期使用这份独立快照中的果效、到期时间与原生配置，不沿用当前帧的生效倍数。
     const captureMult = native ? (capture ? native.berryRates?.[capture.key]??NaN : 1) : data.buffBerries[capture?.key]?.mult || 1;
     const shinyMult = data.buffBerries[shiny?.key]?.mult || 1;

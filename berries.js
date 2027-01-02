@@ -26,9 +26,15 @@
     const link = save?.link;
     return account + '|' + (link ? link.from + '>' + link.to + ':' + link.side : 'all');
   }
+  // 0.6.42 起地区钱包分别存放 buffs；归档中的旧 side 仅作历史字段，
+  // 不能再次遮蔽已切换到当前钱包的真实生效果。旧版仍按旧规则。
+  function currentBuff(save, family, now = Date.now()) {
+    const b=save?.buffs?.[family], split=save?.buffWallet===true||!!save?.link?.stash?.buffs;
+    return b&&b.until>now&&(split||!(b.side==='from'&&save.link?.side==='to'))?b:null;
+  }
   function active(save, family, now = Date.now()) {
-    const b = save?.buffs?.[family];
-    return b && b.until > now && buffs[b.key] && !(b.side === 'from' && save.link?.side === 'to') ? b : null;
+    const b=currentBuff(save,family,now);
+    return b&&buffs[b.key]?b:null;
   }
   // 唯一实时来源：原生桥一旦接管，等待新快照而非从旧持久化存档确认消费。
   function read() { return root.PCG_NATIVE_NAVIGATION ? root.PCG_NATIVE_NAVIGATION.read(true) : root.PCG_SAVE.read(true); }
@@ -138,5 +144,5 @@
     return { ...plan, ready: true };
 
   }
-  root.PCG_BERRIES = { catalog, scope, active, count, normalize, inventory, due, targetKey, targetPlan, read, preference, plan, proof, verified, safeWindow };
+  root.PCG_BERRIES = { catalog, scope, active, currentBuff, count, normalize, inventory, due, targetKey, targetPlan, read, preference, plan, proof, verified, safeWindow };
 })(typeof window !== 'undefined' ? window : globalThis);

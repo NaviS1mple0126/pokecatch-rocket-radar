@@ -70,3 +70,11 @@ test('Stable de-dup keys and earliest known deadline independent of source order
  assert.deepEqual(build(model,{}),[]);assert.deepEqual(build({...model,dayKey:null},random([a],[raid])),[]);
  assert.deepEqual(build({...model,gameTime:null},random([a],[raid])),[]);
 });
+
+test('世界首领后续阶段提醒只针对有效次数或可挑战阶段',()=>{
+ for(const phase of ['secondShield','worldElite','worldChroma']){
+   const r=build(model,{legends:{events:[{...shield,phase,boss:493}]}});
+   assert.equal(r.length,1);assert.match(r[0].text,/第二护盾|后续精英|后续异色/);
+ }
+ for(const phase of ['secondWait','secondSpent'])assert.deepEqual(build(model,{legends:{events:[{...shield,phase} ]}}),[]);
+});

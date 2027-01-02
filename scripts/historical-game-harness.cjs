@@ -9,6 +9,7 @@
 'use strict';
 const fs=require('node:fs'),path=require('node:path'),vm=require('node:vm'),crypto=require('node:crypto'),assert=require('node:assert/strict');
 const hashes=new Set([
+ '5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47',
  '95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9',
  '279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b',
  '60316f0bbbfb54a4055c3838bc220d561f2c3987e4f12ed3c17f07c5f5166fc9',
@@ -120,7 +121,7 @@ function openHistoricalGame(file,fixture,{modules=[],fullModules=false,originalB
  }
  if(officialEvolutionFreeze){
   assert(originalBusiness&&fullModules&&!cloudMigration,'官方冻结仅用于原样独立副本');
-  const C=require('../native-execution-compat.js'),f=C.evolutionFragments(c.raw),modernOwner=['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'].includes(sha)?c.raw.slice(0,c.raw.indexOf('.FORMS=function(){')).match(/([\w$]+)$/)?.[1]:null,lock=C.evolutionFreezeAnchor(c.raw,f?.game.aliases[0]??modernOwner);
+  const C=require('../native-execution-compat.js'),f=C.evolutionFragments(c.raw),modernOwner=['5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47','279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'].includes(sha)?c.raw.slice(0,c.raw.indexOf('.FORMS=function(){')).match(/([\w$]+)$/)?.[1]:null,lock=C.evolutionFreezeAnchor(c.raw,f?.game.aliases[0]??modernOwner);
   assert(lock,'已审查原生冻结步骤无法定位');
   // 捕获实际 App 闭包内的原生冻结函数，测试作者在合成资料/展示替身设置后显式调用。
   // 不修改冻结函数或业务逻辑，不运行其余启动循环；真实玩家界面不可调用此钩子。

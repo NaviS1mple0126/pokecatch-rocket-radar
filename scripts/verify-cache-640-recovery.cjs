@@ -13,7 +13,7 @@ for(const file of process.argv.slice(2)){
   const requests=lab.runJSON('publicSourceFetchCount');assert.equal(requests,cacheMode==='hit'?0:1);
   if(rows.length)assert.deepEqual(result,rows[0].result);
   for(const cap of ['eggOutcome','nurseryGuest','nurseryExecute','eggRead','nature','naturePurchase','evolutionSimpleRead','roadRngRead','padding','ownedRoster','xpRead','candy','candyUse'])assert.equal(result[cap],'verified',cap);
-  if(lab.sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9')for(const cap of caps)assert.equal(result[cap],['egg','evolution'].includes(cap)?'paused':'verified',cap);
+  if(['b24eef4629','5af94fde34','f69a4c4cb9'].includes(lab.sha.slice(0,10)))for(const cap of caps)assert.equal(result[cap],['egg','evolution'].includes(cap)?'paused':'verified',cap);
   rows.push({cacheMode,transport,requests,result});
  }
  console.log(JSON.stringify({file,rows}));

@@ -1,7 +1,7 @@
 // 0.6.40 已审查原生训练位入口。辅助位和繁育策略独立，不因恢复训练取回/入驻而获得授权。
 (function(root){
 'use strict';
-const hashes=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9']);
+const hashes=new Set(['279cf4daccc126b521cc522d9eab0b46a28fc6f61db3fe986e8ccc383f02138b','95b6422fe049dd5f13948a18e9efe90ca6c09f76d7edf0008c0235b67ff78336','b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9','5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e','f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47']);
 const uid=x=>typeof x==='string'&&x.length>0&&x.length<=128,eq=(a,b)=>JSON.stringify(a)===JSON.stringify(b);
 const unique=a=>Array.isArray(a)&&a.every(uid)&&new Set(a).size===a.length;
 const ids=rows=>rows.map(x=>x.mon.uid),setEq=(a,b)=>unique(a)&&unique(b)&&a.length===b.length&&a.every(u=>b.includes(u));

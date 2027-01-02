@@ -18,6 +18,7 @@ function shape(text,template,bindings={}){
 const SET='function @set(@chapter){const @state=@ensure();return @chapter<0||@chapter>@state.unlocked||@chapter>=@story.CHAPTERS.length?!1:(@reset(),@state.event=null,@build(@chapter),@game.healTeam(),@game.save(),!0)}';
 const RESET='function @reset(){const @state=@getAdv(),@battle=@state.battle;@battle?.kind==="wild"&&Number.isInteger(@battle.wk)&&@game.S.wildN===@battle.wk+1&&(@game.S.wildN=@battle.wk),@state.battle=null}';
 const GO='goChapter(@chapter){(@chapter!==@adv.state.chapter||@adv.state.event||@adv.state.zone)&&@adv.setChapter(@chapter)&&(@label="",@view=null),@ns.App.show("adventure")}';
+const GO_LEAGUE=GO.replace('@adv.state.zone)', '@adv.state.zone||@adv.state.league)');
 const RESTART='restartChapter(@chapter){@adv.setChapter(@chapter)&&(@label="",@view=null),@ns.App.show("adventure")}';
 function exportName(exports,key){
   return one(exports,new RegExp('(?:^|[,{])'+key+':('+id+')(?=[,}])','g'))?.[1]||null;
@@ -60,7 +61,7 @@ function extract(source){
     if(screenAt<0||source.indexOf('.Screens.adventure={',screenAt+1)>=0)return null;
     const screenEnd=source.indexOf('}(),function(){',screenAt);
     if(screenEnd<screenAt||screenEnd-screenAt>32000)return null;
-    const screen=source.slice(screenAt,screenEnd),go=shape(screen,GO);
+    const screen=source.slice(screenAt,screenEnd),go=shape(screen,GO)||shape(screen,GO_LEAGUE);
     if(!go)return null;
     const restart=shape(screen,RESTART,{adv:go.adv,label:go.label,view:go.view,ns:go.ns});
     if(!restart||!screen.includes(go.source+','+restart.source))return null;
@@ -416,8 +417,8 @@ function manualControls(source,owner,proxy){
 const speedData=(()=>{try{return JSON.parse(JSON.stringify(root.PCG_NATIVE_PADDING_SPEED_DATA||[]));}catch{return [];}})();
 // 完整原包摘要匹配后提取 Perf、页面和设置入口，运行时再逐个核对函数体。
 async function speed(source,p,sha){
- if(sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'){
-  const spans=[[1840989,12],[1840689,207],[1841005,69],[4442661,515],[4492914,24],[4300901,4428]];
+ if(sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'||sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e'||sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'){
+  const spans=sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'?[[1848912,10],[1848617,199],[1848926,67],[4478414,524],[4529657,24],[4292542,4829]]:sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e'?[[1848404,10],[1848109,199],[1848418,67],[4470020,524],[4521284,24],[4284579,4479]]:[[1840989,12],[1840689,207],[1841005,69],[4442661,515],[4492914,24],[4300901,4428]];
   const [get,set,on,show,current,open]=spans.map(([at,len])=>source.slice(at,at+len));
   const named=tail=>({name:tail.match(/^function ([\w$]+)\(/)?.[1],tail});
   return {perf:{get,set,on},app:named(show),current,manual:named(open)};
@@ -430,6 +431,8 @@ const battleAnimations=Object.freeze(['atk','capture','evo','intro','reward','al
 const animationKeys=Object.freeze(['atk','capture','evo','intro','reward','weather','glint','alive','banner','bg']);
 // 仅在本地缓存缺失时使用已审查构建的运行函数摘要。顺序与历史原包回放一致，App.show 只计算一次。
 const reviewedSpeed=Object.freeze({
+ "f69a4c4cb9":"f33bd5e37fb5b46057956df3c0f1b02ec226dd5061f10e2519f53b9b46c845de",
+ "5af94fde34":"8a35fcf8a3cc238399e09786679f904e502d90a526b118584975c3a0a9575874",
  "443c0fff1a":"9b9b3058b7051eb7373389c26f2e085b0e9b669e254be5edef9ef29bd7c43223",
  "a01ad7ce1a":"09cb54f3e6af8497aaa061c167eccce4102c95b90a9154381803db566baadec8",
  "a8d6877e98":"2ae179c1ec0f25be5b1114ded3ef9d03db420b2a44c939f94ec69b8639d43f47",

@@ -388,3 +388,12 @@ test('全部果子直接展示，单独修改保留量不改变续吃开关',()=
   list.onchange({target:{dataset:{berryReserve:'b'},value:'5'}});
   assert.deepEqual(calls,[['b',5]]);
 });
+
+test('0.6.42 独立钱包果效的旧 side 标记不再屏蔽当前果效',()=>{
+  const b={key:'starf-berry',until:now+100000,side:'from'};
+  const s=save({buffs:{shiny:b},items:{'starf-berry':2},link:{from:'kanto',to:'johto',side:'to',stash:{buffs:{}}}});
+  assert.equal(rules.active(s,'shiny',now).key,'starf-berry');
+  assert.equal(rules.active({...s,link:{from:'kanto',to:'johto',side:'to'},buffWallet:true},'shiny',now).key,'starf-berry');
+  assert.equal(rules.active({...s,link:{from:'kanto',to:'johto',side:'to'}},'shiny',now),null);
+  assert.equal(rules.active({...s,buffs:{}},'shiny',now),null);
+});

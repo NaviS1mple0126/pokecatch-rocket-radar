@@ -27,12 +27,12 @@
     }
     if(Array.isArray(v.legends?.events))for(const e of v.legends.events){
       if(!positive(e?.until)||e.until<=now||e.until-now>eventLead)continue;
-      const arceus=e.kind==='arceus'&&(e.phase==='capture'||e.phase==='shield'&&positive(e.remaining));
+      const arceus=e.kind==='arceus'&&(['capture','worldElite','worldChroma'].includes(e.phase)||['shield','secondShield'].includes(e.phase)&&positive(e.remaining));
       const mega=e.kind==='mega'&&idOK(e.boss)&&(['challenge','chroma'].includes(e.phase)||e.phase==='elite'&&positive(e.step)&&e.step<=5);
       if(!arceus&&!mega)continue;
       const mins=Math.ceil((e.until-now)/minute);
-      const title=arceus?(e.phase==='shield'?'阿尔宙斯今日护盾挑战':'阿尔宙斯捕获阶段'):'传说超级团体战';
-      add('event:'+e.kind+':'+e.phase,'eventhub',title+'还剩 '+mins+' 分钟',3,arceus?0:1,e.until,arceus?493:e.boss);
+      const title=arceus?(e.phase==='shield'?'阿尔宙斯今日护盾挑战':e.phase==='secondShield'?'阿尔宙斯第二护盾挑战':e.phase==='worldElite'?'阿尔宙斯后续精英挑战':e.phase==='worldChroma'?'阿尔宙斯后续异色捕获':'阿尔宙斯捕获阶段'):'传说超级团体战';
+      add('event:'+e.kind+':'+e.phase,'eventhub',title+'还剩 '+mins+' 分钟',3,arceus?0:1,e.until,arceus?e.boss||493:e.boss);
     }
     const under=Array.isArray(model.tasks)?model.tasks.find(r=>r?.id==='under'&&r.source==='live'&&r.freshness==='live'&&r.sourceDay===day):null;
     const rewards=under?.details;
