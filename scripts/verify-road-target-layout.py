@@ -5,7 +5,16 @@ from playwright.sync_api import sync_playwright
 root = pathlib.Path(__file__).resolve().parents[1]
 out = pathlib.Path(sys.argv[2])
 out.mkdir(parents=True, exist_ok=True)
-html = subprocess.check_output(["node", "-e", "process.stdout.write(require('./tests/helpers.cjs').load().PCG_HUD_UI.markup)"], cwd=root).decode()
+# 候选行直接调用正式渲染函数，避免残缺的手写假行误报窄屏问题。
+fixture = json.loads(subprocess.check_output(["node", "-e", """
+const ui=require('./tests/helpers.cjs').load().PCG_HUD_UI;
+const rows=Array.from({length:12},(_,i)=>ui.candidate({
+  id:25+i,name:'候选精灵 '+(i+1),K:401+i,shinyGain:1,probability:1,denominator:512,
+  routePlan:{safe:true,precise:true},captureOutcome:{state:'catch',label:'预计投球通过',reason:'合成测试条件'}
+},{hasShiny:false,chapter:'12号道路',need:301+i,active:false,omitThumb:true}));
+console.log(JSON.stringify({markup:ui.markup,rows}));
+"""], cwd=root).decode())
+html=fixture["markup"]
 with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=sys.argv[1])
     page = browser.new_page(viewport={"width": 1280, "height": 850})
@@ -53,11 +62,14 @@ with sync_playwright() as p:
         click("pc-road-browse-all")
         assert page.locator("#pc-road-browser").is_visible() and page.locator("#pc-road-task-stop").is_visible()
         # 合成候选只用于布局，采用游戏插件相同的候选行结构；不模拟捕获或写入。
-        page.evaluate('''() => {
+        page.evaluate('''(rows) => {
           const list=document.querySelector('#pc-list');
-          list.innerHTML=Array.from({length:12},(_,i)=>'<button class="pc-row" type="button" data-fixture-row="'+i+'"><span class="pc-row-name">候选精灵 '+(i+1)+'</span><span class="pc-row-meta">预计可捕获 · 距闪点 '+(301+i)+' 场</span></button>').join('');
+          list.innerHTML=rows.join('');
+          list.querySelectorAll('.pc-row').forEach((el,i)=>el.dataset.fixtureRow=i);
           measure();
-        }''')
+        }''',fixture["rows"])
+        assert page.locator('#pc-list .pc-row-main').count()==12
+        assert page.locator('#pc-list .pc-row-meta').count()==12
         # 浏览页点击必须真正命中；trial 不执行停止。
         page.locator("#pc-road-task-stop").click(trial=True)
         assert page.evaluate("window.stops") == 0
