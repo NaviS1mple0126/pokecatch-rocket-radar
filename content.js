@@ -54,7 +54,7 @@
     } });
   let activeTab = 'today';
   const tabScroll = { today: 0, road: 0, dex: 0, offline: 0, growth: 0, more: 0 };
-  const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden && !document.hidden, {openGrowth:tab=>{selectTab('growth');growth().show(tab);return true;},beforeNative:()=>!actions.busy&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy&&!runner?.critical&&!runner?.busy&&!padding?.busy&&!padding?.returner.active,afterNative:()=>shell.toggle(false),overview:snap=>{const save=readTargetBerry();if(!save||window.PCG_TODAY_OVERVIEW.account(save)!==snap.scope)return null;const base=window.PCG_ROAD_SHINY.wildBase(save),berry=berryAuto.state(save),ns=window.PCG_NATIVE_NAVIGATION?.nurseryStatus?.({summary:true}),house=window.PCG_NURSERY_MONITOR?.project?.(ns,snap.scope),target=reservation.active&&!reservation.installed?reservation.record:track;return window.PCG_TODAY_OVERVIEW?.project?.({snapshot:snap,save,base,target,auto:autoTrack,near:nurseryTrackReason().startsWith('路闪临近入图窗口'),eta:target&&Number.isSafeInteger(target.K)&&Number.isSafeInteger(base.base)?pace.state(Math.max(0,target.K-base.base)).eta:null,berry,house,nursery:nurseryTask?.todaySummary?.(snap.scope),offline:window.PCG_BOSS_K_UI?.todaySummary?.(save)})||null;}});
+  const today = window.PCG_TODAY_RUNTIME.bind(host, () => activeTab === 'today' && !$('pc-panel').hidden && !document.hidden, {openGrowth:tab=>{selectTab('growth');growth().show(tab);return true;},beforeNative:()=>!actions.busy&&!offlineHold&&!berryAuto.busy&&!targetBerryBusy&&!runner?.critical&&!runner?.busy&&!padding?.busy&&!padding?.returner.active&&!nearRoadWindow(true),afterNative:()=>shell.toggle(false),overview:snap=>{const save=readTargetBerry();if(!save||window.PCG_TODAY_OVERVIEW.account(save)!==snap.scope)return null;const base=window.PCG_ROAD_SHINY.wildBase(save),berry=berryAuto.state(save),ns=window.PCG_NATIVE_NAVIGATION?.nurseryStatus?.({summary:true}),house=window.PCG_NURSERY_MONITOR?.project?.(ns,snap.scope),target=reservation.active&&!reservation.installed?reservation.record:track;return window.PCG_TODAY_OVERVIEW?.project?.({snapshot:snap,save,base,target,auto:autoTrack,near:nurseryTrackReason().startsWith('路闪临近入图窗口'),eta:target&&Number.isSafeInteger(target.K)&&Number.isSafeInteger(base.base)?pace.state(Math.max(0,target.K-base.base)).eta:null,berry,house,nursery:nurseryTask?.todaySummary?.(snap.scope),offline:window.PCG_BOSS_K_UI?.todaySummary?.(save)})||null;}});
   window.PCG_TITLE_CONTINUE.bind($, () => offlineHold);
   const canUseBerry = () => riskAccepted()&&!actions.busy && !offlineHold && !padding?.returner.active && !window.PCG_MAP_ACTIONS.hasModal?.();
   const roadCoord=window.PCG_MAP_ACTIONS.createCoordinator({coordinate:window.PCG_OPERATION_CLIENT?.create(undefined,{module:'road'})});
@@ -239,13 +239,15 @@
   const tradeNoticePage=window.PCG_TRADE_PAGE?.create(); let tradeNoticeActive=false;
   function pulseTradeNotice(){const active=!!document.querySelector?.('#screen-trade.active');if(active||tradeNoticeActive){const snap=window.PCG_NATIVE_NAVIGATION?.tradeNotice?.();tradeNoticePage?.update(active?snap:null);}tradeNoticeActive=active;}
   // 仅保护当前账号已核实的实际路闪入图/捕获窗口；不让其他新任务抢占，也不打断已经取得的操作凭证。
-  function nearRoadWindow() {
+  function nearRoadWindow(captureOnly=false) {
     if(!autoTrack||offlineHold||!roadPrefs.ready)return '';
     const focus=reservation.active&&!reservation.installed?reservation.paddingTrack||track:track;
     if(!focus||focus.failure||!focus.safe&&!focus.restarted)return '';
     const live=readTargetBerry(),p=window.PCG_ROAD_SHINY.wildBase(live),scope=window.PCG_BERRIES.scope(live);
     if(!p.ready||!p.live||!Number.isSafeInteger(p.base)||!Number.isSafeInteger(focus.K)||scope!==focus.scope||scope!==roadPrefs.scope)return '';
     if(p.base>focus.K)return (focus.restarted||focus.actualEncounter?.K===focus.K||live.adv?.battle?.wk===focus.K&&live.adv.battle.enemies?.some(m=>m.shiny))&&window.PCG_TRACKING_CONTROLLER.round(focus,live,p.base)==='settling'?'路闪当前捕获尚待结算，先核实结果':'';
+    if(focus.restarted||focus.actualEncounter?.K===focus.K||live.adv?.battle?.wk===focus.K&&live.adv.battle.enemies?.some(m=>m.shiny))return '路闪已进入目标路线或遇闪，等待实际捕获结算';
+    if(captureOnly)return '';
     const entry=(focus.entries||[]).filter(k=>Number.isSafeInteger(k)&&k>=p.base).sort((a,b)=>a-b)[0]??focus.K;
     const gap=Math.min(entry,focus.K)-p.base,eta=pace.state(gap).eta;
     return gap>Math.max(30,(runner?.lead||5)+20)&&(eta?eta[0]>60000:gap>60)?'':'路闪临近入图窗口（可手动暂停追踪后再操作）';
@@ -265,7 +267,7 @@
     return gap > Math.max(30,(runner?.lead || 5)+20) && (eta ? eta[0]>60000 : gap>60) ? '' : '路闪临近入图窗口（优先保证追踪；可手动暂停追踪）';
   }
   let growthCenter; const nurseryTask = window.PCG_NURSERY_TASK_UI.bind($, { guard: (own,lease) => { const trackingReason=nurseryTrackReason()||(!own?nearRoadWindow():''); return { operationIdle: own ? actions.owns(lease) : !actions.busy && !berryAuto.busy && !targetBerryBusy, trackingIdle: !trackingReason, trackingReason, offlineIdle: !offlineHold }; }, lock: scope => { if (actions.busy || nurseryTrackReason() || nearRoadWindow() || offlineHold || berryAuto.busy || targetBerryBusy) return false; return actions.acquire('nursery',scope); }, unlock: lease => actions.release(lease) });
-  const waitReason=(own,automatic=false,lease)=>!riskAccepted()?'请先确认版本使用风险':offlineHold?'等待神兽垫刀结束':runner?.critical||runner?.busy||padding?.busy||padding?.returner.active?'等待路闪进图操作':berryAuto.busy||targetBerryBusy||automatic&&targetBerryPending()?'等待树果操作':(own?!actions.owns(lease):actions.busy)?'等待其他操作完成':(!own?nearRoadWindow():'');
+  const waitReason=(own,automatic=false,lease)=>!riskAccepted()?'请先确认版本使用风险':offlineHold?'等待神兽垫刀结束':runner?.critical||runner?.busy||padding?.busy||padding?.returner.active?'等待路闪进图操作':berryAuto.busy||targetBerryBusy||automatic&&targetBerryPending()?'等待树果操作':(own?!actions.owns(lease):actions.busy)?'等待其他操作完成':(!own?nearRoadWindow(!automatic):'');
   const growthOptions = owner => ({
     visible: () => activeTab === 'growth' && !$('pc-panel').hidden && !$('pc-growth-' + owner + '-body').hidden && !document.hidden,
     guard: (own,lease) => !waitReason(own,false,lease), waitReason: (own,lease) => waitReason(own,false,lease),

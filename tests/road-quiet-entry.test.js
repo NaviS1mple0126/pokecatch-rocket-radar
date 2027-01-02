@@ -145,7 +145,7 @@ test('实际 content 养成入口与垫步共用凭证：普通垫步运行不�
  const {load}=require('./helpers.cjs'),ctx=load(),gate=ctx.PCG_TASK_RUNTIME.actionGate(),file=fs.readFileSync(path.join(__dirname,'../content.js'),'utf8'),start=file.indexOf('  const waitReason='),end=file.indexOf('  let natureUI=',start);
  assert.ok(start>=0&&end>start);
  const padding={active:true,busy:false,returner:{active:false}},runner={busy:false,critical:false},scope='synthetic|all';
- const state={padding,runner,actions:gate,riskAccepted:()=>true,offlineHold:false,berryAuto:{busy:false},targetBerryBusy:false,targetBerryPending:()=>false};
+ let windowPhase='none';const state={padding,runner,actions:gate,riskAccepted:()=>true,offlineHold:false,berryAuto:{busy:false},targetBerryBusy:false,targetBerryPending:()=>false,nearRoadWindow:captureOnly=>windowPhase==='capture'||windowPhase==='approach'&&!captureOnly?'路闪窗口优先':''};
  const cfg=vm.runInNewContext(file.slice(start,end)+';growthOptions',state),c=cfg('candy'),n=cfg('nature');
  const prep=gate.acquire('padding',scope);padding.busy=true;assert.equal(c.guard(false),false);assert.equal(n.lock(scope),false);
  gate.release(prep);assert.equal(c.lock(scope),false,'垫步准备仍在途');
@@ -155,6 +155,9 @@ test('实际 content 养成入口与垫步共用凭证：普通垫步运行不�
  const next=gate.acquire('padding',scope);assert.ok(next);gate.release(next);
  runner.critical=true;assert.equal(c.guard(false),false);assert.equal(n.lock(scope),false);
  runner.critical=false;assert.equal(c.guard(false),true);assert.equal(padding.active,true);
+ windowPhase='approach';assert.equal(c.guard(false),true);assert.equal(n.guard(false),true);
+ windowPhase='capture';assert.equal(c.guard(false),false);assert.equal(n.guard(false),false);
+ windowPhase='none';assert.equal(c.guard(false),true);
 });
 
 test('游戏外松开鼠标导致漏掉 pointerup：只用同一可信零按键指针恢复原目标',()=>{

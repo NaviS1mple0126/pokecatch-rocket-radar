@@ -5,7 +5,8 @@ const yieldOnce=()=>new Promise(setImmediate);
 async function fixture({fixed=true}={}){
  const g={};
  const h=boot({setup(c){
-  const nursery=c.PCG_NURSERY_TASK_UI.bind,candy=c.PCG_CANDY_UI.mount,nature=c.PCG_NATURE_UI.mount;
+  const nursery=c.PCG_NURSERY_TASK_UI.bind,candy=c.PCG_CANDY_UI.mount,nature=c.PCG_NATURE_UI.mount,today=c.PCG_TODAY_RUNTIME.bind;
+  c.PCG_TODAY_RUNTIME.bind=(...args)=>{g.today=args[2];return today(...args)};
   c.PCG_NURSERY_TASK_UI.bind=(...args)=>{g.nursery=args[1];return nursery(...args)};
   c.PCG_CANDY_UI.mount=(...args)=>{g.candy=args[1];return candy(...args)};
   c.PCG_NATURE_UI.mount=(...args)=>{g.nature=args[1];return nature(...args)};
@@ -21,13 +22,12 @@ async function fixture({fixed=true}={}){
  const state=()=>({candy:g.candy.guard(false),nature:g.nature.guard(false),boss:h.ctx.PCG_OFFLINE_TRANSITION_ALLOWED(),nursery:g.nursery.guard(false).trackingIdle});
  return {h,get,g,settle,setK,state,scope:h.ctx.PCG_BERRIES.scope(h.snapshot())};
 }
-test('真实HUD已锁定K200：远距可并行培养和垫刀，K170与K190的新动作均让路闪优先，手动暂停立即恢复',async()=>{
+test('真实HUD已锁定K200：远距可并行培养和垫刀，K170手动养成允许、自动托管让路闪，K190实际准备串行',async()=>{
  for(const fixed of [true,false]){
   const {h,get,g,setK,state,settle}=await fixture({fixed});
   assert.deepEqual(state(),{candy:true,nature:true,boss:true,nursery:true});
-  setK(170);assert.deepEqual(state(),{candy:false,nature:false,boss:false,nursery:false});
-  assert.match(g.candy.waitReason(false),/路闪临近入图窗口/);assert.match(g.nature.waitReason(false),/路闪临近入图窗口/);
-  assert.equal(g.candy.lock(h.ctx.PCG_BERRIES.scope(h.snapshot())),false);
+  setK(170);assert.deepEqual(state(),{candy:true,nature:true,boss:false,nursery:false});assert.equal(g.today.beforeNative('evolution'),true);
+  const manual=g.candy.lock(h.ctx.PCG_BERRIES.scope(h.snapshot()));assert.ok(manual);assert.equal(g.nature.guard(false),false);g.candy.unlock(manual);
   setK(190);assert.deepEqual(state(),{candy:false,nature:false,boss:false,nursery:false});
   get('road-task-pause').onclick();await settle();assert.equal(get('auto-track').checked,false);
   assert.deepEqual(state(),{candy:true,nature:true,boss:true,nursery:true});assert.deepEqual(h.actions,[]);
@@ -58,8 +58,9 @@ test('旧账号临近目标不阻塞切换后新账号，旧任务不会自动�
 test('实际已提交K的原生捕获结算期间阻止新任务；未知回执不续发，释放后自动允许其他功能',async()=>{
  const {h,get,g,scope,state,setK,settle}=await fixture();
  setK(197);await settle();await settle();assert.deepEqual(h.actions,[0]);
+ assert.equal(state().candy,false);assert.equal(state().nature,false);assert.equal(g.today.beforeNative('evolution'),false);assert.equal(state().boss,false);assert.equal(state().nursery,false);
  const live=h.snapshot();h.setSave({...live,wildN:201,adv:{...live.adv,battle:{kind:'wild',wk:200,enemies:[{id:25,wk:200,shiny:true}]}}});await settle();
- assert.equal(state().candy,false);assert.equal(state().boss,false);assert.equal(state().nursery,false);
+ assert.equal(state().candy,false);assert.equal(state().boss,false);assert.equal(state().nursery,false);assert.equal(state().nature,false);assert.equal(g.today.beforeNative('evolution'),false);
  assert.equal(g.nursery.lock(scope),false);
  h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,battle:null},mons:[]});await settle();await settle();
  assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[0]);assert.equal(state().candy,true);assert.equal(state().boss,true);assert.equal(state().nursery,true);
