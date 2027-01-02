@@ -51,6 +51,13 @@ with sync_playwright() as p:
         for id in ["pc-road-search","pc-road-auto-recommend","pc-road-browse-all"]:
             assert page.locator("#"+id).is_visible(),id
         shot("idle",width)
+        # 展开未来K队列后，完整列表及退出按钮仍可访问。
+        page.locator("#pc-road-queue-list").evaluate("""el=>{el.closest('details').open=true;for(const k of [200,400,500]){const row=document.createElement('li');row.textContent='皮卡丘 · K='+k;el.append(row);}}""")
+        page.locator("#pc-road-queue-start").click(trial=True)
+        page.locator("#pc-road-queue-pause").click(trial=True)
+        shot("queue",width)
+        page.locator("#pc-road-queue-list").evaluate("el=>el.closest('details').open=false")
+
         page.evaluate("""() => {
          const g=id=>document.getElementById(id),a=g('pc-road-task-actions');
          Object.assign(a.dataset,{taskKey:'fixture|25|400',running:'true',targetName:'皮卡丘'});

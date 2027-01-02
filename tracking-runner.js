@@ -90,7 +90,7 @@
         root.PCG_SHINY_INVENTORY?.autoAllowed?.(t,save)===false||!Number.isSafeInteger(base)||t.K<base||t.K-base>=(save.adv?.nodes?.length||0)||!sameSource(t,save,base))return false;
       if(naturalSave===save&&naturalTrack===t&&!naturalResult)return false;
       const engine=root.PCG_ENCOUNTERS.create(save),odds=root.PCG_ACTUAL_ODDS.create(save),n=root.PCG_ROUTING.natural(save,base,t.K,engine,ch=>odds.eligible(ch, t.tier, t.K));
-      naturalSave=save;naturalTrack=t;naturalResult=n?.candidates.some(c=>c.id===t.id&&c.probability>=t.probability)&&root.PCG_CAPTURE_OUTCOME.evaluate(save,{...t,chId:n.chId},t.K,odds).state==='catch';
+      naturalSave=save;naturalTrack=t;naturalResult=(root.PCG_TRACKING.candidateOf(t,n?.candidates)?.probability||0)+1e-9>=t.probability&&root.PCG_CAPTURE_OUTCOME.evaluate(save,{...t,chId:n.chId},t.K,odds).state==='catch';
       if(!naturalResult||options.busy())return false;
       cancel();Object.assign(t,{natural:true,normal:true,precise:false,chId:n.chId,entryK:base,j:t.K-base,entries:[base],deferred:false});refreshSoon();return true;
     }

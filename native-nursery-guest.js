@@ -131,13 +131,13 @@ function act(kind,r,c,env){
 }
 // 新版固定当前原生布局预览：辅助位与亲代分离；双胞胎占一个槽但消耗两个独立蛋序号和至多两次靛莓果。
 // 只读，不调用 pensionTick/产蛋/收蛋，也不将条件预测转成自动换位或喂果授权。
-function forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate=null}){
+function forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate=null,helperHints=false}){
  const nn=x=>Number.isSafeInteger(x)&&x>=0,id=x=>nn(x)&&x>0,prob=x=>Number.isFinite(x)&&x>=0&&x<=1;
  const fail=reason=>({known:false,reason,rows:[],conditional:true});
  try{
-  if(!supportPension(c)||c.modernVerified!==true||c.config.SOLO!==true||c.cloud?.eggServer!==false||!nn(horizon)||horizon<1||horizon>12)return fail('新版未来蛋预测合同待核实');
+  if(!supportPension(c)||c.modernVerified!==true||c.config.SOLO!==true||c.cloud?.eggServer!==false||!nn(horizon)||horizon<1||horizon>40)return fail('新版未来蛋预测合同待核实');
   const {game:g,save}=c,p=save.pension,cfg=c.config.PENSION,layout=root.PCG_NURSERY_ETA?.supportLayout(p,cfg);
-  if(!layout||!nn(p.laid)||!nn(p.bx??0)||(p.bx??0)>4||!Array.isArray(p.wait??[])||(p.wait??[]).length||p.eggs.some(e=>nn(e.k)&&e.k>=p.laid||nn(e.two?.k)&&e.two.k>=p.laid))return fail('蛋序、已喂果或赠礼蛋待核实');
+  if(!layout||!nn(p.laid)||!nn(p.laid+horizon-1)||!nn(p.bx??0)||(p.bx??0)>4||!Array.isArray(p.wait??[])||(p.wait??[]).length||p.eggs.some(e=>nn(e.k)&&e.k>=p.laid||nn(e.two?.k)&&e.two.k>=p.laid))return fail('蛋序、已喂果或赠礼蛋待核实');
   if(layout.guests.some(x=>!canInspect(c,x.mon))||!['pensionDitto','pensionLayers','penGuests','penSupports','supportKey','supportRank','supportFor','supportTwice'].every(k=>typeof g[k]==='function'))return fail('亲代与辅助接口待核实');
   const ditto=g.pensionDitto(),nativeLayers=g.pensionLayers(),guests=g.penGuests(),supports=g.penSupports();
   if(g.S!==save||!ditto||layout.layer?.mon!==ditto&&!layout.supports.some(x=>x.mon===ditto)||ditto.id!==g.DITTO||!Array.isArray(nativeLayers)||nativeLayers.length>4||!nativeLayers.every(x=>layout.guests.includes(x))||new Set(nativeLayers).size!==nativeLayers.length||
@@ -151,12 +151,27 @@ function forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate=n
   const rank=g.supportRank(ditto),sd=ditto.shiny?g.supportFor(ditto.id,rank):1;
   const hatch=supports.find(x=>g.supportKey(x.mon.id)==='hatch'),hatchRank=hatch?g.supportRank(hatch.mon):null,twinChance=hatch?cfg.SUPPORTS?.hatch?.two?.[hatchRank]:0;
   if(!nn(rank)||rank>6||g.supportTwice('eggs')!==false||!Number.isFinite(sd)||sd<1||sd>2||!Number.isFinite(twinChance)||twinChance<0||twinChance>100||!Array.isArray(cfg.ONE_ONLY))return fail('辅助闪率或双胞胎规则待核实');
+  // 只对展开的蛋序表估计辅助门槛，不影响自动托管的单颗决策。有效阶不等于玩家持有或可以立即换入。
+  const levels=cfg.SUPPORTS?.eggs?.v;
+  const ranks=helperHints&&Array.isArray(levels)&&levels.length>0&&levels.length<=7?levels.map((_,i)=>g.supportFor(g.DITTO,i)):[];
+  const trustedRanks=ranks.length&&ranks.every((v,i)=>Number.isFinite(v)&&v>=1&&v<=2&&v===levels[i]&&(!i||v>=ranks[i-1]));
   let k=p.laid,queued=p.bx??0;const rows=[];
   const predict=(mon,id,index,twin)=>{const spec={id,reg:g.regOf(mon),...(mon.shiny?{sp:2}:{}),...(sd!==1?{sd}:{})};
     const r=g.fixedRoll('egg',index,0),a=g.eggRate(spec),b=g.eggRate({...spec,bx:1}),locked=cfg.SHINY_LOCK.includes(id);
     if(!uid(spec.reg)||!prob(r)||r===1||!prob(a)||!prob(b)||a>b)throw Error('原生蛋概率不一致');
     const natural=!locked&&r<a,boosted=!locked&&r<b,shiny=queued?boosted:natural,classification=natural?'natural':boosted?(queued?'preloaded':'berry-only'):'ordinary';
-    return {eggIndex:index,offset:rows.length,twin,boostQueued:queued,opportunities:[{uid:mon.uid,eggId:id,shiny,withBerry:boosted,classification,deterministic:true,reason:null}]};
+    let helper=null;
+    if(trustedRanks&&!locked&&!natural){
+      // 固定这一颗的蛋序与亲代，仅比较不同的闪百有效阶；不假设换位后出蛋顺序不变，也不修改现场。
+      for(const berry of [false,true]){
+        if(berry&&boosted)break;
+        const threshold=v=>g.eggRate({...spec,sd:v,...(berry?{bx:1}:{})}),max=threshold(ranks[ranks.length-1]);
+        if(!prob(max)||r>=max)continue;
+        const rank=ranks.findIndex(v=>{const rate=threshold(v);return prob(rate)&&r<rate;});
+        if(rank>=0){helper={rank,berry};break;}
+      }
+    }
+    return {eggIndex:index,offset:rows.length,twin,boostQueued:queued,opportunities:[{uid:mon.uid,eggId:id,shiny,withBerry:boosted,classification,deterministic:true,reason:null,...(helper?{helper}: {})}]};
   };
   while(rows.length<horizon){
     const r=g.fixedRoll('egg',k,1);if(!prob(r)||r===1)return fail('亲代随机域待核实');

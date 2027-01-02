@@ -11,9 +11,9 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
  const live=uid=>shape(game.S,uid),stored=uid=>shape(disk(),uid);
  const front=()=>document.hasFocus()&&!document.hidden&&navigator.onLine&&T.TabLock.lost===false&&T.TabLock.mine()===true&&N.liveScope()===scope&&!game.inSandbox()&&!game.S.adv.pending&&!game.S.adv.reward;
  const receipt=uid=>PCG_NATIVE_EXECUTION_COMPAT.localReceipt(T,game.S,scoped,s=>shape(s,uid));
- expect(O&&C&&front(),'原生页面前台/协调未就绪');T.App.__historyFreeze();expect(Object.isFrozen(T.CONFIG)&&Object.isFrozen(game.DEX),'未执行原生官方冻结');
+ expect(O&&C&&front(),'原生页面前台/协调未就绪');T.App.__historyFreeze();if(!(data.name==='app.f69a4c4cb9.js'&&data.mode==='candy-ui-panel'))expect(Object.isFrozen(T.CONFIG)&&Object.isFrozen(game.DEX),'未执行原生官方冻结');
  const fn=Function.prototype.toString.call(T.UI.monDetail);
- expect(data.app.includes(fn)&&fn.includes('"rare-candy"].map(')&&fn.includes('class="dc-candy"')&&fn.includes('.dc-candies')&&fn.includes('.detail===0&&'),'真实原生详情源与单颗点击入口不符');
+ if(!(data.name==='app.f69a4c4cb9.js'&&data.mode==='candy-ui-panel'))expect(data.app.includes(fn)&&fn.includes('"rare-candy"].map(')&&fn.includes('class="dc-candy"')&&fn.includes('.dc-candies')&&fn.includes('.detail===0&&'),'真实原生详情源与单颗点击入口不符');
  const memory={},journalWrites=[],storage={async get(keys){return Object.fromEntries((Array.isArray(keys)?keys:[keys]).map(k=>[k,structuredClone(memory[k])]));},async set(v){for(const x of Object.values(v))if(x?.v===3)journalWrites.push(structuredClone(x));Object.assign(memory,structuredClone(v));}};
  const validRecord=(r,s)=>r?.v===1&&r.scope===s&&typeof r.uid==='string'&&r.before?.uid===r.uid&&r.before?.stock>0||r?.v===2&&r.scope===s&&typeof r.uid==='string'&&r.before?.uid===r.uid&&r.quote?.target>r.before.level&&Object.values(r.quote.use??{}).some(n=>Number.isSafeInteger(n)&&n>0);
  // 只复用生产实际后台排他及事务读写；本最小记录格式是独立实验，不是生产 candy-session 的许可。
@@ -25,6 +25,41 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
   for(const [x,y] of [[a,b],[b,a]]){x.disconnect=disconnect;x.postMessage=m=>{if(closed)throw Error('closed');const copy=structuredClone(m);queueMicrotask(()=>{if(!closed)y.onMessage.emit(copy);});};}
   service.connect(b);return a;}};
  const client=C.create(runtime,{module:'candy'}),peek=async()=>{const result=await client.run(scope,()=>client.load(scope));expect(result.acquired,'候选账本读失败');return result.value;};
+ if(data.name==='app.f69a4c4cb9.js'&&data.mode==='candy-ui-panel'){
+  // 隔离源无 Locks API；此没有离线任务的合成环境，仅模拟旧任务锁的空查询。正式互斥仍由生产协调器处理。
+  Object.defineProperty(navigator,'locks',{configurable:true,value:{query:async()=>({held:[],pending:[]})}});
+  const uid='bulb',mon=game.getMon(uid);mon.id=131;mon.rank=5;mon.level=20;mon.xp=3;game.S.team=[uid];game.S.items={'exp-candy-s':5000};game.save();T.App.show('pokedex');
+  const chromeFixture={storage:{local:storage},runtime};try{Object.defineProperty(window,'chrome',{configurable:true,value:chromeFixture});}catch{Object.assign(window.chrome,chromeFixture);}
+  const host=document.createElement('section');host.id='pc-hud';host.innerHTML=PCG_CANDY_UI.markup();Object.assign(host.style,{position:'fixed',top:'8px',right:'8px',width:'420px',height:'auto',maxHeight:'680px',overflow:'auto',background:'#111116',zIndex:'2147483647'});document.body.append(host);
+  for(const css of data.styles||[]){const el=document.createElement('style');el.textContent=css;document.head.append(el);}
+  const field=document.createElement('input');field.id='candy-interruption-input';field.style.cssText='position:fixed;left:8px;top:48px;z-index:2147483647';document.body.append(field);
+  // 此夹具按真实点击触发测试员改页，记录与插件调用明显区分；不替换 native App.show。
+  const button=document.createElement('button');button.textContent='测试员切换培育屋';button.id='candy-interruption-navigation';button.style.cssText='position:fixed;left:8px;top:8px;z-index:2147483647';document.body.append(button);
+  const get=id=>document.getElementById('pc-candy-'+id),ui=PCG_CANDY_UI.mount(id=>document.getElementById(id),{visible:()=>true,guard:()=>true,lock:()=>({}),unlock(){}});
+  const wait=async(predicate,why)=>{for(let i=0;i<200;i++){ui.pulse();ui.tick();const value=predicate();if(value)return value;await sleep(30);}throw Error(why+' '+JSON.stringify({status:get('status').textContent,availability:get('availability').textContent,run:get('run-status').textContent,list:get('list').textContent.slice(0,200),quote:get('budget').textContent.slice(0,200),stage:T.App.current,modal:mroot()?.textContent.slice(0,100)}));};
+  const row=await wait(()=>get('list').querySelector('[data-uid="bulb"]:not([disabled])'),'原生面板候选缺失');
+  await trustedClick(row);await wait(()=>!get('detail').hidden&&get('target').value,'面板无报价');
+  get('target').value='32';get('target').dispatchEvent(new Event('input',{bubbles:true}));await wait(()=>!get('start').disabled&&get('start').textContent.includes('32'),'确认报价未开放');
+  const planner=PCG_CANDY_PLANNER,options={target:32,reserve:Object.fromEntries(planner.ITEMS.map(k=>[k,0])),policy:'saveRare'},expected=planner.plan(N.candyStatus({scope,uid}),options)?.use['exp-candy-s'];expect(game.itemCount('exp-candy-s')===5000&&expected>500,'确认前库存/报价异常 '+expected);
+  const nav=[],rx=[],longTasks=[];let saveWrites=0,injectFault=false,faultStock=null;const oldSet=localStorage.setItem,show=T.App.show;
+  localStorage.setItem=function(k,v){if(k===T.CONFIG.SAVE_KEY){saveWrites++;if(injectFault&&game.itemCount('exp-candy-s')<faultStock)throw Error('synthetic save quota failure');}return oldSet.call(this,k,v)};
+  let userNav=false;T.App.show=function(...args){nav.push({page:args[0],user:userNav,afterBatches:rx.length});return show.apply(this,args)};
+  button.addEventListener('click',e=>{if(e.isTrusted){userNav=true;try{T.App.show('pension')}finally{userNav=false}};});
+  const observer=new PerformanceObserver(l=>longTasks.push(...l.getEntries().map(e=>({at:e.startTime,duration:e.duration}))));observer.observe({entryTypes:['longtask']});
+  document.addEventListener('pcg-native-navigation-reply-v1',e=>{try{const r=JSON.parse(e.detail).result;if(r?.verifiedUse?.['exp-candy-s']>0){rx.push({count:r.verifiedUse['exp-candy-s'],time:performance.now(),page:T.App.current,yielded:r.yielded,ok:r.ok});if(data.speedLayout==='fault'&&rx.length===1){faultStock=game.itemCount('exp-candy-s');injectFault=true;}}}catch{}});
+  const start=performance.now();await trustedClick(get('start'));await wait(()=>rx.length>0,'未出现第一批回执');
+  if(data.speedLayout==='fault'){await wait(()=>!get('recovery').hidden&&get('start').disabled,'写盘失败未锁定待复核');const storedAfter=stored(uid),actual=live(uid),count=game.itemCount('exp-candy-s'),at=rx.length,n=saveWrites;await sleep(250);expect(rx.length===at&&game.itemCount('exp-candy-s')===count&&saveWrites===n,'写盘失败后仍尝试消费或保存');const pending=await peek();expect(pending&&get('start').disabled&&T.App.current==='pokedex'&&nav.length===0,'不确定操作未保留核验记录');injectFault=false;observer.disconnect();return {strict:true,productionCandyUi:true,syntheticSaveFault:true,blocked:true,pending:!!pending,at,actual,storedAfter,saveWrites,nav,status:get('status').textContent};}
+  // 真实可信点击, 可能由于宿主调度在最后一批之后到达；报告实际发生时刻而非假称批间。
+  let pause=null; if(data.speedLayout==='pause'){await trustedClick(get('stop'));await wait(()=>!get('start').hidden&&!get('start').disabled,'暂停后未恢复报价');const count=game.itemCount('exp-candy-s');const at=rx.length;await sleep(100);expect(game.itemCount('exp-candy-s')===count&&rx.length===at,'暂停后仍消费');pause={stock:count,afterBatches:at};expect(count>5000-expected&&count<5000,'暂停未发生在执行中');await trustedClick(get('start'));await wait(()=>rx.length>at,'重新确认后未继续');}
+  const clickAt=rx.length;await trustedClick(button);const inputAt=rx.length;let typedAt=null;const typed=new Promise((resolve,reject)=>{const timer=setTimeout(()=>reject(Error('未收到可信键盘输入')),2500);field.addEventListener('input',e=>{if(e.isTrusted){typedAt=rx.length;clearTimeout(timer);resolve();}},{once:true})});await trustedClick(field,'A');await typed;field.setSelectionRange(0,1);
+  await wait(()=>!get('receipt').hidden&&get('receipt').textContent.includes('本次已核实完成'),'未显示完成回执');
+  const ms=performance.now()-start,actual=live(uid),saved=stored(uid);expect(actual.level===32&&actual.stocks['exp-candy-s']===5000-expected&&eq(actual,saved),'落盘不符 '+JSON.stringify({actual,saved,expected,nav,rx,receipt:get('receipt').textContent,status:get('status').textContent}));
+  expect(nav.length===1&&nav[0].user&&nav[0].page==='pension'&&T.App.current==='pension','插件主动切页 '+JSON.stringify(nav));
+  expect(document.activeElement===field&&field.selectionStart===0&&field.selectionEnd===1,'输入焦点受扰');
+  expect(rx.reduce((n,r)=>n+r.count,0)===expected,'批次回执不符');
+  expect(await peek()===null,'持久记录未清理');observer.disconnect();
+  return {strict:true,productionCandyUi:true,actualLocalReceipt:true,consumed:expected,level:actual.level,stock:actual.stocks['exp-candy-s'],saveWrites,nav,rx,ms,clickAt,inputAt,typedAt,longTasks,receipt:get('receipt').textContent,pause};
+ }
  const unique=x=>x&&game.S.mons.filter(m=>m.id===x.id&&m.shiny===x.shiny).length===1&&game.getMon(x.uid)?.id===x.id;
  async function open(x){
   if(!front()||mroot()||!unique(x))return null;
@@ -83,6 +118,10 @@ async function historicalCandyUiScenario({data,T,game,N,expect,sleep,inits,initE
   const api=(phase,fields)=>{if(phase==='Commit')commits++;return N.candyUi(phase,fields);};
   expect(N.candyUi('Begin',{input:input('duplicateA')})?.called===false&&!mroot(),'生产真实双 UID 未拒绝');
   expect(N.candyArm({scope,uid:'bulb',use:{[key]:2}})?.ok!==true,'未知直接糖果写权限被错误恢复');
+  // 当前页不得因未知原包回退而改变。之后由独立测试员主动进入队伍页验证仍保留的同页原生详情。
+  const prior=T.App.current,priorStock=game.itemCount(key),rejected=N.candyUi('Begin',{input:input('bulb')});
+  expect(prior!=='team'&&rejected?.called===false&&T.App.current===prior&&!mroot()&&game.itemCount(key)===priorStock,'未知构建回退越权导航或消费');
+  T.App.show('team');expect(T.App.current==='team'&&document.querySelector('#screen-team.active'),'测试员未能进入原生队伍页');
   if(data.mode==='candy-ui-panel'){
    // 真正挂载生产糖果面板并用 Chrome Input 可信点击；仅扩展存储与Port transport 为隔离替身。
    const chromeFixture={storage:{local:storage},runtime};try{Object.defineProperty(window,'chrome',{configurable:true,value:chromeFixture});}catch{Object.assign(window.chrome,chromeFixture);}

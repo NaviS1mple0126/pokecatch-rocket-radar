@@ -59,6 +59,20 @@ function plan(ns,cfg,view,options={}){
       return wait('当前祈愿组合保留，不自动改变辅助');
     }
     if(supports.some(r=>key(r.mon)==='spare'))return wait('目前辅助会自动消耗果子，不自动变动该组合');
+    const temp=A.temporary;
+    let returning=null;
+    if(temp){
+      const original=supports.find(r=>r.mon.uid===temp.home),loan=supports.find(r=>r.mon.uid===temp.borrow);
+      if(!temp.enabled)return wait('临时辅助已关闭，保留原配对供手动核对／重新授权');
+      if(!A.eggAware||!uid(temp.home)||!uid(temp.borrow)||temp.home===temp.borrow||original&&loan||!original&&!loan)return wait('临时辅助原位与借用对象待核对');
+      if(loan){
+        const home=pcIndex.get(temp.home);
+        if(!home||locked.has(temp.borrow)||protectedUids.has(temp.home)||parents.has(temp.home)||training.has(temp.home)||home.lent||teamSet.has(temp.home)||g.godOut(home)||options.protected(home.uid)||!safe.has(key(home))||g.supportBlock(home,loan)!=null)return wait('临时辅助仍留置，或原辅助当前不能归还');
+        const k=group(home);if(k!==null&&(!int(k,1,1000000)||p.mons.some(r=>r!==loan&&group(r.mon)===k)))return wait('原生同族归还会移动其他成员');
+        returning={home,loan};
+      }else if(!pcIndex.has(temp.borrow))return wait('指定借用辅助暂不可用');
+    }
+    const restore=()=>({ok:true,kind:'action',action:'swap',mode:mode||'breed',reason:'临时辅助已完成，归还原辅助',candidateUid:returning.home.uid,replaceUid:returning.loan.mon.uid,before,after:roster(guests,supports.map(r=>r===returning.loan?{mon:returning.home,sup:true}:r)),locks,stockUids});
     const availableParents=cfg.parents.filter(x=>!x.retireOnly&&!x.manualDitto&&!x.autoDitto).map(x=>x.uid);
     const desiredParents=new Set(availableParents);
     if(cfg.feed?.breeding?.trainingParents===true)for(const q of cfg.queue){
@@ -69,6 +83,7 @@ function plan(ns,cfg,view,options={}){
     const reservedDitto=cfg.mode!=='train'&&!hasDitto&&cfg.parents.some(x=>!x.retireOnly&&(x.manualDitto===true||x.autoDitto===true||monIndex.get(x.uid)?.id===g.DITTO));
     const wantsBreed=(cfg.mode==='breed'||cfg.mode==='auto'&&cfg.parents.length&&(hasDitto||canDitto))&&p.eggs.length<eggCap;
     mode=wantsBreed?'breed':cfg.mode==='breed'?'breed':'train';
+    if(returning&&p.eggs.length===eggCap&&(p.bx??0)===0)return restore();
     if(cfg.mode==='auto'&&A.eggAware===true&&!wantsBreed&&(cfg.feed?.breeding?.targets||[]).some(goal=>{
       const progress=view.breeding?.progress?.find(x=>x.id===goal.id);
       return !progress||progress.unknown||progress.mismatch||!int(progress.remaining,0,100000)||progress.remaining>0;
@@ -169,14 +184,21 @@ function plan(ns,cfg,view,options={}){
     const beforeEvent=event(base);
     if(nextEgg&&(!beforeEvent||beforeEvent.count!==nextEgg.op.eventShinyCount||beforeEvent.twin!==nextEgg.op.eventTwin||beforeEvent.shiny[0]!==nextEgg.op.shiny||beforeEvent.withBerry[0]!==nextEgg.op.withBerry))
       return unavailable('当前定向蛋序结果与原生复核不一致');
+    if(returning){
+      if(!beforeEvent)return wait('下一蛋尚未核实，原辅助留待归还');
+      const revised=score(supports.map(r=>r===returning.loan?{mon:returning.home,sup:true}:r)),next=event(revised);
+      if(!next||beforeEvent.twin!==next.twin||beforeEvent.shiny.some((v,i)=>v&&!next.shiny[i])||beforeEvent.withBerry.some((v,i)=>v&&!next.withBerry[i]))return wait('当前蛋仍依赖临时辅助，继续监测并等待原生安全归还');
+      return restore();
+    }
+    if(temp&&!nextEgg)return wait('临时辅助仅用于已核实的定向下一蛋');
     const candidates=stockRows.filter(m=>objective.has(key(m))&&!protectedUids.has(m.uid)&&!parents.has(m.uid)&&!training.has(m.uid)&&!m.lent&&!teamSet.has(m.uid)&&!g.godOut(m)&&!options.protected(m.uid));
     let best=null;
     for(const mon of candidates){
       // 当前首阶段只开放已实测的强化辅助（比克提尼类）给现有授权异色百变怪，避免泛用复制等改变未来原生机制。
-      if(nextEgg&&key(mon)!=='lift')continue;
+      if(nextEgg&&key(mon)!=='lift'||temp&&mon.uid!==temp.borrow)continue;
       const outs=[...(supports.length<supportSlots-Number(reservedDitto)?[null]:[]),...supports.filter(r=>!locked.has(r.mon.uid))];
       for(const old of outs){
-        if(g.supportBlock(mon,old)!=null)continue;
+        if(temp&&old?.mon.uid!==temp.home||g.supportBlock(mon,old)!=null)continue;
         const k=group(mon);
         if(k!==null&&(!int(k,1,1000000)||p.mons.some(r=>r!==old&&group(r.mon)===k)))continue;
         const afterRows=old?supports.map(r=>r===old?{mon,sup:true}:r):[...supports,{mon,sup:true}];

@@ -215,3 +215,24 @@ test('智能用果全局关闭时，名称查找最早可用果目标，一次�
  assert.match(get('road-browse-status').textContent,/查看 K 157184/);
  assert.deepEqual(keys,['enigma-berry']);
 });
+test('明确把黄色树果方案入队时不立即消费；开始队列后该项目最多一次，果效消失不能重复投放',async()=>{
+ const a=userPage(58225),h=a.h;await new Promise(setImmediate);h.tick();const get=id=>id==='list'&&h.elements.get('pc-road-target-results')?.hidden===false?h.elements.get('pc-road-target-results'):h.elements.get('pc-'+id);
+ get('panel').hidden=false;get('tab-road').onclick();get('road-search').value='粉香香';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
+ const yellow=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');assert.ok(yellow&&!yellow.disabled);
+ const keys=[];h.ctx.PCG_BERRY_ACTIONS.eat=async(key,valid)=>{keys.push(key);assert.equal(valid(),true);const live=h.snapshot();h.setSave({...live,items:{...live.items,[key]:live.items[key]-1},buffs:{...live.buffs,dex:{key,until:NOW+3600000}}});return {ok:true,clicked:true};};
+ get('road-queue-add').checked=true;yellow.onclick();await new Promise(setImmediate);h.tick();assert.deepEqual(keys,[]);assert.match(get('road-queue-note').textContent,/已添加明确树果限额/);
+ get('road-queue-add').checked=false;get('road-queue-start').onclick();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(keys,['enigma-berry']);assert.equal(h.snapshot().items['enigma-berry'],1);assert.equal(get('track-berry').getAttribute('aria-pressed'),'false');
+ const live=h.snapshot();h.setSave({...live,buffs:{...live.buffs,dex:undefined}});h.advance(70000);h.tick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(keys,['enigma-berry'],'每项限额只可一次，不因果效消失重复');
+});
+test('队列用果原生回执不明时暂停且仍保留原限额，不自动重放',async()=>{
+ const a=userPage(58225),h=a.h;await new Promise(setImmediate);h.tick();const get=id=>id==='list'&&h.elements.get('pc-road-target-results')?.hidden===false?h.elements.get('pc-road-target-results'):h.elements.get('pc-'+id);
+ get('panel').hidden=false;get('tab-road').onclick();get('road-search').value='粉香香';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
+ const yellow=get('list').rows.find(r=>r.dataset.id==='682'&&r.dataset.fruitPlan==='1');assert.ok(yellow&&!yellow.disabled);
+ const keys=[];h.ctx.PCG_BERRY_ACTIONS.eat=async(key,valid)=>{keys.push(key);assert.equal(valid(),true);return {clicked:true,ok:false,reason:'回执未知'};};
+ get('road-queue-add').checked=true;yellow.onclick();await new Promise(setImmediate);h.tick();assert.deepEqual(keys,[]);
+ get('road-queue-start').onclick();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();await new Promise(setImmediate);h.tick();
+ assert.deepEqual(keys,['enigma-berry']);assert.equal(get('auto-track').checked,false);assert.match(get('road-queue-note').textContent,/额度|预算|暂停/);
+ h.advance(70000);h.tick();await new Promise(setImmediate);h.tick();assert.deepEqual(keys,['enigma-berry']);
+});

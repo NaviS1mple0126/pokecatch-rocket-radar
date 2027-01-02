@@ -9,6 +9,7 @@ const names = [...files(), 'docs/8310-operation-retirement-audit.md', 'docs/8310
   'scripts/benchmark-hud-idle.cjs', 'scripts/benchmark-road-progress.cjs',
   'scripts/operation-browser-smoke.cjs',
   'scripts/release-soak-smoke.cjs',
+  'scripts/verify-boss-multi-chrome.py', 'scripts/verify-candy-large-native.cjs', 'scripts/verify-nursery-parity-ui.py', 'scripts/verify-nursery-wish-schedule.cjs', 'tests/nursery-wish-rules.test.js', 'scripts/verify-road-family-member-native.cjs', 'scripts/boss-recovery-browser-smoke.cjs', 'tests/nursery-task-ui-fixture.cjs', 'tests/nursery-wish-ui.test.js', 'scripts/verify-candy-panel-chrome.py', 'scripts/verify-road-wish-market-native.cjs', 'scripts/verify-boss-target-auto.cjs', 'scripts/verify-nursery-temp-chrome.py', 'docs/8311-parity-acceptance.md',
   'docs/715-ui-handoff.md', 'scripts/ui-page-proof.cjs', 'scripts/release-ui-smoke.cjs',
   'scripts/release-benchmark.cjs',
   'scripts/release-startup.cjs',

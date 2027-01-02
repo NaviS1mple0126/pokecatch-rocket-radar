@@ -11,7 +11,7 @@ const {historicalBerryScenario}=require('./history-berry-chrome-scenario.cjs');
 const {historicalCandyUiScenario}=require('./history-candy-ui-chrome-scenario.cjs');
 const {historicalPaddingSpeedScenario}=require('./history-padding-speed-chrome-scenario.cjs');
 const root=path.resolve(__dirname,'..'),delay=ms=>new Promise(r=>setTimeout(r,ms)),digest=b=>crypto.createHash('sha256').update(b).digest('hex');
-const hashes=new Set([
+const hashes=new Set(['f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47',
  '443c0fff1a1908f1772dc05aaa6326f829a222e74a880a937e21078b7fc48682',
  'a01ad7ce1a7f443b350689f72798802ebdee72b76c618d8e12c45731b1923ee4',
  'a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f',
@@ -111,7 +111,7 @@ function prepare(temp,bootPath,vendorPath,appPaths,mode='road'){
  fs.writeFileSync(p('history-sandbox.js'),'('+historicalRoadSandbox.toString()+')('+historicalNurseryScenario.toString()+','+historicalGrowthScenario.toString()+','+historicalEvolutionScenario.toString()+','+historicalBerryScenario.toString()+','+historicalCandyUiScenario.toString()+','+historicalEvolutionClockScenario.toString()+','+historicalPaddingSpeedScenario.toString()+');');
  fs.writeFileSync(p('history.html'),'<!doctype html><meta charset="utf-8"><title>历史路闪原生回执</title><script src="history-parent.js"></script>');
  fs.writeFileSync(p('history-parent.js'),'('+parentHarness.toString()+')();');
- const styles=mode==='padding-speed'?['hud.css','dashboard.css'].map((name,i)=>{const dest='style-'+i+'.txt';fs.writeFileSync(p('history-data/'+dest),fs.readFileSync(path.join(root,name)));return dest;}):[];
+ const styles=(mode==='padding-speed'?['hud.css','dashboard.css']:mode==='candy-ui-panel'&&apps.some(x=>x.name==='app.f69a4c4cb9.js')?['hud.css','dashboard.css','candy.css']:[]).map((name,i)=>{const dest='style-'+i+'.txt';fs.writeFileSync(p('history-data/'+dest),fs.readFileSync(path.join(root,name)));return dest;});
  const appConfigs=apps.map(({name,sha,source})=>{
   if(!['evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(mode))return {name,sha};
   const C=require('../native-execution-compat.js'),f=C.evolutionFragments(source),freeze=f&&C.evolutionFreezeAnchor(source,f.game.aliases[0]);
@@ -154,7 +154,7 @@ async function main(){
   let rows;const screenshots=[];
   if(['road','berry','evolution','evolution-clock','nursery-ui','nursery-direct','nature-local','nature-purchase','candy-ui','candy-max-ui','candy-ui-production','candy-ui-panel','padding-speed'].includes(mode)){
    // 不替换 document.hasFocus：真实 Chrome Input 命中隔离页自带的中立焦点探针。
-   for(;;){const result=await Promise.race([pendingRows,delay(100).then(()=>null)]);if(result){rows=result;break;}
+   for(;;){const result=await Promise.race([pendingRows,delay(mode==='candy-ui-panel'?5:100).then(()=>null)]);if(result){rows=result;break;}
     if(mode==='padding-speed'){
      const shot=await evaluate('window.historyScreenshotRequest||null');
      if(shot){await evaluate('window.historyScreenshotRequest=null');const viewport=await paddingViewport(),image=await call('Page.captureScreenshot',{format:'png'},sessionId),

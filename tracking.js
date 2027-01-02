@@ -1,6 +1,14 @@
 // 追踪仅重校验选中的路线；全局缓存刷新不能直接丢弃用户的选择。
 (function (root) {
   'use strict';
+  function candidateOf(track,candidates){
+    if(!Array.isArray(candidates))return null;
+    if(!track.familyMembers?.length)return candidates.find(c=>c.id===track.id&&!c.veiled&&c.probability>0);
+    const ids=new Set(track.familyMembers.map(m=>m.id)),seen=new Set();
+    const valid=candidates.filter(c=>ids.has(c.id)&&!c.veiled&&c.probability>0&&!seen.has(c.id)&&seen.add(c.id));
+    const probability=valid.reduce((sum,c)=>sum+c.probability,0);
+    return probability>0?{id:track.id,probability:Math.min(1,probability)}:null;
+  }
   function evaluate(track, save, base, engine, odds = root.PCG_ACTUAL_ODDS.create(save)) {
     const paused = (reason, recoverable = false) => ({ state: 'paused', reason, recoverable });
     if (!track) return { state: 'idle' };
@@ -29,7 +37,7 @@
       if(track.landingUnverified)return {state:'waiting',reason:'已进图，但实际地图未能核对目标落点；'+(capture.state==='flee'?'当前预计会脱球；':capture.label==='捕获已关闭'?'捕获开关已关闭；':'')+'保留本轮等待实遇，不自动重开'};
       if((track.landingIndex!=null||track.contextKey!==engine.cacheKey()) && base<track.K && !root.PCG_MAP_ACTIONS.settling(save.adv)){
         const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch, track.tier, track.K));
-        if(!n?.candidates.some(c=>c.id===track.id&&c.probability>=track.probability))return {state:'waiting',reason:'已进图，实地图或遭遇条件已变化，等待本轮实遇核实，不自动重开'};
+        if(!((candidateOf(track,n?.candidates)?.probability||0)+1e-9>=track.probability))return {state:'waiting',reason:'已进图，实地图或遭遇条件已变化，等待本轮实遇核实，不自动重开'};
       }
       return { state: 'waiting', reason: capture.state === 'flee'
         ? '已进图；当前实际捕获条件下预计会脱球，保留本轮等待结算，不重复重开'
@@ -38,8 +46,8 @@
     }
     if (track.natural) {
       if(root.PCG_MAP_ACTIONS.settling(save.adv))return {state:'waiting',reason:'等待战斗或奖励结算后复核当前地图'};
-      const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch, track.tier, track.K)), c=n?.chId===track.chId&&n.candidates.find(c=>c.id===track.id&&c.probability>=track.probability);
-      if(!c)return paused('当前地图落点变化，重新核对路线',true);
+      const n=root.PCG_ROUTING.natural(save,base,track.K,engine,ch=>odds.eligible(ch, track.tier, track.K)), c=n?.chId===track.chId&&candidateOf(track,n.candidates);
+      if(!c||c.probability+1e-9<track.probability)return paused('当前地图落点变化，重新核对路线',true);
       if(root.PCG_CAPTURE_OUTCOME.evaluate(save,track,track.K,odds).state!=='catch')return paused('当前投球条件变化，等待复核',true);
       return {state:'waiting',reason:'当前地图可直接遇到目标，继续战斗，无需重开',contextKey:engine.cacheKey(),probability:c.probability};
     }
@@ -81,14 +89,13 @@
   }
   function candidateFor(track, engine, node) {
     const p = engine.predict(node, track.chId, track.K);
-    return (p?.candidates || (p ? [{ id: p.id, probability: 1 }] : []))
-      .find(c => c.id === track.id && !c.veiled && c.probability > 0);
+    return candidateOf(track,p?.candidates || (p ? [{ id: p.id, probability: 1 }] : []));
   }
   function candidateAt(track, base, engine, nodes = engine.nodes(track.chId)) {
     const node = nodes[track.K - base];
     if (!node) return null;
     const candidate = candidateFor(track, engine, node);
-    return candidate && candidate.probability >= track.probability ? candidate : null;
+    return candidate && candidate.probability+1e-9 >= track.probability ? candidate : null;
   }
   function resolveDeferred(track, row, base, lead, contextKey) {
     if (!track?.deferred || !row || !Number.isFinite(base) || !Number.isFinite(lead)) return null;
@@ -116,12 +123,12 @@
     const odds = root.PCG_ACTUAL_ODDS.create(save), nowBase = save.wildN;
     let c, index, actual;
     if (save.adv.battle?.kind === 'wild' && save.adv.battle.wk === track.K && nowBase === track.K + 1) {
-      c = save.adv.battle.enemies?.find(e=>e.shiny&&e.id===track.id);
+      c = save.adv.battle.enemies?.find(e=>e.shiny&&(track.familyMembers?.some(m=>m.id===e.id)||e.id===track.id));
       if (c) c={probability:1};
       index=save.adv.node;
     } else {
       const n = root.PCG_ROUTING.natural(save, nowBase, track.K, engine, ch=>odds.eligible(ch, track.tier, track.K)); actual=n;
-      c = n?.candidates.find(x=>x.id===track.id&&x.probability>=track.probability); index=n?.index;
+      c = candidateOf(track,n?.candidates);if(c&&c.probability+1e-9<track.probability)c=null; index=n?.index;
     }
     return {j:track.K-base,entryK:base,probability:c?.probability??track.probability,contextKey:engine.cacheKey(),
       landingIndex:index??null,landingRoute:actual?.routeName??null,landingWeather:actual?.weather??null,landingPhase:actual?.phase??null,landingSpecies:actual?.candidates.map(x=>x.id).slice(0,8)??[],expectedRoute:engine.nodes(track.chId)[track.K-base]?.name??null,landingUnverified:!c};
@@ -137,5 +144,5 @@
     return {landingRecoveryUsed:true,restarted:false,landingUnverified:false,natural:false,deferred:false,handoffPending:false,paddingHandedOff:true,riskPaused:false,entries,entryPool:entries,
       entryK:entries[0],j:track.K-entries[0],lastBase:base,origin:root.PCG_TRACKING_CONTROLLER.anchor(save,base),contextKey:engine.cacheKey()};
   }
-  root.PCG_TRACKING = { evaluate, landing, landed, landingRetry, resolveDeferred };
+  root.PCG_TRACKING = { candidateOf, evaluate, landing, landed, landingRetry, resolveDeferred };
 })(typeof window !== 'undefined' ? window : globalThis);

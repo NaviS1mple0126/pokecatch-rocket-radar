@@ -57,3 +57,17 @@ test('玩家编辑输入框时，旧原生详情兜底不打开任何窗口',()=
  const a=ctx.PCG_CANDY_NATIVE_UI.create({openDetail:()=>opens++});
  const r=a.begin({});assert.equal(r.called,false);assert.match(r.reason,/正在输入/);assert.equal(opens,0);assert.equal(focus.value,'小火龙');
 });
+
+test('旧糖果详情适配只允许已打开的原生队伍页，不受宽松页面策略影响',()=>{
+ const {harness}=require('./native-navigation-harness.cjs'),h=harness({clock:true}),mon={uid:'pc-y',id:366,shiny:true,level:30};
+ h.document.hasFocus=()=>true;h.set({...h.get(),mons:[mon],team:[]});h.namespace.Game.getMon=uid=>h.get().mons.find(m=>m.uid===uid);
+ h.namespace.App={current:'adventure',show(name){this.current=name;h.calls.push(['show',name]);}};h.namespace.UI={monDetail(uid){h.calls.push(['detail',uid]);}};
+ const t={...mon,scope:h.bridge.liveScope()};
+ h.native.PCG_CANDY_NATIVE_UI={create({openDetail}){return {begin(req,c){return openDetail({...req,scope:t.scope,uid:t.uid,species:t.id,shiny:t.shiny},c);}};}};
+ const ask=()=>h.bridge.candyUi('Begin',{input:{scope:t.scope,uid:t.uid}});
+ assert.equal(ask().ok,false);assert.deepEqual(h.calls,[]);
+ h.namespace.App.show('team');h.calls.length=0;
+ assert.equal(ask().ok,false);assert.deepEqual(h.calls,[]);
+ const original=h.document.querySelector;h.document.querySelector=q=>q==='#screen-team.active'?{isConnected:true}:original(q);
+ const reply=ask();assert.equal(reply.ok,true,JSON.stringify(reply));assert.deepEqual(h.calls,[['detail','pc-y']]);
+});

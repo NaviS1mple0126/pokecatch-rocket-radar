@@ -220,7 +220,7 @@
         }
         const layer=s.layerUids;
         if(!array(layer,4)||!layer.every(uid)||!unique(layer))return wait('原生可产蛋亲代待核实');
-        const wanted=cfg.feed?.breeding?.targets||[],b=s.breeding,T=root.PCG_NURSERY_TARGETS||(typeof require==='function'?require('./nursery-targets.js'):null),opts=cfg.feed?.breeding;
+        const b=s.breeding,T=root.PCG_NURSERY_TARGETS||(typeof require==='function'?require('./nursery-targets.js'):null),opts=cfg.feed?.breeding,wanted=T?.orderedGoals?.(opts)??opts?.targets??[];
         const current=layer.length===1&&parentsList.some(p=>p.uid===layer[0])?layer[0]:null,canReturn=s.pcSpaceKnown===true&&s.pcFree>0;
         const available=parentsList.map(x=>s.candidates.find(m=>m.uid===x.uid&&!m.ditto&&m.canAdd===true&&m.groupKnown===true&&[...s.residents.filter(y=>y.uid!==current),...groups].every(y=>y.groupKnown===true&&(m.singleGroup===null||m.singleGroup!==y.singleGroup)))).filter(Boolean);
         const opFor=u=>b?.opportunities?.find(o=>o.uid===u),proof={mode:'breed',supportUids:[...s.supportUids],twinUid:null},parentAction=p=>action('add',p.uid,{...proof,reason:'fill',role:'parent'});
@@ -242,8 +242,25 @@
           }),actual=opFor(current);
           // 多亲代同时产蛋也只取回已授权且确切达标的一个；之后重新读取原生亲代序列与蛋序。
           if(done)return canReturn?action('remove',done,{...proof,reason:'done'}):wait('电脑满了，等待亲代取回');
+          // 可选电脑亲代配对：原亲代保留用户普通产蛋授权；临时亲代只在原生无果闪机会更好时借用。
+          const pair=opts?.temporaryParents,paired=pair?.enabled===true&&[pair.home,pair.borrow].includes(current);
+          if(paired&&actual?.selectedNow===true&&actual.deterministic===true&&b.actualParentKnown===true&&b.actualParentUid===current&&fruitWindow&&b.boostQueued===0){
+            const other=current===pair.home?pair.borrow:pair.home,m=available.find(x=>x.uid===other),o=opFor(other),goal=wanted.find(t=>t.parents.includes(other)),progress=goal&&b.progress.find(x=>x.id===goal.id),room=goal&&T.capacityForGoal(goal,b)?.actualAvailable;
+            const fit=m&&o?.deterministic===true&&o.conditional===true&&o.eggId===goal?.id&&o.capacity?.known===true&&int(room)&&room>0&&progress&&!progress.unknown&&!progress.mismatch&&int(progress.remaining)&&progress.remaining>0&&int(o.eventShinyCount)&&o.eventShinyCount<=Math.min(room,progress.remaining)&&o.eventTwin===actual.eventTwin;
+            if(fit&&(current===pair.home?o.eventShinyCount>actual.eventShinyCount:actual.eventShinyCount<=o.eventShinyCount&&(o.eventShinyCount>0||goal.allowNormal===true)))return canReturn?action('remove',current,{...proof,reason:'switch',replacement:other}):wait('电脑满了，等待亲代取回');
+          }
           // 当前仅一名授权产蛋亲代时才切换到本次已核实的其他自然闪亲代；每次重新读取蛋序。
-          if(current&&natural&&actual?.selectedNow===true&&actual.eventShinyCount===0)return canReturn?action('remove',current,{...proof,reason:'switch',replacement:natural.uid}):wait('电脑满了，等待亲代取回');
+          if(!paired&&current&&natural&&actual?.selectedNow===true&&actual.eventShinyCount===0)return canReturn?action('remove',current,{...proof,reason:'switch',replacement:natural.uid}):wait('电脑满了，等待亲代取回');
+          if(!paired&&current&&actual?.selectedNow===true&&actual.deterministic===true&&b.actualParentKnown===true&&b.actualParentUid===current&&fruitWindow&&b.boostQueued===0){
+            const ix=u=>wanted.findIndex(t=>t.parents.includes(u)),currentIndex=ix(current),naturalIndex=natural?ix(natural.uid):-1;
+            // 只调整已授权的两个定向亲代；机会相同按手动/愿望整理后的目标顺序，不能牺牲已有双闪。
+            const preferred=natural&&naturalIndex>=0&&currentIndex>naturalIndex&&actual.eventShinyCount>0&&
+              opFor(natural.uid).eventShinyCount>=actual.eventShinyCount&&opFor(natural.uid).eventTwin===actual.eventTwin;
+            // 仅在原亲代即便用果也无法闪、目标已批准用果且实际库存足够时，换给可闪的已配置目标。
+            const fruitTarget=!natural&&boost&&currentIndex>=0&&actual.eventShinyCount===0&&actual.withBerry===false;
+            const next=preferred?natural:fruitTarget?boost:null;
+            if(next)return canReturn?action('remove',current,{...proof,reason:'switch',replacement:next.uid}):wait('电脑满了，等待亲代取回');
+          }
         }
         if(layer.length){if(F.active(cfg.feed)){const fruit=F.planModern(cfg,s,now);if(fruit.kind==='feed')return fruit;}return wait(b?.actualParentKnown&&parentsList.some(p=>p.uid===b.actualParentUid)?'辅助百变怪与亲代已就位，等待原生产蛋':'当前原生亲代并非授权目标，保留现有训练位');}
         if(s.residents.length>=s.cap)return wait('训练位已满，暂无可用亲代位');
@@ -368,10 +385,21 @@
     }
     return wait(mode==='breed'?'繁育名单已就位，等待原生产蛋':'训练名单已就位，等待等级变化或替补');
   }
-  // 原收蛋、亲代/训练名单及催产计划永远优先；仅在它们明确进入等待时，允许一个已核实的辅助位动作。
+  // 智能用果与蛋序协同均已开启时，优先尝试同一颗无果可闪的辅助方案。其余收蛋、训练及催产仍保持原优先级。
+  function preferFreeEgg(cfg,s,primary){
+    const b=s?.breeding,a=cfg?.feed?.supportAuto;
+    return primary?.kind==='feed'&&primary.berry===F.BELUE&&a?.enabled===true&&a.eggAware===true&&
+      cfg.feed.shinyPolicy==='smart'&&s.switchSafe===true&&s.eggWindowMs>60000&&b?.modernForecast===true&&
+      b.actualParentKnown===true&&int(b.eggIndex)&&b.eggIndex===primary.eggIndex&&b.boostQueued===0;
+  }
+
   function plan(cfg,s,now=Date.now()){
     const primary=primaryPlan(cfg,s,now),a=s?.supportAuto,policy=cfg?.feed?.supportAuto;
-    if(primary.kind!=='wait'||policy?.enabled!==true||s?.collectOnly!==true||s.guestReady!==true||s.switchSafe!==true||a?.ok!==true||a.kind!=='action'||!['train','breed'].includes(a.mode)||!uid(a.candidateUid)||!int(s.hatched)||!eggRows(s.eggs))return primary;
+    const canSaveBerry=preferFreeEgg(cfg,s,primary),event=a?.benefit?.event,proof=primary.feedProof?.event;
+    const free=canSaveBerry&&!!proof&&a?.mode==='breed'&&event?.before?.k===primary.eggIndex&&event?.after?.k===primary.eggIndex&&
+      event.before.eggId===proof?.id&&event.after.eggId===proof?.id&&event.before.twin===proof?.twin&&event.after.twin===proof?.twin&&
+      proof.parent===s.breeding.actualParentUid&&event.before.count===0&&int(event.after.count)&&event.after.count>0&&event.after.count<=1+Number(proof.twin);
+    if(primary.kind!=='wait'&&!free||policy?.enabled!==true||s?.collectOnly!==true||s.guestReady!==true||s.switchSafe!==true||a?.ok!==true||a.kind!=='action'||!['train','breed'].includes(a.mode)||!uid(a.candidateUid)||!int(s.hatched)||!eggRows(s.eggs))return primary;
     const supports=s.supportUids,guests=s.residents.map(r=>r.uid),old=a.replaceUid??null;
     if(!array(supports,2)||!supports.every(uid)||!unique(supports)||supports.includes(a.candidateUid)||guests.includes(a.candidateUid)||
       !Array.isArray(policy.locked)||policy.locked.includes(a.candidateUid)||old!==null&&(!uid(old)||!supports.includes(old)||policy.locked.includes(old))||
@@ -427,5 +455,5 @@
     }
     return {phase:'stopped',reason:'无法确认操作顺序'};
   }
-  const api={independentTower,hatchReceipt,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,completedBlocker,primaryPlan,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
+  const api={independentTower,hatchReceipt,hatchTowerRosterIntact,guard,eggKind,actionIdle,passiveReason,roster,idleClear,completedBlocker,primaryPlan,preferFreeEgg,plan,verify,reduce};root.PCG_NURSERY_CYCLE=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

@@ -80,13 +80,13 @@
       const routes = (row.routes || [row]).filter(route => {
         if (route.id !== row.id || (track.automaticFallback||track.fixedTarget&&!track.allowRandom)&&route.probability!==1 || route.entryK < base || route.j < 0 || route.entryK + route.j !== K ||
           route.chId > (adv.unlocked ?? adv.chapter ?? 0) || !odds.eligible(route.chId, tier)) return false;
-        if(route.natural){const n=root.PCG_ROUTING.natural(save,base,K,engine,ch=>odds.eligible(ch,tier));return n?.chId===route.chId&&n.candidates.some(c=>c.id===row.id&&c.probability>=route.probability);}
+        if(route.natural){const n=root.PCG_ROUTING.natural(save,base,K,engine,ch=>odds.eligible(ch,tier));return n?.chId===route.chId&&(root.PCG_TRACKING.candidateOf(route,n.candidates)?.probability||0)+1e-9>=route.probability;}
         if (!nodes.has(route.chId)) nodes.set(route.chId, engine.nodes(route.chId));
         const node = nodes.get(route.chId)[route.j];
         if (!node) return false;
         const prediction = engine.predict(node, route.chId, K);
         const candidates = prediction?.candidates || (prediction ? [{ id: prediction.id, probability: 1 }] : []);
-        return candidates.some(c => c.id === row.id && !c.veiled && c.probability > 0 && c.probability >= route.probability);
+        return (root.PCG_TRACKING.candidateOf(route,candidates)?.probability||0)+1e-9>=route.probability;
       });
       const route = root.PCG_ROUTING.selectRoute({ ...row, routes }, base, true);
       if (!route) return null;
@@ -108,7 +108,7 @@
     const eligibleSame=track.manual||track.fixedTarget||track.sourceReplanPending?same:root.PCG_ROAD_DISPLAY_PLAN.autoRows(same?[same]:[],base,inventory)[0];
     const kept = eligibleSame && same.captureOutcome?.state !== 'flee' && (!track.automaticFallback||save.adv?.capture?.on===true&&save.adv?.capture?.shiny===true&&same.captureOutcome?.state==='catch'&&same.captureOutcome?.withoutBerry===true&&same.captureOutcome?.dependency===false) && planFor(eligibleSame);
     if (kept) return { track: kept, kind: 'route', previousName: track.name };
-    if(track.fixedTarget||track.sourceReplanPending)return null;
+    if(track.fixedTarget||track.sourceReplanPending||track.familyMembers?.length)return null;
     const plans = root.PCG_ROAD_DISPLAY_PLAN.autoRows(rows.filter(row => row.id !== track.id && root.PCG_HUD_UI.displayDexPass(row, includeNonBonusForms) && row.captureOutcome?.state === 'catch'),base,inventory).map(planFor).filter(Boolean);
     plans.sort((a, b) => Number(a.familyOwned>0)-Number(b.familyOwned>0)||Number(!!b.natural)-Number(!!a.natural)||Number(!!b.normal)-Number(!!a.normal)||b.shinyPriority - a.shinyPriority || b.shinyGain - a.shinyGain ||
       b.captureChance - a.captureChance || a.entryK - b.entryK || a.id - b.id);

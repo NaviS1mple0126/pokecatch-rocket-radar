@@ -5,16 +5,28 @@ const PREFIX='pcg.wishlist.v1.',LIMIT=60;
 const kindOK=k=>k==='road'||k==='egg',scopeOK=s=>typeof s==='string'&&s.length<=128&&/^[^:|\s]+:[^:|\s]+\|[^|\s]+$/.test(s);
 const idOK=id=>Number.isSafeInteger(id)&&id>0&&id<=1000000;
 function scope(save){const t=save?.trainer,l=save?.link;if(t?.since==null||t?.id==null)return null;const s=t.since+':'+t.id+'|'+(l?l.from+'>'+l.to+':'+l.side:'all');return scopeOK(s)?s:null;}
-function entry(x){if(!x||!['mon','fam'].includes(x.mode)||!idOK(x.id))return null;const name=typeof x.name==='string'?x.name.replace(/[\u0000-\u001f\u007f]/g,'').slice(0,40):'';return {mode:x.mode,id:x.id,name:name||'#'+x.id,...(x.origin==='dex'?{origin:'dex'}:{})};}
-const identity=x=>x.mode+':'+x.id;
+const ROAD_RULES=Object.freeze({hot:'市场热门家族',entry:'未登记的闪光形态',box:'盒子里没有的闪光形态',dex:'可补图鉴',fam:'全新家族',familyBox:'盒藏缺少家族成员'});
+const REGIONS={kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯'},TIERS={common:'常见',uncommon:'少见',rare:'稀有'},TYPES={normal:'一般',fire:'火',water:'水',grass:'草',electric:'电',ice:'冰',fighting:'格斗',poison:'毒',ground:'地面',flying:'飞行',psychic:'超能力',bug:'虫',rock:'岩石',ghost:'幽灵',dragon:'龙',dark:'恶',steel:'钢',fairy:'妖精'};
+function cleanRule(x){
+ if(!Object.hasOwn(ROAD_RULES,x.need))return null;
+ const row={mode:'rule',need:x.need},labels=[];
+ for(const [field,choices] of [['reg',REGIONS],['tier',TIERS],['type',TYPES]]){
+   if(x[field]==null||x[field]==='')continue;
+   if(!Object.hasOwn(choices,x[field]))return null;
+   row[field]=x[field];labels.push(choices[x[field]]);
+ }
+ if(x.home===true&&row.reg){row.home=true;labels[0]+='图鉴';}return {...row,name:[...labels,ROAD_RULES[x.need]].join(' · ')};
+}
+function entry(x){if(x?.mode==='rule')return cleanRule(x);if(!x||!['mon','fam'].includes(x.mode)||!idOK(x.id))return null;const name=typeof x.name==='string'?x.name.replace(/[\u0000-\u001f\u007f]/g,'').slice(0,40):'';return {mode:x.mode,id:x.id,name:name||'#'+x.id,...(x.origin==='dex'?{origin:'dex'}:{})};}
+const identity=x=>x.mode+':'+(x.mode==='rule'?[x.need,x.reg||'',x.tier||'',x.type||'',x.home?'home':''].join(':'):x.id);
 const key=(kind,s)=>PREFIX+kind+'.'+encodeURIComponent(s);
 function parse(raw,kind,s){
  if(raw===undefined)return {v:1,kind,scope:s,revision:0,items:[]};
  if(raw?.v!==1||!Number.isSafeInteger(raw.revision??0)||(raw.revision??0)<0||raw.kind!==kind||raw.scope!==s||!Array.isArray(raw.items)||raw.items.length>LIMIT)return null;
- const rows=raw.items.map(entry);if(rows.some(x=>!x)||new Set(rows.map(identity)).size!==rows.length)return null;
+ const rows=raw.items.map(entry);if(rows.some(x=>!x||x.mode==='rule'&&kind==='egg'&&!['entry','familyBox'].includes(x.need))||new Set(rows.map(identity)).size!==rows.length)return null;
  return {v:1,kind,scope:s,revision:raw.revision??0,items:rows};
 }
-function priority(items,id,familyRoot){const list=Array.isArray(items)?items:[];const found=list.findIndex(w=>w?.mode==='mon'&&w.id===id||w?.mode==='fam'&&idOK(familyRoot)&&w.id===familyRoot);return found<0?Infinity:found;}
+function priority(items,id,familyRoot,stock,route) {const list=Array.isArray(items)?items:[];const found=list.findIndex(w=>w?.mode==='mon'&&w.id===id||w?.mode==='fam'&&idOK(familyRoot)&&w.id===familyRoot||w?.mode==='rule'&&(!w.reg||(w.home?route?.dexReg:route?.reg)===w.reg)&&(!w.tier||route?.tier===w.tier)&&(!w.type||route?.types?.includes(w.type))&&(w.need==='hot'&&Number.isFinite(route?.hotRank)||w.need==='entry'&&stock?.registered===false||w.need==='dex'&&stock?.gain>0||w.need==='fam'&&stock?.familyNew===true||w.need==='familyBox'&&stock?.boxGain>0||w.need==='box'&&stock?.held===0&&stock?.otherHeld===0));return found<0?Infinity:found;}
 let graphCache=null;
 // 实际原生家族根优先；离线的谱系数据只用于愿望标签或只读匹配，不替代执行前的原生容量核验。
 function familyRoot(save,id){
@@ -43,7 +55,7 @@ function completion(save,wish){
  return ids.every(id=>registered(save,id)===true)?'complete':ids.some(id=>registered(save,id)===false)?'pending':'unknown';
 }
 function mutate(record,action,value,delta){
- const w=entry(value);if(!w)return null;const items=record.items.slice();const i=items.findIndex(x=>identity(x)===identity(w));
+ const w=entry(value);if(!w||w.mode==='rule'&&record.kind==='egg'&&!['entry','familyBox'].includes(w.need))return null;const items=record.items.slice();const i=items.findIndex(x=>identity(x)===identity(w));
  if(action==='add'){
   if(i>=0)return record;
   if(items.length>=LIMIT)return null;items.push(w);
@@ -111,6 +123,16 @@ function createClient(chrome,now=Date.now){
  return {get,add:(kind,s,w)=>edit(kind,s,'add',w),remove:(kind,s,w)=>edit(kind,s,'remove',w),move:(kind,s,w,delta)=>edit(kind,s,'move',w,delta),
  subscribe(fn){if(typeof fn!=='function')return ()=>{};listeners.add(fn);return ()=>listeners.delete(fn);}};
 }
-const api={scope,entry,priority,familyRoot,completion,createService,createClient,bindBackground,LIMIT,...createClient(root.chrome)};
+let roadMetaCache=null;
+function roadCatalog(save,items){
+ if(!items.some(w=>w.mode==='rule'&&(w.type||w.home||w.need==='hot')))return null;
+ const account=scope(save),now=Date.now();if(!account)return null;
+ if(roadMetaCache?.scope===account&&now>=roadMetaCache.at&&now-roadMetaCache.at<roadMetaCache.ttl)return roadMetaCache.data;
+ const ids=Object.keys(root.PC_DATA||{}).map(Number).filter(id=>idOK(id)&&root.PCG_ENCOUNTERS?.hasRoadSource(id)).sort((a,b)=>a-b);
+ const value=root.PCG_NATIVE_NAVIGATION?.roadWishCatalog?.(ids);
+ const data=value?.scope===account&&value.meta&&Array.isArray(value.hot)?value:null;
+ roadMetaCache={scope:account,at:now,ttl:data?4*3600000:5000,data};return data;
+}
+const api={scope,entry,identity,priority,roadCatalog,REGIONS,TIERS,TYPES,familyRoot,completion,createService,createClient,bindBackground,LIMIT,...createClient(root.chrome)};
 root.PCG_WISHLIST=Object.freeze(api);if(typeof module==='object'&&module.exports)module.exports=api;
 })(globalThis);

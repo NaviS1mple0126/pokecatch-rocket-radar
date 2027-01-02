@@ -51,3 +51,39 @@ test('后台消息验证扩展、游戏页面和顶级frame',async()=>{
  for(const fake of [{...sender,id:'other'},{...sender,frameId:1},{...sender,url:'https://example.com/'},{...sender,tab:{url:'https://example.com/'}}])assert.equal(listener(msg,fake,()=>assert.fail('不授权')),undefined);
  const result=await new Promise(resolve=>assert.equal(listener(msg,sender,resolve),true));assert.equal(result.ok,true);
 });
+test('路闪规则按当前库存排序，仅限路闪，不猜测未读库存',async()=>{
+ const s='123:trainer|all',edit=W.createService(memory());
+ const a=await edit('road',s,'add',{mode:'rule',need:'entry'}), b=await edit('road',s,'add',{mode:'rule',need:'box'});
+ assert.equal(a.ok,true); assert.equal(b.record.items.length,2);
+ const order=b.record.items;
+ assert.equal(W.priority(order,25,25,{registered:false,held:0,otherHeld:0}),0);
+ assert.equal(W.priority(order,25,25,{registered:true,held:0,otherHeld:0}),1);
+ assert.equal(W.priority(order,25,25,{registered:true,held:0,otherHeld:1}),Infinity);
+ assert.equal(W.priority(order,25,25,null),Infinity);
+ assert.equal((await edit('egg',s,'add',order[0])).ok,true);
+ const egg=await edit('egg',s,'add',{mode:'rule',need:'familyBox'});
+ assert.equal(egg.ok,true);assert.deepEqual(egg.record.items.map(w=>w.need),['entry','familyBox']);
+ for(const need of ['box','fam','dex'])assert.equal((await edit('egg',s,'add',{mode:'rule',need})).ok,false);
+ assert.equal(W.priority(egg.record.items,25,25,{registered:true,boxGain:1}),1);
+ assert.equal(W.priority(egg.record.items,25,25,{registered:true,boxGain:0}),Infinity);
+ assert.equal((await edit('road',s,'remove',order[0])).record.items[0].need,'box');
+});
+test('规则组合同时限制地区/稀有度/属性；存储键包含组合，未知字段不降级为不限',async()=>{
+ const edit=W.createService(memory()),w={mode:'rule',need:'entry',reg:'kanto',tier:'rare',type:'grass'};
+ const a=await edit('road',s,'add',w);
+ assert.equal(a.ok,true);assert.equal((await edit('road',s,'add',{...w,reg:'johto'})).record.items.length,2);
+ const scope={registered:false};
+ assert.equal(W.priority(a.record.items,1,1,scope,{reg:'kanto',tier:'rare',types:['grass']}),0);
+ assert.equal(W.priority(a.record.items,1,1,scope,{reg:'johto',tier:'rare',types:['grass']}),Infinity);
+ assert.equal(W.priority(a.record.items,1,1,scope,{reg:'kanto',tier:'rare',types:['water']}),Infinity);
+ assert.equal((await edit('road',s,'add',{...w,type:'unknown'})).ok,false);
+});
+test('图鉴归属与地图地区分开匹配并独立存储',async()=>{
+ const edit=W.createService(memory()),wish={mode:'rule',need:'entry',reg:'unova',home:true};
+ const a=await edit('road',s,'add',wish);assert.equal(a.ok,true);
+ const b=await edit('road',s,'add',{...wish,home:false});assert.equal(b.record.items.length,2);
+ const stock={registered:false},meta={reg:'kanto',dexReg:'unova'};
+ assert.equal(W.priority(a.record.items,500,498,stock,meta),0);
+ assert.equal(W.priority([b.record.items[1]],500,498,stock,meta),Infinity);
+ assert.match(a.record.items[0].name,/合众图鉴/);
+});

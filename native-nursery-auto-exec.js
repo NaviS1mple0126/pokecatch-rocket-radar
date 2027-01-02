@@ -52,7 +52,7 @@ function projection(ns,cfg,v,options,proof){
  const wait=reason=>({ok:true,kind:'wait',reason});
  if(!options.fresh&&(options.probe===false||prior&&v.observedAt>=prior.at&&v.observedAt-prior.at<1500))return wait(prior?.reason||'等待下一轮原生辅助评估');
  const primary=root.PCG_NURSERY_CYCLE?.primaryPlan?.(cfg,{...live,operationIdle:true,trackingIdle:true,offlineIdle:true,userIdle:true},v.observedAt);
- if(primary&&primary.kind!=='wait')return {ok:true,kind:'wait',reason:'原培育屋训练、繁育或收蛋任务优先'};
+ if(primary&&primary.kind!=='wait'&&!root.PCG_NURSERY_CYCLE?.preferFreeEgg?.(cfg,live,primary))return {ok:true,kind:'wait',reason:'原培育屋训练、繁育或收蛋任务优先'};
  const result=root.PCG_NATIVE_NURSERY_SUPPORT_AUTO_PLAN?.plan(ns,cfg,live,{verified:options.verified?.()===true,protected:options.protected})??{ok:false,kind:'wait',reason:'辅助自动原生规则待核实'};
  lastProbe={key,at:v.observedAt,reason:result.reason};return result;
 }

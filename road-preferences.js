@@ -8,6 +8,7 @@
     const roadMode = stored.roadMode ?? (fixed ? 'fixed' : stored.autoTrack === true ? 'automatic' : 'idle');
     const result = {
       ...defaults, ...stored,
+      wishFallback: ['new','any','skip'].includes(stored.wishFallback)?stored.wishFallback:stored.autoTrack===true&&roadMode==='automatic'?'any':'new',
       roadMode: ['fixed', 'automatic', 'idle'].includes(roadMode) ? roadMode : 'idle',
       autoName: stored.autoName ?? stored.candidateName ?? '',
       autoTier: stored.autoTier ?? stored.candidateTier ?? 'all',
@@ -91,7 +92,7 @@
     const modern=!!get('pc-road-browse-search');
     const ids = ['pc-auto-track', 'pc-road-scope', 'pc-target-capture', 'pc-target-shiny', 'pc-show-all', 'pc-show-details',
       modern?'pc-road-browse-search':'pc-road-search', 'pc-road-rarity', 'pc-road-sort', 'pc-padding-mode', 'pc-padding-chapter', 'pc-padding-cutoff'];
-    if(modern)ids.push('pc-road-browse-scope','pc-road-browse-sort','pc-road-auto-name','pc-road-auto-tier');
+    if(modern)ids.push('pc-road-wish-fallback','pc-road-browse-scope','pc-road-browse-sort','pc-road-auto-name','pc-road-auto-tier');
     for (const id of ids) {
       const control = get(id), event = id === 'pc-road-search'||id==='pc-road-browse-search'||id==='pc-road-auto-name' ? 'oninput' : 'onchange';
       if(!control)continue;
@@ -155,5 +156,5 @@
       },get scope(){return key.slice('pcg.reselect.'.length);},get ready(){return ready;},get persisted(){return persistence.ready;},get issue(){return persistence.issue;}
     };
   }
-  root.PCG_ROAD_PREFERENCES = { create, bind, reselect };
+  root.PCG_ROAD_PREFERENCES = { create, bind, reselect, restoreOptions };
 })(typeof window !== 'undefined' ? window : globalThis);

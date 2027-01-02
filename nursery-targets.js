@@ -15,7 +15,9 @@
       species.add(t.id);for(const u of t.parents)used.add(u);
       targets.push({id:t.id,quantity:t.quantity,parents:t.parents.slice(),allowNormal:t.allowNormal,...(t.task!==undefined?{task:t.task}:{})});
     }
-    return {trainingParents:value.trainingParents,targets};
+    const temp=value.temporaryParents,temporaryParents=temp&&typeof temp.enabled==='boolean'&&temp.home!==temp.borrow&&used.has(temp.home)&&used.has(temp.borrow)?{enabled:temp.enabled,home:temp.home,borrow:temp.borrow}:null;
+    const order=value.wishAuto===true&&Array.isArray(value.wishOrder)?[...new Set(value.wishOrder.filter(x=>species.has(x)))]:[];
+    return {trainingParents:value.trainingParents,targets,...(value.wishAuto===true?{wishAuto:true,wishOrder:order}:{}),...(temporaryParents?{temporaryParents}:{})};
   }
   function validConfig(value,parents){
     if(value===undefined)return true;
@@ -23,13 +25,17 @@
     const set=new Set(parents.filter(p=>!p.retireOnly&&!p.autoDitto&&!p.manualDitto).map(p=>p.uid));
     return n.targets.every(t=>t.parents.every(u=>set.has(u)));
   }
+  function orderedGoals(options){
+    const goals=options?.targets||[],order=options?.wishAuto===true?options.wishOrder||[]:[],rank=new Map(order.map((id,i)=>[id,i]));
+    return order.length?goals.slice().sort((a,b)=>(rank.get(a.id)??Infinity)-(rank.get(b.id)??Infinity)):goals;
+  }
   const freshOp=o=>o&&o.deterministic===true&&uid(o.uid)&&id(o.eggId)&&typeof o.shiny==='boolean'&&typeof o.withBerry==='boolean';
   const unknown=reason=>({kind:'unknown',reason});
   const decision=(o,t,useBerry=false)=>({kind:'parent',uid:o.uid,targetId:t?.id??null,useBerry,eggIndex:o.eggIndex??null,opportunity:o.classification});
   function choose(cfg,s,{ditto,trainingPool=[],regularPool=[],targetPool=[]}={}){
     const options=cfg.feed?.breeding,b=s?.breeding;
     if(!options)return {kind:'ordinary'};
-    const goals=options.targets||[],training=options.trainingParents===true?trainingPool:[],all=[...targetPool,...training];
+    const goals=orderedGoals(options),training=options.trainingParents===true?trainingPool:[],all=[...targetPool,...training];
     if(!ditto||!all.length)return {kind:'ordinary'};
     if(b?.executionVerified===false)return unknown('只读蛋闪预测已核实；自动繁育规则待核实');
     if(b?.known!==true||!int(b.eggIndex)||!Array.isArray(b.opportunities))return unknown(b?.reason||'下一枚蛋结果待核实');
@@ -46,7 +52,8 @@
     const matching=(t,pred)=>t.parents.map(u=>byUid.get(u)).filter(o=>o&&o.eggId===t.id&&o.capacity?.known===true&&o.capacity.remaining>0&&pred(o))
       .sort((a,b)=>Number(b.seated)-Number(a.seated));
     const ordinaryOnly=t=>t.parents.some(u=>eligible.has(u))&&t.parents.filter(u=>eligible.has(u)).every(u=>eligible.get(u).shiny===false);
-    for(const t of [...demand.filter(ordinaryOnly),...demand.filter(t=>!ordinaryOnly(t))]){
+    const wishes=new Set(options.wishAuto===true?options.wishOrder||[]:[]),matched=demand.filter(t=>wishes.has(t.id)),rest=demand.filter(t=>!wishes.has(t.id));
+    for(const t of [...matched,...rest.filter(ordinaryOnly),...rest.filter(t=>!ordinaryOnly(t))]){
       const o=matching(t,o=>o.shiny)[0];if(o)return decision({...o,eggIndex:b.eggIndex},t,false);
     }
     if(availableBerry)for(const t of demand){const o=matching(t,o=>!o.shiny&&o.withBerry)[0];if(o)return decision({...o,eggIndex:b.eggIndex},t,true);}
@@ -247,6 +254,6 @@
     }
     return {watch,observe};
   }
-  const api={normalize,validConfig,choose,state,cleanRecord,watchableEgg,capacityForGoal,newGoalCapacity,quotaFor,createPickerProof,pickerLimits,reconcile,progress,validProgress,createLedger};
+  const api={normalize,validConfig,orderedGoals,choose,state,cleanRecord,watchableEgg,capacityForGoal,newGoalCapacity,quotaFor,createPickerProof,pickerLimits,reconcile,progress,validProgress,createLedger};
   root.PCG_NURSERY_TARGETS=api;if(typeof module==='object'&&module.exports)module.exports=api;
 })(typeof window==='undefined'?globalThis:window);

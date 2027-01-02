@@ -217,7 +217,7 @@
           evolution=!!value.evolve;
           if(evolution||!P.totalUse(b.remaining))break outer;
           if(!view.unchanged()){reason='玩家页面或输入已变化，已核实喂食保留，不继续';break outer;}
-          if(P.totalUse(items)<count&&now()-start>=180){yielded=true;break outer;}
+          if(P.totalUse(items)<count&&now()-start>=32){yielded=true;break outer;}
         }catch{ambiguous=true;reason='原生结果待核实，禁止重试';break outer;}
         }
       }catch{ambiguous=true;reason='原生批量保存操作异常，禁止重试';}

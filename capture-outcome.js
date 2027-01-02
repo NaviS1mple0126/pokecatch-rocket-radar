@@ -2,6 +2,12 @@
 (function (root) {
   'use strict';
   function evaluate(save, row, K, odds = root.PCG_ACTUAL_ODDS.create(save)) {
+    if(Array.isArray(row?.familyMembers)&&row.familyMembers.length>1){
+      const outcomes=row.familyMembers.map(member=>evaluate(save,{...row,...member,familyMembers:null},K,odds));
+      const first=outcomes[0];
+      if(outcomes.every(x=>x.state==='catch'&&x.withoutBerry===true&&x.dependency===false))return {...first,label:'家族各形态投球通过',reason:'已逐形态核对原生投球，均不依赖捕获果'};
+      return {...first,state:'unknown',withoutBerry:false,dependency:true,label:'家族投球待核对',weight:0};
+    }
     const unknown = reason => ({ state: 'unknown', label: '待核对', reason, weight: 0 });
     if (!save?.trainer || save.trainer.id == null || save.trainer.since == null ||
       !Number.isSafeInteger(K) || K < 0 || !Number.isSafeInteger(row?.id) || !(row.rate > 0 || Number.isInteger(save.nativeEncounterData?.rates?.[row.id])) || row.veiled) {
@@ -46,7 +52,7 @@
     return row.shinyGain * (row.captureOutcome ? row.captureOutcome.weight : row.captureChance) * row.probability;
   }
   function snapshot(save, row) {
-    return { id: row.id, K: row.K, scope: root.PCG_BERRIES.scope(save), uids: (root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []).map(m => m.uid) };
+    return { id: row.id, familyIds:row.familyMembers?.map(m=>m.id), K: row.K, scope: root.PCG_BERRIES.scope(save), uids: (root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []).map(m => m.uid) };
   }
   function settlement(before, save, evidence) {
     if (!before) return '结果待确认';
@@ -55,6 +61,14 @@
   }
   function confirmed(before, save, evidence) {
     if (!before || !Array.isArray(before.uids)) return null;
+    if(Array.isArray(before.familyIds)&&before.familyIds.length>1){
+      const original={...before,familyIds:null};
+      for(const id of before.familyIds){
+        const result=confirmed({...original,id},save,evidence?.id===id?evidence:null);
+        if(result)return result;
+      }
+      return null;
+    }
     const proven = evidence?.scope === before.scope && evidence.id === before.id && evidence.K === before.K
       ? evidence.caught || [] : [];
     return [...(root.PCG_SHINY_INVENTORY?.individuals(save) || save.mons || []), ...proven].find(m => m.uid &&
@@ -66,7 +80,7 @@
     if(enemy&&Number.isSafeInteger(enemy.id)&&enemy.id>0)track.actualEncounter={id:enemy.id,K:track.K};
   }
   function roundResult(track,save,evidence) {
-    const caughtTarget=confirmed(track.captureBefore,save,evidence?.(track));
+    const caughtTarget=confirmed(track.captureBefore,save,evidence?.(track))||track.familyMembers?.map(m=>confirmed({...track.captureBefore,id:m.id,familyIds:null},save,evidence?.({...track,id:m.id}))).find(Boolean);
     if(caughtTarget)return {stop:false,text:'已核实异色入包'};
     const actual=track.actualEncounter;
     if(actual&&actual.id!==track.id){

@@ -78,11 +78,11 @@ test('原特殊形态开关迁移为全部未登记，第三档刷新恢复且�
   assert.equal(refreshed.elements.get('pc-road-scope').value,'bonus');
 });
 
-test('自动补图鉴无图鉴候选时兜底选必出、预测投球通过且不依赖用果的路闪，仍保留候选筛选',()=>{
+test('自动补图鉴无图鉴候选时兜底选必出、预测投球通过且不依赖用果的路闪，仍保留候选筛选',async ()=>{
  const h=boot({empty:true}),c=h.ctx;
  const capture=row=>({state:row.id===10?'flee':'catch',withoutBerry:row.id!==25,dependency:row.id===25,weight:1});
  c.PCG_CAPTURE_OUTCOME.evaluate=(_s,row)=>capture(row);
- const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();
+ const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();await new Promise(setImmediate);const f=h.elements.get('pc-road-wish-fallback');f.value='any';f.onchange({target:f});h.tick();
  assert.deepEqual(h.selected(),['1']);assert.equal(h.elements.get('pc-road-scope').value,'bonus');
  assert.equal(h.elements.get('pc-outside-filter-target').hidden,false);
  assert.match(h.elements.get('pc-track').innerHTML,/暂无补图鉴候选/);
@@ -125,7 +125,7 @@ test('兜底实际入图后须等结算再选下一闪点，错误个体或没�
  for(const settled of [true,false]){
   const h=boot({empty:true}),c=h.ctx;
   c.PCG_CAPTURE_OUTCOME.evaluate=(_s,row)=>({state:row.id===1?'catch':'flee',withoutBerry:true,dependency:false,weight:1});
-  const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();
+  const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();await new Promise(setImmediate);const f=h.elements.get('pc-road-wish-fallback');f.value='any';f.onchange({target:f});h.tick();
   assert.deepEqual(h.selected(),['1']);
   h.setSave({...h.snapshot(),wildN:197});h.tick();await new Promise(setImmediate);h.tick();
   assert.deepEqual(h.actions,[0]);assert.match(h.elements.get('pc-track').innerHTML,/已进图|已确认重新开始/);
@@ -151,11 +151,11 @@ test('自动路闪按家族而非精确物种库存排序，满家族不得进�
  s.adv.roadFamily.groups.all[25]={owned:2,remaining:0};
  assert.equal(P.fallbackRow([row(10),row(25)],base,K,s,c.PCG_ACTUAL_ODDS.create(s)),null);
 });
-test('实际今日路闪候选入口：跳过满家族，另一形态已持有时优先全新家族',()=>{
+test('实际今日路闪候选入口：跳过满家族，另一形态已持有时优先全新家族',async ()=>{
  const h=boot({empty:true}),c=h.ctx,s=h.snapshot();
  c.PCG_CAPTURE_OUTCOME.evaluate=()=>({state:'catch',withoutBerry:true,dependency:false,weight:1});
  const fam={roots:{1:1,10:10,25:25},byRegion:{kanto:'all'},groups:{all:{1:{owned:4,remaining:0},10:{owned:1,remaining:2}}}};
- h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true},roadFamily:fam}});h.ready();h.tick();
+ h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true},roadFamily:fam}});h.ready();h.tick();await new Promise(setImmediate);const f=h.elements.get('pc-road-wish-fallback');f.value='any';f.onchange({target:f});h.tick();
  assert.deepEqual(h.selected(),['25']);assert.deepEqual(h.actions,[]);
  h.setSave({...h.snapshot(),adv:{...h.snapshot().adv,roadFamily:{...fam,groups:{all:{...fam.groups.all,25:{owned:3,remaining:0}}}}}});h.tick();
  assert.deepEqual(h.selected(),['10'],'库存改变后重新计算自动目标，不能继续选择满家族');
@@ -172,7 +172,7 @@ test('旧自动树果方案在家族已满后不再授权消费，原来手动�
 test('自动补图鉴已明确开启时，全列表只读浏览不能关闭后台安全兜底；手动停止仍生效',async()=>{
  const h=boot({empty:true}),get=id=>h.elements.get('pc-'+id),c=h.ctx;
  c.PCG_CAPTURE_OUTCOME.evaluate=(_s,row)=>({state:row.id===1?'catch':'flee',withoutBerry:true,dependency:false,weight:1});
- const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();
+ const s=h.snapshot();h.setSave({...s,dex:allLit(h),adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();h.tick();await new Promise(setImmediate);const f=h.elements.get('pc-road-wish-fallback');f.value='any';f.onchange({target:f});h.tick();
  assert.deepEqual(h.selected(),['1']);
  h.setSave({...h.snapshot(),wildN:197});h.tick();await new Promise(setImmediate);h.tick();
  assert.deepEqual(h.actions,[0]);

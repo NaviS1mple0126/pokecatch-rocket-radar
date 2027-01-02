@@ -12,7 +12,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
   const scopedSave=s=>freeze(paddingVerified&&!Object.hasOwn(s.adv||{},'paddingRuleVerified')?{...s,adv:{...s.adv,paddingRuleVerified:true}}:s);
   let current = scopedSave(save({mons:[]})), ready = !empty, targetPresent = true;
   function element(id) {
-    const el = { id, style: {}, dataset: {}, scrollTop: 0, rows: [], classList: { contains: () => false, toggle() {} },
+    const el = { id, append(...children){el.children=(el.children||[]).concat(children);}, style: {}, dataset: {}, scrollTop: 0, rows: [], classList: { contains: () => false, toggle() {} },
       attributes: {}, setAttribute(name, value) { el.attributes[name] = String(value); },
       getAttribute(name) { return el.attributes[name] ?? null; }, querySelectorAll: selector => selector === 'details[data-form-group]' ? el.groups || [] : el.rows,
       get innerHTML() {

@@ -620,16 +620,24 @@ const SAVE='function @fn(@opts){@held||@stopped||@sandbox||@ns.TabLock?.mine()==
 const storageName='localStorage';
 const WRITE='function @fn(@data){const @store=@raw=>{try{return '+storageName+'.setItem(@cfg.SAVE_KEY,@raw),!0}catch(@err){return console.warn("Save not written",@err?.name||@err),!1}};if(!@compressed&&@store(JSON.stringify(@data)))return!0;const @packed=JSON.stringify(@ns.SaveWire?@ns.SaveWire.pack(@data):@data);if(@store(@packed))return @compressed=!0;try{Object.keys('+storageName+').filter(@raw=>@cleanup.test(@raw)).forEach(@raw=>'+storageName+'.removeItem(@raw))}catch{}return @store(@packed)&&(@compressed=!0)}';
 const STAMP='()=>{@save.earnSince&&(@save.stats.moneySeen=@money()),@save.coinSince&&(@save.stats.coinSeen=@coins()),@save.itemSince&&(@save.stats.itemSeen=@items()),@save.under?.geoSince&&(@save.stats.geoSeen=[0,1,2,3,4].map(@i=>(+@save.under.geodes?.[@i]||0)+(+@save.under.opened?.[@i]||0)))}';
+// 只复用四类保存函数的纯文本匹配结果。源码、闭包绑定任一不同即重验；不缓存运行授权。
+const saveTextCache=new Map();
+function saveShape(text,template,bindings={}){
+ const last=saveTextCache.get(template),key=JSON.stringify(bindings);
+ if(last&&last.text===text&&last.key===key)return last.match;
+ const match=shape(text,template,bindings);if(match)saveTextCache.set(template,{text,key,match});
+ return match;
+}
 function saveHooks(g){
  try{
   const {holdSave:nativeHold,save:nativeSave,writeSave,stampMoney,moneyHeld,coinsHeld,itemsHeld}=g||{};
   const funcs=[nativeHold,nativeSave,writeSave,stampMoney,moneyHeld,coinsHeld,itemsHeld];
   if(funcs.some(fn=>typeof fn!=='function'||!new RegExp('^'+ident+'$').test(fn.name)))return null;
-  const hold=shape(functionText(nativeHold),HOLD);if(!hold)return null;
-  const save=shape(functionText(nativeSave),SAVE,{held:hold.held,fn:nativeSave.name,write:writeSave.name,stamp:stampMoney.name});
+  const hold=saveShape(functionText(nativeHold),HOLD);if(!hold)return null;
+  const save=saveShape(functionText(nativeSave),SAVE,{held:hold.held,fn:nativeSave.name,write:writeSave.name,stamp:stampMoney.name});
   if(!save||new Set([save.held,save.stopped,save.sandbox,save.failed,save.saved,save.save]).size!==6)return null;
-  if(!shape(functionText(writeSave),WRITE,{fn:writeSave.name,ns:save.ns})||
-    !shape(functionText(stampMoney),STAMP,{save:save.save,money:moneyHeld.name,coins:coinsHeld.name,items:itemsHeld.name}))return null;
+  if(!saveShape(functionText(writeSave),WRITE,{fn:writeSave.name,ns:save.ns})||
+    !saveShape(functionText(stampMoney),STAMP,{save:save.save,money:moneyHeld.name,coins:coinsHeld.name,items:itemsHeld.name}))return null;
   for(const [key,binding] of [['S','save'],['savedAt','saved'],['saveFailed','failed']]){
    const descriptor=Object.getOwnPropertyDescriptor(g,key);
    if(!descriptor?.get||descriptor.set||functionText(descriptor.get)!=='get '+key+'(){return '+save[binding]+'}')return null;

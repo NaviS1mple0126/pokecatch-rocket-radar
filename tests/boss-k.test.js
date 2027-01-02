@@ -30,7 +30,7 @@ test('当前原生团闪与指定目标的完整活动键一致，不用目标�
 const fs=require('node:fs'),vm=require('node:vm');
 const markup=fs.readFileSync(require.resolve('../hud-ui.js'),'utf8'),code=fs.readFileSync(require.resolve('../boss-k-ui.js'),'utf8');
 const tick=()=>new Promise(resolve=>setImmediate(resolve));
-function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,rotom=false}={}){
+function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,rotom=false,storage=null,targetCapability=false,initialThrows=100,initialScope='17:42|all'}={}){
  class Element{
   constructor(tag='div',id=''){this.tagName=tag.toUpperCase();this.id=id;this.hidden=false;this.disabled=false;this.children=[];this.dataset={};this.value='';this.textContent='';this.attributes={};this.parentElement={hidden:false};this.classList={toggle:(key,on)=>this.attributes[key]=on};}
   append(el){this.children.push(el);el.parentElement=this;}
@@ -41,25 +41,25 @@ function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,ro
  }
  const elements=new Map([...markup.matchAll(/<([a-z]+)[^>]*id="(pc-(?:boss-k[^"]*|offline-panel|panel))"[^>]*>/g)].map(([html,tag,id])=>[id,Object.assign(new Element(tag,id),{hidden:/\shidden(?:\s|>)/.test(html)})]));
  elements.get('pc-offline-panel').hidden=false;elements.get('pc-panel').hidden=false;
- const doc={hidden:false,getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),addEventListener(){}};
- let live={scope:'17:42|all',revision:1,K,raid:activeRaid},padReply={phase:'armed',reason:'垫刀中',K},armCalls=[],sweeps=[],holds=[],timers=new Map(),serial=0;
+ const listeners={},rootListeners={};const doc={hidden:false,getElementById:id=>elements.get(id),createElement:tag=>new Element(tag),addEventListener(name,fn){listeners[name]=fn;}};
+ let build='actual-fixture',live={scope:initialScope,revision:1,K,throws:initialThrows,raid:activeRaid},padReply={phase:'armed',reason:'垫刀中',K},armCalls=[],sweeps=[],holds=[],timers=new Map(),serial=0;
  const options=()=>[{key:'normal',base:true,label:'普通神兽',prob:.01},{key:'roam',base:true,label:'游走神兽',prob:.1},{key:'rotom',base:true,label:'洛托姆静态',prob:.1,onceUsed:!rotom,night:true,unlocked:true,chapter:49},
  {key:'zone:150:150:0',id:150,foe:150,region:'kanto',label:'普通神兽',prob:.01},
  ...(raids?[{key:'raid:kanto:date:132',id:132,foe:132,region:'kanto',date:'date',label:'每日团闪',prob:.01,pity:0,pityLimit:150},{key:'raid:johto:date:201',id:201,foe:201,region:'johto',date:'date',label:'每日团闪',prob:.008,pity:0,pityLimit:150}]:[])];
  const r=()=>({start:live.K,draws:Array.from({length:3000},(_,i)=>{const k=live.K+i+1;return k===98?.1:k===40?.5:1-1e-6;}),options:options()});
- const cfg={scope:live.scope,on:auth};const save=()=>({trainer:{since:17,id:42},bossN:live.K});
- const context={document:doc,console,Date,CustomEvent:class{constructor(name,{detail}){this.detail=detail;}},dispatchEvent:e=>holds.push(e.detail),addEventListener(){},
+ const cfg={scope:live.scope,on:auth};const save=()=>({trainer:{since:17,id:42},bossN:live.K,stats:{throws:live.throws},adv:{event:live.raid?{raid:true,...live.raid}:null}});
+ const context={document:doc,console,Date,CustomEvent:class{constructor(name,{detail}){this.detail=detail;}},dispatchEvent:e=>holds.push(e.detail),addEventListener(name,fn){rootListeners[name]=fn;},
  setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearInterval:id=>timers.delete(id),setTimeout(){},
- PCG_NATIVE_NAVIGATION:{bossState:()=>live,bossPad:(command,fields)=>{if(command==='bossPadCheck')return {verified:true,rotom:true,raid:true};armCalls.push({command,fields});if(command==='bossPadCancel')return {phase:'stopped',reason:'已停止',K:live.K};if(command==='bossPadArm')return {phase:'armed',reason:'垫刀中',K:live.K};return padReply;}},
- PCG_SAVE:{raw:()=>JSON.stringify(save()),parse:JSON.parse,read:save},PCG_RAID_POOL:{identity:()=> 'actual-fixture',openReader:()=>({ready:Promise.resolve([{task:async()=>r()}]),close(){}})},
+ PCG_NATIVE_NAVIGATION:{bossState:()=>live,bossPad:(command,fields)=>{if(command==='bossPadCheck')return {verified:true,rotom:true,raid:true,target:targetCapability};armCalls.push({command,fields});if(command==='bossPadCancel')return {phase:'stopped',reason:'已停止',K:live.K};if(command==='bossPadTargetArm')return {phase:'target-armed',reason:'原生进入目标',K:live.K};if(command==='bossPadArm')return {phase:'armed',reason:'垫刀中',K:live.K};return padReply;}},
+ PCG_SAVE:{raw:()=>JSON.stringify(save()),parse:JSON.parse,read:save},PCG_RAID_POOL:{identity:()=>build,openReader:()=>({ready:Promise.resolve([{task:async()=>r()}]),close(){}})},
  PCG_MON_VISUALS:{name:id=>({150:'超梦',132:'百变怪',201:'未知图腾'}[id])},PCG_UPDATE_UI:{riskAccepted:()=>true},
  PCG_OFFLINE_TRANSITION_ALLOWED:()=>true,PCG_OFFLINE_AUTO_V2_API:{cfg,busy:offlineBusy,todaySummary:()=>null,setOn:async(on)=>{cfg.on=on;}},
  PCG_LEGEND_SWEEP_API:{setSweepList:list=>sweeps.push({list}),sweep:async(_,w,ms,options)=>{sweeps.push({options});return {ok:true,done:1};}}};
- context.window=context;vm.runInNewContext(code,context);
+ if(storage)context.chrome={storage:{local:storage}};context.window=context;vm.runInNewContext(code,context);
  const get=id=>elements.get('pc-boss-k'+(id?'-'+id:''));
  return {context,get,cfg,armCalls,sweeps,holds,async select(key){get('target').value=key;get('target').onchange();await tick();},
  async pulse(ms=1000){for(const t of [...timers.values()])if(t.ms===ms)t.fn();await tick();await tick();},
- change(values){live={...live,...values};},reply(r){padReply=r;},setRaidAvailable(value){raids=value;},setRotomAvailable(value){rotom=value;}};
+ change(values){live={...live,...values};},setBuild(value){build=value;},hide(value){doc.hidden=value;listeners.visibilitychange?.();},pagehide(){rootListeners.pagehide?.();},reply(r){padReply=r;},setRaidAvailable(value){raids=value;},setRotomAvailable(value){rotom=value;}};
 }
 test('仅目标与单独垫刀两页，不要求旧离线授权，不保留旧入口',async()=>{
  const h=fixture({auth:false});await tick();assert.equal(h.get('tab-target').attributes['aria-selected'],'true');
@@ -186,4 +186,120 @@ test('中断后切换账号或完整构建不恢复旧目标，不使用已核�
   pool.openReader=(...a)=>{calls++;return real(...a);};h.context.document.hidden=false;await h.pulse();
   assert.equal(calls,0);assert.equal(h.get('plan').hidden,true);assert.deepEqual(h.armCalls,[]);
  }
+});
+
+test('团闪保底仅是连续打同场的条件预览，不进入可执行固定 K 表',()=>{
+ const key='raid:kanto:d:25',r={start:63,draws:[.9,.9,.9],options:[{key,prob:.01,pity:148,pityLimit:150}]};
+ assert.match(P.raidPityPreview(r,key),/K=65.*还需 2 次.*换来源/);assert.deepEqual(P.matchRows(r,key),[]);
+ assert.match(P.raidPityPreview({...r,draws:[.1,.9,.9]},key),/先在 K=64/);
+ assert.equal(P.raidPityPreview({...r,draws:[]},key),'');assert.equal(P.raidPityPreview(r,'all'),'');
+});
+test('已到指定 K 前一格时，进行中的团闪仍须原生立即退出',()=>{
+ const f={scope:'s',revision:1},v={...f,K:97,raid:{reg:'kanto',date:'d',id:25}};
+ assert.deepEqual(P.sourcePlan({start:97,draws:[.9],options:[]},{...f,K:98,key:'zone:150:150:0'},v),{ok:true,current:true,gap:0});
+});
+test('两个真实控件入口：选团闪只展示同场条件；目标已到点时命令只要求原生立即退出',async()=>{
+ const h=fixture({K:97,activeRaid:{reg:'kanto',date:'date',id:132}});await tick();
+ h.get('tab-pad').click();await h.select('raid:kanto:date:132');assert.match(h.get('rows').children[0].textContent,/先在 K=98/);
+ assert.equal(h.armCalls.length,0);h.get('tab-target').click();await h.select('zone:150:150:0');
+ assert.match(h.get('plan-source').textContent,/原生立即退出/);h.get('auto-stop').click();assert.equal(h.armCalls[0].fields.targetK,98);h.reply({phase:'reached',reason:'立即原生退出',K:97});await h.pulse(100);
+ assert.equal(h.sweeps.length,0);assert.match(h.get('monitor').textContent,/K=98.*超梦/);
+});
+
+test('多类别只选真实基准命中，选择顺序不改变 K',()=>{
+ const r={start:10,draws:[.5,.2,.01],options:[{key:'daily',base:true,prob:.01},{key:'roam',base:true,prob:.1},{key:'rotom',base:true,prob:1},{key:'world',base:true,prob:.0001}]};
+ assert.equal(P.groupKey(['roam','daily','rotom']),'group:daily,roam');
+ assert.deepEqual(P.matchRows(r,'group:daily,roam').map(x=>[x.K,x.matches.map(o=>o.key)]),[[11,['roam']],[12,['daily','roam']],[13,['daily','roam']]]);
+ assert.deepEqual(P.matchRows(r,'group:'),[]);
+});
+test('多类别控件点击时更新最近 K，移除全部类别不保留旧可执行 K',async()=>{
+ const h=fixture();await tick();h.get('tab-pad').click();await h.select('group');
+ const box=h.get('categories');assert.equal(box.hidden,false);
+ const normal=box.children.find(x=>x.textContent==='普通神兽'),roam=box.children.find(x=>x.textContent==='游走神兽');
+ normal.click();assert.equal(h.get('plan-k').textContent,'K 98');roam.click();assert.equal(h.get('plan-k').textContent,'K 40');
+ normal.click();roam.click();assert.equal(h.get('plan').hidden,true);assert.equal(h.armCalls.length,0);
+});
+test('实测速率排序，不改变来源资格、容量、目标和选择限制',()=>{
+ const r={start:10,draws:[.9,.9,.1,.9],options:[{key:'raid:a',prob:.01,pity:0,pityLimit:150},{key:'raid:b',prob:.01,pity:0,pityLimit:150},{key:'rotom',eligible:false,chapter:1,prob:.1}]};
+ let m={scope:'s',revision:1,K:15,key:'normal'},v={scope:'s',revision:1,K:10};
+ const speed=new Map([['raid:a',5000],['raid:b',1000],['rotom',1]]);
+ assert.equal(P.sourcePlan(r,m,v,'auto',null,speed).source.key,'raid:b');assert.equal(P.sourcePlan(r,m,v,'raid:a',null,speed).source.key,'raid:a');
+ assert.equal(P.padCandidates(r,15,'raid:b',speed)[0].key,'raid:a');
+});
+
+test('提前命中后依余下序列重新计划代垫，各来源最多一次且不使用目标',()=>{
+ const r={start:10,draws:[.9,.1,.9,.9,.9],options:[{key:'raid:a',prob:.01,pity:0,pityLimit:150},{key:'raid:b',prob:.01,pity:149,pityLimit:150},{key:'raid:target',prob:.01,pity:0,pityLimit:150}]};
+ const first=P.padCandidates(r,16,'raid:target')[0];
+ assert.deepEqual(P.padRoutePreview(r,16,'raid:target',first),{segments:[{key:'raid:a',count:2},{key:'raid:b',count:1}],remaining:2});
+});
+
+test('原生确认团闪不可用时只排除该来源，未知/进行中不得自动切换',async()=>{
+ const h=fixture();await tick();await h.select('zone:150:150:0');h.get('auto-stop').click();
+ const first=h.armCalls[0].fields.source.key;h.reply({phase:'unusable',reason:'本来源已完成，未发起团闪',K:38});await h.pulse(100);
+ const arms=h.armCalls.filter(x=>x.command==='bossPadArm');assert.equal(arms.length,2);assert.notEqual(arms[1].fields.source.key,first);assert.equal(arms[1].fields.targetK,98);
+ h.reply({phase:'idle',reason:'等待操作结束',K:38});await h.pulse(100);assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm').length,2);assert.equal(h.holds.at(-1),false);
+});
+test('同账号但构建更新时提前捕获回执不得重新发起任务',async()=>{
+ const h=fixture();await tick();await h.select('zone:150:150:0');h.get('auto-stop').click();h.setBuild('different');
+ h.change({K:40});h.reply({phase:'ended',reason:'已原生退出',K:40});await h.pulse(100);
+ assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm').length,1);assert.equal(h.holds.at(-1),false);assert.match(h.get('monitor').textContent,/未确认推进/);
+});
+
+function memoryStorage(seed={}){
+ const data={...seed},writes=[];return {data,writes,get:async keys=>Object.fromEntries(keys.filter(k=>k in data).map(k=>[k,data[k]])),set:async value=>{writes.push(value);Object.assign(data,value);}};
+}
+const checkpoint=phase=>({v:1,scope:'17:42|all',build:'actual-fixture',key:'zone:150:150:0',K:98,lastK:38,throws:100,mode:'target',phase,resume:true,sourceKey:'raid:kanto:date:132',at:Date.now(),expiresAt:Date.now()+6*3600000,speeds:[],unavailable:[]});
+test('恢复依据：仅同活动 armed 或已回执退出且真实投球增量一致允许自动恢复',()=>{
+ const key={scope:'17:42|all',revision:7,K:40,throws:102,raid:{reg:'kanto',date:'date',id:132}},s={bossN:40,stats:{throws:102},adv:{event:{raid:true,...key.raid}}};
+ const r=P.readCheckpoint(checkpoint('armed'),key,'actual-fixture');assert.equal(P.resumableCheckpoint(r,key,s),true);
+ for(const phase of ['pending','uncertain','paused','reached','missed'])assert.equal(P.resumableCheckpoint(P.readCheckpoint(checkpoint(phase),key,'actual-fixture'),key,s),false);
+ assert.equal(P.readCheckpoint(checkpoint('armed'),key,'different'),null);
+ assert.equal(P.readCheckpoint({...checkpoint('armed'),scope:'other'},key,'actual-fixture'),null);
+ assert.equal(P.readCheckpoint({...checkpoint('armed'),at:0},key,'actual-fixture'),null);
+ assert.equal(P.resumableCheckpoint(r,{...key,throws:103},s),false);
+});
+test('刷新后仅原生同场景已核实活动自动恢复，pending、跨K、玩家停止均不发 Arm',async()=>{
+ const storeKey=P.checkpointKey('17:42|all'),raid={reg:'kanto',date:'date',id:132};
+ for(const phase of ['armed','pending','uncertain','stopped']){
+  const record=checkpoint(phase);if(phase==='stopped')record.resume=false;
+  const h=fixture({storage:memoryStorage({[storeKey]:record}),activeRaid:raid,K:40,initialThrows:102});
+  await tick();await tick();await h.pulse();
+  assert.equal(h.get('plan-k').textContent,'K 98');assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm').length,phase==='armed'?1:0);
+ }
+ const h=fixture({storage:memoryStorage({[storeKey]:checkpoint('armed')}),K:99,initialThrows:161});await tick();await tick();await h.pulse();
+ assert.match(h.get('monitor').textContent,/越过原定 K/);assert.equal(h.armCalls.length,0);
+});
+test('Arm 前先写 pending；用户停止与原生结果未知均不保留自动恢复',async()=>{
+ const storage=memoryStorage(),key=P.checkpointKey('17:42|all'),h=fixture({storage});await tick();await h.select('zone:150:150:0');h.get('auto-stop').click();await tick();await tick();
+ const phases=storage.writes.map(w=>w[key]?.phase);assert.deepEqual(phases.slice(0,2),['pending','armed']);
+ h.reply({phase:'uncertain',reason:'落盘未确认',K:38});await h.pulse(100);
+ assert.equal(storage.data[key].phase,'uncertain');assert.equal(storage.data[key].resume,false);
+});
+
+test('真正隐藏后已确认原生退出，返回前台自动恢复原目标；不成功退出则停',async()=>{
+ const storeKey=P.checkpointKey('17:42|all'),store=memoryStorage(),h=fixture({storage:store});
+ await tick();await h.select('zone:150:150:0');h.get('auto-stop').click();await tick();await tick();
+ h.change({K:39,throws:101,raid:null});h.reply({phase:'stopped',reason:'已原生退出',K:39});h.hide(true);await tick();await tick();
+ assert.equal(store.data[storeKey].phase,'stopped');assert.equal(store.data[storeKey].resume,true);
+ h.hide(false);await h.pulse();await tick();await tick();
+ assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm').length,2);assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm').at(-1).fields.targetK,98);
+ const u=fixture({storage:memoryStorage()});await tick();await u.select('zone:150:150:0');u.get('auto-stop').click();await tick();await tick();
+ u.reply({phase:'uncertain',reason:'退出回执未知',K:38});u.hide(true);await tick();u.hide(false);await u.pulse();
+ assert.equal(u.armCalls.filter(x=>x.command==='bossPadArm').length,1);
+});
+
+test('指定目标自动抓默认关闭，显式勾选后只在 K−1 一次原生出发并等待结果',async()=>{
+ const h=fixture({K:97,raids:false,targetCapability:true,storage:memoryStorage()});await tick();await h.select('zone:150:150:0');
+ assert.equal(h.get('auto-target').checked,false);assert.equal(h.get('auto-target-row').hidden,false);
+ h.get('auto-target').checked=true;h.get('auto-stop').click();await tick();await tick();await tick();
+ const calls=h.armCalls.filter(x=>x.command==='bossPadTargetArm');assert.equal(calls.length,1);assert.equal(calls[0].fields.targetK,98);assert.equal(calls[0].fields.consent,true);
+ h.change({K:98,throws:101});h.reply({phase:'target-caught',reason:'指定神兽入包已核实',K:98});await h.pulse(100);await h.pulse();
+ assert.equal(h.armCalls.filter(x=>x.command==='bossPadTargetArm').length,1);assert.match(h.get('monitor').textContent,/入包已核实/);
+});
+test('目标自动捕获原生未知回执，不再出发且 checkpoint 不授恢复许可',async()=>{
+ const store=memoryStorage(),h=fixture({K:97,raids:false,targetCapability:true,storage:store});await tick();await h.select('zone:150:150:0');
+ h.get('auto-target').checked=true;h.get('auto-stop').click();await tick();await tick();await tick();
+ h.reply({phase:'uncertain',reason:'原生回执未知',K:97});await h.pulse(100);await h.pulse();
+ assert.equal(h.armCalls.filter(x=>x.command==='bossPadTargetArm').length,1);
+ assert.equal(store.data[P.checkpointKey('17:42|all')].resume,false);
 });

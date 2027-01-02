@@ -278,3 +278,20 @@ test('新版自动模式没有可用百变怪仍训练；玩家明确允许训�
  const finished={...supported,residents:[{...q,level:100}],candidates:[],layerUids:['q']};
  const release=C.plan(explicit,finished,1000);assert.equal(release.kind,'remove');assert.equal(release.uid,'q');assert.equal(release.mode,'train');
 });
+
+test('当前蛋可给多个定向亲代时，采纳已授权目标顺序，不因愿望增加成员或牺牲双闪',()=>{
+ const d=mon('d',100,{ditto:true}),p=mon('p',100,{id:4}),q=mon('q',100,{id:7});
+ const goals=[{id:7,quantity:2,parents:['q'],allowNormal:false},{id:4,quantity:2,parents:['p'],allowNormal:false}];
+ const config=cfg([],{mode:'auto',parents:[{uid:'d',manualDitto:true},{uid:'p'},{uid:'q'}],feed:{breeding:{trainingParents:false,targets:goals}}});
+ const op=(m,selected)=>({uid:m.uid,eggId:m.id,conditional:!selected,selectedNow:selected,deterministic:true,shiny:true,withBerry:true,eventTwin:false,eventShinyCount:1,capacity:{known:true,remaining:2,familyKey:String(m.id)}});
+ const a=op(p,true),c=op(q,false),progress=goals.map(t=>({id:t.id,obtained:0,reserved:0,remaining:2,maxQuantity:2,unknown:false,mismatch:false})),b={known:true,modernForecast:true,actualParentKnown:true,actualParentUid:p.uid,eggIndex:13,eggs:[],boostQueued:0,berryStock:4,opportunities:[a,c],progress};
+ const s={...orig(),collectOnly:true,guestReady:true,supportSlots:2,supportUids:['d'],supportGroups:[d],layerUids:['p'],residents:[p],candidates:[q],eggCap:4,eggWindowMs:90001,switchSafe:true,breeding:b};
+ const plan=(change={},opts=config)=>C.plan(opts,{...s,...change},1000);
+ const i=plan();assert.equal(i.kind,'remove');assert.equal(i.uid,'p');assert.equal(i.replacement,'q');assert.equal(i.eggIndex,13);assert.deepEqual(i.breedingProgress,progress);
+ for(const change of [{eggWindowMs:60000},{pcFree:0},{sourceReady:false},{breeding:{...b,boostQueued:1}},{breeding:{...b,actualParentUid:'foreign'}},{layerUids:['p','r']},{breeding:{...b,opportunities:[{...a,eventTwin:true,eventShinyCount:2},c]}},{breeding:{...b,opportunities:[a,{...c,eventTwin:true}]}},{breeding:{...b,progress:[{...progress[0],remaining:0},progress[1]]}}])assert.notEqual(plan(change).kind,'remove');
+ const reversed={...config,feed:{breeding:{...config.feed.breeding,targets:[...goals].reverse()}}};assert.notEqual(plan({breeding:{...b,progress:[...progress].reverse()}},reversed).kind,'remove');
+ const normal={...a,shiny:false,eventShinyCount:0,withBerry:false},berryOnly={...c,shiny:false,eventShinyCount:0,withBerry:true};
+ const fruit={...b,opportunities:[normal,berryOnly]},authorized={...config,feed:{...config.feed,shinyReserve:2,shinyPolicy:'smart'}};
+ assert.equal(plan({breeding:fruit},authorized).replacement,'q');
+ for(const [change,opts] of [[{breeding:fruit},config],[{breeding:{...fruit,berryStock:2}},authorized],[{breeding:{...fruit,opportunities:[{...normal,withBerry:true},berryOnly]}},authorized]])assert.notEqual(plan(change,opts).kind,'remove');
+});

@@ -252,7 +252,16 @@
       if(!snapshot||!bill||!offerKey)return;
       const seen=offerKey;if(pressed!==null&&pressed!==seen){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}readSelected();replan();
       if(seen!==offerKey||(!nativeSelected&&!snapshot?.safe&&!snapshot?.waitable)){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}
-      const s=snapshot,o=options(),use={...bill.use};if(nativeSelected){const {uid,id,shiny,level,xp}=s.mon;await startNative({target:bill.end,use,before:{mon:{uid,id,shiny,level,xp},stock:s.stock}});return;}get('start').disabled=true;showReceipt=true;closePolicy();const accepted=await session.start(s,o,use);actionState();if(accepted&&session.state().phase==='running'&&session.state().maxRecipe>0){await session.pulse();if(!syncVerifiedState())actionState();}};
+      const s=snapshot,o=options(),use={...bill.use};if(nativeSelected){const {uid,id,shiny,level,xp}=s.mon;await startNative({target:bill.end,use,before:{mon:{uid,id,shiny,level,xp},stock:s.stock}});return;}get('start').disabled=true;showReceipt=true;closePolicy();const accepted=await session.start(s,o,use);actionState();if(accepted&&session.state().maxRecipe>0){
+        // 只续跑本次已确认且已有消费回执的配方。批间归还主线程；等待、换页或取消均不主动追跑。
+        let last=P.totalUse(session.state().spent);
+        while(visible()&&session.state().phase==='running'){
+          await session.pulse();if(!syncVerifiedState())actionState();
+          const state=session.state(),used=P.totalUse(state.spent);
+          if(state.phase!=='running'||used<=last)break;
+          last=used;await new Promise(resolve=>setTimeout(resolve,0));
+        }
+      }};
     get('stop').onclick=()=>{nativeApprove?.(false);session.stop();pressedKey=null;
       // After the pending step settles, rebuild the actual quote before exposing
       // confirmation again. A visible enabled button must always own a quote.

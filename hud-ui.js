@@ -408,7 +408,7 @@
             <p id="pc-selection-note" class="pc-capture-last" role="status"></p>
             <p id="pc-capture-last" class="pc-capture-last" role="status"></p>
             <div id="pc-road-execution-recovery" class="pc-candidate-filters" hidden><small id="pc-road-execution-reason" role="status"></small><button type="button" id="pc-road-execution-reset">核对后解除保护</button></div>
-            <div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">换一只</button><button type="button" id="pc-road-task-stop" title="停止自动追踪；已提交的回执仍留存">停止追踪</button></div>
+            <details class="pc-road-wishlist pc-road-queue"><summary>未来闪点预约队列</summary><label><input type="checkbox" id="pc-road-queue-add"> 点击候选时添加到队列</label><p id="pc-road-queue-note" role="status">队列未启动</p><ol id="pc-road-queue-list"></ol><div class="pc-road-wish-buttons"><button type="button" id="pc-road-queue-start">开始队列</button><button type="button" id="pc-road-queue-pause">暂停队列</button></div></details><div id="pc-road-task-actions" class="pc-road-task-actions" role="group" aria-label="当前追踪操作" hidden><div id="pc-road-task-summary" class="pc-road-task-summary" hidden><strong id="pc-road-settings-target"></strong><small id="pc-road-settings-state"></small></div><button type="button" id="pc-road-task-pause" title="暂停保留目标，继续后仍追当前目标">暂停</button><button type="button" id="pc-road-task-change">换一只</button><button type="button" id="pc-road-task-stop" title="停止自动追踪；已提交的回执仍留存">停止追踪</button></div>
             <small id="pc-road-switch-reason" class="pc-capture-last" role="status" hidden></small>
           </section>
           <section id="pc-road-controls" aria-label="追踪控制与状态">
@@ -514,11 +514,13 @@
                     <label class="pc-road-pref">先抓哪只<select id="pc-road-sort" aria-label="候选排序方式"><option value="dex">补图鉴优先</option><option value="near">优先近点</option><option value="rarity">稀有度优先</option></select></label>
                   </div>
                   <details class="pc-road-auto-filter"><summary>可选：限定自动追踪范围</summary><div class="pc-road-dex-prefs"><label class="pc-road-pref">名称限制<input id="pc-road-auto-name" type="text" maxlength="80" placeholder="不限名称"></label><label class="pc-road-pref">稀有度<select id="pc-road-auto-tier"><option value="all">全部</option><option value="common">常见</option><option value="uncommon">少见</option><option value="rare">稀有</option></select></label></div><small>用于首页推荐、自动补图鉴及中断重选，与全部闪点浏览筛选分开。</small></details>
+                  <label class="pc-road-pref">愿望无匹配时<select id="pc-road-wish-fallback"><option value="new">优先补缺图鉴</option><option value="any">任意安全候选</option><option value="skip">跳过 · 只追愿望</option></select></label>
                   <section id="pc-road-wishlist" class="pc-road-wishlist" aria-label="路闪愿望清单">
                     <header><strong>愿望清单</strong><small>从上到下优先，不更换当前目标</small></header>
                     <label for="pc-road-wish-search">查找精灵<input id="pc-road-wish-search" type="search" placeholder="名称或编号" autocomplete="off"></label>
                     <select id="pc-road-wish-match" aria-label="愿望精灵"><option value="">输入精灵名或编号</option></select>
                     <div class="pc-road-wish-buttons"><button type="button" id="pc-road-wish-add" disabled>添加此形态</button><button type="button" id="pc-road-wish-family" disabled>添加家族</button></div>
+                    <div class="pc-road-wish-buttons"><select aria-label="路闪愿望规则" id="pc-road-wish-rule"><option value="hot">市场热门家族（原生权重）</option><option value="entry">未登记的闪光形态</option><option value="dex">可补图鉴</option><option value="fam">全新家族</option><option value="familyBox">盒藏缺少家族成员</option><option value="box">盒子里没有的闪光形态</option></select><select id="pc-road-wish-reg" aria-label="地区"></select><label><input type="checkbox" id="pc-road-wish-home"> 按图鉴所属地区（非遭遇地图）</label><select id="pc-road-wish-tier" aria-label="稀有度"></select><select id="pc-road-wish-type" aria-label="属性"></select><button type="button" id="pc-road-wish-rule-add" disabled>添加规则</button></div>
                     <p id="pc-road-wish-note" role="status"></p><ol id="pc-road-wish-list"></ol>
                   </section>
                   <div class="pc-road-pref-explain"><strong>当前范围说明</strong><p id="pc-road-pref-scope-explain">补加成图鉴，含可进化补齐的已登记精灵。</p><strong>当前排序说明</strong><p id="pc-road-pref-sort-explain">优先按图鉴和属性加成收益。</p></div>
@@ -564,11 +566,13 @@
             <div class="pc-auto-heading"><strong id="pc-boss-k-heading">指定神兽</strong><span id="pc-boss-k-current" class="pc-auto-state">等待核实 K</span></div>
             <div id="pc-boss-k-config">
               <div class="pc-boss-target-field"><label for="pc-boss-k-target" id="pc-boss-k-target-caption">选择目标神兽</label><select id="pc-boss-k-target"><option value="">等待核实真实目标</option></select></div>
+              <div id="pc-boss-k-categories" hidden role="group" aria-label="选择多个停止类别" class="pc-boss-actions pc-boss-category-actions"></div>
               <div class="pc-boss-manual-field" id="pc-boss-k-manual-field" hidden><label for="pc-boss-k-manual">停止 K</label><input id="pc-boss-k-manual" type="number" min="1" step="1" inputmode="numeric" placeholder="输入目标 K"><button type="button" id="pc-boss-k-manual-set">确定</button></div>
               <div class="pc-boss-plan" id="pc-boss-k-plan" hidden>
                 <div class="pc-boss-plan-head"><strong id="pc-boss-k-plan-name"></strong><span id="pc-boss-k-plan-k"></span></div>
                 <div class="pc-boss-plan-metrics"><div><small>还需垫刀</small><b id="pc-boss-k-gap">—</b></div><div><small>垫刀来源</small><b id="pc-boss-k-plan-source">—</b></div></div>
                 <p id="pc-boss-k-plan-note" class="pc-auto-help"></p>
+                <label id="pc-boss-k-auto-target-row" hidden><input type="checkbox" id="pc-boss-k-auto-target"> 到点后自动抓指定普通神兽（一次投球；使用已保存自有队）</label>
               </div>
             </div>
               <label id="pc-boss-k-source-row" hidden>用谁垫（可调整）<select id="pc-boss-k-source" aria-label="每日团闪垫刀来源"></select></label>

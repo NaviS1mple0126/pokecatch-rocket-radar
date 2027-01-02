@@ -44,3 +44,11 @@ test('批量换出边际证明与逐只移除后重建库存完全等价：家�
     assert.equal(JSON.stringify(s),before);
   }
 });
+test('盒藏最大匹配：每只只能填一个形态，不将已点亮图鉴当库存',()=>{
+ const c=load();c.PC_CATCH.prevo={134:133,135:133,136:133};c.PC_FORM_DATA={};
+ const mons=[{uid:'aa',id:133,shiny:true},{uid:'bb',id:134,shiny:true},{uid:'cc',id:134,shiny:true}];
+ const a=c.PCG_SHINY_INVENTORY.create(save({mons,dex:{133:{shiny:true},134:{shiny:true},135:{shiny:true},136:{shiny:true}}}));
+ assert.equal(a.boxGain(133),2);assert.equal(a.boxGain(134),0);assert.equal(a.boxGain(135),1);
+ const b=c.PCG_SHINY_INVENTORY.create(save({mons:[...mons,{uid:'d',id:135,shiny:true},{uid:'e',id:136,shiny:true}]}));
+ assert.equal(b.boxGain(133),0);
+});

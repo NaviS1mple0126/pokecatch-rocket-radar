@@ -42,6 +42,16 @@ const result=lab.runJSON(`(()=>{
  if(oldEgg.shiny!==false||newEgg.shiny!==true||oldEgg.k!==k||newEgg.k!==k||oldEgg.id!==newEgg.id||oldEgg.two!==newEgg.two||newEgg.bx!==0)
   throw Error('无果增闪预测与原生产蛋不同 '+JSON.stringify({oldEgg,newEgg}));
  N.nurseryDisarm(a.grant);
+ // 智能用果有独立授权但同颗可无果增闪，应先执行严格验证的无果组合。
+ reset(k,save=>{save.items['belue-berry']=4;});config=cfg();config.feed=F.normalize({...config.feed,shinyPolicy:'smart',shinyReserve:2});
+ a=armed(config);const observed=N.nurseryCycle(['ditto','parent'],false,true,{preview:true,supportFresh:true,supportProgress:a.proof});
+ observed.breeding.progress=a.proof.rows;Object.assign(observed,{operationIdle:true,trackingIdle:true,offlineIdle:true,userIdle:true});
+ const paid=C.primaryPlan(config,observed,observed.observedAt),free=C.plan(config,observed,observed.observedAt);
+ if(paid.kind!=='feed'||paid.berry!=='belue-berry'||free.kind!=='supportAuto'||free.uid!=='lift')throw Error('未保留有凭据的无果方案 '+JSON.stringify({paid,free,a:observed.supportAuto}));
+ const beforeFree=JSON.stringify(g.S),rr=N.nurseryAdd(free,a.grant);if(!rr.ok||g.itemCount('belue-berry')!==4||N.nurseryAdd(free,a.grant).called!==false)throw Error('无果协同回执不符 '+JSON.stringify(rr));
+ const produced=actual(JSON.stringify(g.S));runtime.clock.raidTime=${now};
+ if(produced.k!==k||!produced.shiny||produced.bx!==0||JSON.parse(beforeFree).pension.laid!==g.S.pension.laid)throw Error('无果原生结果不符');
+ N.nurseryDisarm(a.grant);
  // 使用真实原生产出的一颗更早普通蛋；升级辅助只作用于下一颗，不改这颗已有蛋。
  let priorK=k-1;while(priorK>=0&&g.fixedRoll('egg',priorK,0)<p0)priorK--;
  if(priorK<0)throw Error('找不到已有蛋夹具');
@@ -80,6 +90,24 @@ const result=lab.runJSON(`(()=>{
  if(full.kind!=='wait'||!full.reason.includes('现有辅助留位'))throw Error('自动模式满蛋槽未保持定向辅助 '+JSON.stringify(full));
  cases.push('未完成目标时满蛋槽不改辅助，训练照常');
  N.nurseryDisarm(a.grant);
- return {k,low,high,oldEgg,newEgg,replay:replay.called,wrongSerial:failed.called,page:T.App.current,negative:cases};
+ // 明确锁定原辅助与借用强化辅助，验证原生留置和回执。
+ reset(k,save=>{const i=save.mons.findIndex(m=>m.uid==='xp'),home=save.mons.splice(i,1)[0];save.pension.mons.push({mon:home,sup:1,at:1,candy:0});});
+ const pair={enabled:true,home:'xp',borrow:'lift'};
+ config=cfg();config.feed=F.normalize({...config.feed,supportAuto:{...config.feed.supportAuto,temporary:pair}});
+ a=armed(config);if(a.intent.kind!=='supportAuto'||a.intent.uid!=='lift'||a.intent.replacement!=='xp')throw Error('临时配对未产生精确借用 '+JSON.stringify(a));
+ const ungranted=N.nurseryAdd({...a.intent,uid:'hatch'},a.grant);if(ungranted.called!==false)throw Error('借用扩展到未授权对象');
+ const borrowed=N.nurseryAdd(a.intent,a.grant);if(!borrowed.ok||g.S.pension.mons.every(r=>r.mon.uid!=='lift')||!g.S.mons.some(m=>m.uid==='xp'))throw Error('借用原生回执不符 '+JSON.stringify(borrowed));
+ N.nurseryDisarm(a.grant);
+ const held=g.supportLeft('lift'),locked=armed(config);if(held>0&&locked.intent.kind==='supportAuto')throw Error('留置期间错误归还');N.nurseryDisarm(locked.grant);
+ const stockBefore=g.itemCount('belue-berry'),when=g.time()+Math.max(held,240*60000)+1000;runtime.clock.raidTime=when;g.pensionTick(when);g.save();
+ const producedTemp=g.S.pension.eggs.map(e=>({k:e.k,id:e.id,shiny:g.fixedRoll('egg',e.k,0)<g.eggRate(e)}));
+ const revoked={...config,feed:F.normalize({...config.feed,supportAuto:{...config.feed.supportAuto,temporary:{...pair,enabled:false}}})},stopped=armed(revoked);if(stopped.intent.kind==='supportAuto')throw Error('撤销后错误归还');N.nurseryDisarm(stopped.grant);
+ const returned=armed(config);
+ if(returned.intent.kind!=='supportAuto'||returned.intent.uid!=='xp'||returned.intent.replacement!=='lift')throw Error('留置结束未产生精准归还 '+JSON.stringify({returned,held,producedTemp,left:g.supportLeft('lift')}));
+ const receipt=N.nurseryAdd(returned.intent,returned.grant),repeat=N.nurseryAdd(returned.intent,returned.grant);
+ if(!receipt.ok||repeat.called!==false||!g.S.pension.mons.some(r=>r.mon.uid==='xp')||!g.S.mons.some(m=>m.uid==='lift')||g.itemCount('belue-berry')!==stockBefore||T.App.current!=='pokedex')throw Error('精准归还或库存不符 '+JSON.stringify({receipt,repeat}));
+ N.nurseryDisarm(returned.grant);
+ const temporary={borrowed:borrowed.ok,holdMs:held,returned:receipt.ok,repeat:repeat.called,producedTemp,denied:ungranted.called,page:T.App.current,revoked:stopped.intent.kind!=='supportAuto'};
+ return {temporary,k,low,high,oldEgg,newEgg,smartBerrySaved:{fallback:paid.berry,used:0,egg:produced},replay:replay.called,wrongSerial:failed.called,page:T.App.current,negative:cases};
 })()`);
 console.log(JSON.stringify({sha:lab.sha,result}));

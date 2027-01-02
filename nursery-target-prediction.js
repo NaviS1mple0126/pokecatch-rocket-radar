@@ -841,7 +841,7 @@ function berryStock(c){
  try{const n=c.game.itemCount('belue-berry'),raw=c.save.items?.['belue-berry']??0;
  return c.save.items&&nn(raw)&&nn(n)&&n===raw?n:null;}catch{return null;}
 }
-const modernForecast=(c,horizon,candidate=null)=>root.PCG_NATIVE_NURSERY_GUEST?.forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate})??{known:false,reason:'新版未来蛋接口待核实',rows:[]};
+const modernForecast=(c,horizon,candidate=null,helperHints=false)=>root.PCG_NATIVE_NURSERY_GUEST?.forecast(c,horizon,{supportPension,canInspect,species,spiky,candidate,helperHints})??{known:false,reason:'新版未来蛋接口待核实',rows:[]};
 function project(c){
  try{
  if(!common(c)||!uid(c.scope))return unknown(c?.compatReason||'当前游戏版本或培育屋状态未核实');
@@ -913,8 +913,8 @@ function project(c){
 function future(c,horizon=12,observed=null){
  const failure=(reason,observed={})=>({known:false,reason,source:observed.source??'unknown',
   eggIndex:observed.eggIndex??null,boostQueued:observed.boostQueued??null,horizon:nn(horizon)&&horizon<=12?horizon:0,conditional:true,rows:[]});
- if(!nn(horizon)||horizon<1||horizon>12)return failure('预览最多 12 枚蛋');
- if(supportPension(c))return modernForecast(c,horizon);
+ if(supportPension(c))return modernForecast(c,horizon,null,true);
+ if(!nn(horizon)||horizon<1||horizon>12)return failure('旧版培育屋预览最多 12 枚蛋');
  try{
   const current=observed||project({...c,watchUids:[]});
   if(current.known!==true||current.source!=='native-local'||!nn(current.eggIndex)||!nn(current.boostQueued)||

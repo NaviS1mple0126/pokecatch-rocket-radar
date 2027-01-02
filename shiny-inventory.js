@@ -88,6 +88,30 @@
       const result = { key, nodes, covered, need: demand(key), bestPath };
       if (!removeOne) families.set(key, result); return result;
     }
+    // 每个闪光个体只能保留为自身或进化为一个后代。按最大匹配核对家族盒藏缺口，与已登记图鉴分开。
+    const boxMemo=new Map();
+    function boxGain(id){
+      if(boxMemo.has(id))return boxMemo.get(id);
+      const f=family(id),members=[];
+      for(const n of f.nodes)for(let i=0;i<Math.min(held.get(n)||0,f.nodes.length);i++)members.push(n);
+      const slots=new Map(),reachable=new Map();
+      function descendants(n,seen=new Set()){
+        if(seen.has(n))return [];
+        seen.add(n);return [n,...(children.get(n)||[]).flatMap(c=>descendants(c,seen))];
+      }
+      function assign(index,seen=new Set()){
+        const mon=members[index];if(!reachable.has(mon))reachable.set(mon,descendants(mon));
+        for(const target of reachable.get(mon)){
+          if(seen.has(target))continue;
+          seen.add(target);
+          if(!slots.has(target)||assign(slots.get(target),seen)){slots.set(target,index);return true;}
+        }
+        return false;
+      }
+      members.forEach((_,i)=>assign(i));
+      const old=slots.size;while(slots.size<f.nodes.length){members.push(id);if(!assign(members.length-1))break;}
+      const gain=slots.size-old;boxMemo.set(id,gain);return gain;
+    }
     function inspect(id) {
       if (memo.has(id)) return memo.get(id);
       const f = family(id), registered = lit.has(id), count = held.get(id) || 0;
@@ -98,7 +122,7 @@
       const label = !registered ? missingLower ? '缺初阶／前置闪' : hasFamily ? '缺分支闪' : '缺家族闪'
         : !count ? '已点亮·未持有' : '已持有 ' + count + ' 只';
       const result = { id, registered, held: count, otherHeld: other.get(id) || 0, familyNeed: f.need,
-        gain, label, coveredByStock: !registered && f.covered.has(id),
+        gain, familyNew:!hasFamily, label, coveredByStock: !registered && f.covered.has(id),
         note: label + ' · 本背包家族需抓 ' + f.need + ' 只（数量已扣除可进化的已有闪光，图鉴项数不等于抓取只数）' +
           (!registered && f.covered.has(id) ? '（该项可用已有个体进化补齐）' : '') +
           (other.has(id) ? ' · 另一背包持有 ' + other.get(id) + ' 只，未抵扣本背包' : '') };
@@ -151,7 +175,7 @@
     // Reuse this read-only snapshot's graph, registered IDs and stock plan; never include promised incoming stock in sale proof.
     const lossMemo=new Map();
     function safeRemoveOne(id){if(lossMemo.has(id))return lossMemo.get(id);let result=null;try{if((held.get(id)||0)>0){const f=family(id,true);result=f.bestPath(id).every(n=>f.covered.has(n))&&bonusGain(id,true)===0;}}catch{}lossMemo.set(id,result);return result;}
-    return { inspect, roadFamily, gain: id => inspect(id).gain, individuals: () => individuals(save), held, evolutionPaths, bonusGain: safeBonusGain, safeRemoveOne };
+    return { inspect, roadFamily, boxGain, gain: id => inspect(id).gain, individuals: () => individuals(save), held, evolutionPaths, bonusGain: safeBonusGain, safeRemoveOne };
   }
   function nativeRoadFamily(save,id,ch){
     const native=save?.adv?.roadFamily,region=root.PC_ENCOUNTER_DATA?.chapters?.[ch]?.region,
@@ -161,6 +185,6 @@
   }
   // 执行前即时检查在线原生投影，不将旧快照的筛选结果当作执行授权。
   const autoAllowed=(track,save)=>track?.manual||track?.fixedTarget||track?.queueTarget||save?.adv?.roadFamily===undefined||
-    nativeRoadFamily(save,track?.id,track?.chId)?.remaining>0;
+    (track?.familyMembers?.length?track.familyMembers.every(m=>nativeRoadFamily(save,m.id,track.chId)?.remaining>0):nativeRoadFamily(save,track?.id,track?.chId)?.remaining>0);
   root.PCG_SHINY_INVENTORY = { create, individuals, graph, autoAllowed };
 })(typeof window !== 'undefined' ? window : globalThis);

@@ -495,16 +495,16 @@ function maxRecipeFixture(delay=0,rosterSize=1,build='9cd34683c1',renamed=false)
  // 测试夹具实际初页是培育屋；独立记录页眉刷新，完整原生保存计数不变。
  let headers=0;h.namespace.App.refreshHeader=()=>headers++;return {...h,headers:()=>headers};
 }
-test('Max式混合配方：当前版49颗（19经验+30神奇）只发一次真实MAIN请求，原生预检与提交各保存一次',async()=>{
+test('Max式混合配方：当前版49颗（19经验+30神奇）按实际耗时让出主线程，每批预检与提交各一次',async()=>{
  const h=maxRecipeFixture(2,1376),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
- assert.equal(q.use['exp-candy-s'],19);assert.equal(q.use['rare-candy'],30);assert.ok(await f.session.start(s,o,q.use));await f.step();
- assert.equal(h.calls.length,49);assert.equal(h.requests.filter(r=>r.command==='candyAct').length,1);assert.equal(f.session.state().phase,'done');
- assert.equal(h.g.getMon('y').level,100);assert.deepEqual(f.session.state().spent,q.use);assert.ok(h.calls.every(c=>c[1]==='y'));assert.equal(Object.values(f.memory)[0],null);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),0);assert.equal(h.headers(),1);assert.equal(h.saveControl.held(),false);
+ assert.equal(q.use['exp-candy-s'],19);assert.equal(q.use['rare-candy'],30);assert.ok(await f.session.start(s,o,q.use));await f.step(4);
+ assert.equal(h.calls.length,49);assert.equal(h.requests.filter(r=>r.command==='candyAct').length,4);assert.equal(f.session.state().phase,'done');
+ assert.equal(h.g.getMon('y').level,100);assert.deepEqual(f.session.state().spent,q.use);assert.ok(h.calls.every(c=>c[1]==='y'));assert.equal(Object.values(f.memory)[0],null);assert.equal(h.saveControl.saves(),8);assert.equal(h.saveControl.refreshes(),0);assert.equal(h.headers(),4);assert.equal(h.saveControl.held(),false);
 });
-test('Max式整配方180ms实耗上限: 正常有界让出，下一批继续，只记录真实混合前缀',async()=>{
+test('Max式整配方32ms耗时预算: 正常有界让出，下一批继续，只记录真实混合前缀',async()=>{
  const h=maxRecipeFixture(5),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,q.use));
- await f.step();assert.equal(h.calls.length,36);assert.equal(f.session.state().phase,'running');assert.equal(f.session.state().spent['exp-candy-s'],19);assert.equal(f.session.state().spent['rare-candy'],17);
- await f.step();assert.equal(f.session.state().phase,'done');assert.equal(h.calls.length,49);assert.deepEqual(f.session.state().spent,q.use);assert.equal(h.requests.filter(r=>r.command==='candyAct').length,2);
+ await f.step();assert.equal(h.calls.length,7);assert.equal(f.session.state().phase,'running');assert.equal(f.session.state().spent['exp-candy-s'],7);assert.equal(f.session.state().spent['rare-candy'],0);
+ await f.step(6);assert.equal(f.session.state().phase,'done');assert.equal(h.calls.length,49);assert.deepEqual(f.session.state().spent,q.use);assert.equal(h.requests.filter(r=>r.command==='candyAct').length,7);
 });
 test('Max混合配方中途不明、库存变动、进化及原生保存失败均停止，前缀证据与原意图保留',async()=>{
  for(const mode of ['unknown','stock','evolve','saveFailed','away']){
@@ -800,4 +800,12 @@ test('冷缓存名单标记旧详情候选，所选 UID 原地能力恢复后无
  el('candy-target').value='11';el('candy-target').oninput?.();el('candy-target').onchange?.();
  await el('candy-start').onclick({isTrusted:true});for(let i=0;i<15&&h.g.getMon('y').level<11;i++)await f.fast();
  assert.equal(h.g.getMon('y').level,11);assert.equal(oldUiCalls,0);assert.ok(h.calls.length>0);
+});
+test('玩家确认后自动跨批次让出主线程，单次确认，不等全局定时器、不重复喂',async()=>{
+ const n=maxRecipeFixture(5,1376);battle(n);const f=await uiFixture(n),{el}=f;f.pick('y');
+ const original=n.g.useItem;n.g.useItem=(...args)=>{f.h.advance(5);return original(...args);};
+ let turns=0;f.h.ctx.setTimeout=(fn)=>setImmediate(()=>{turns++;n.advance(1);f.h.advance(1);fn();});
+ el('candy-start').onpointerdown({button:0,isTrusted:true});await el('candy-start').onclick({isTrusted:true});
+ assert.equal(n.calls.length,49);assert.equal(n.g.getMon('y').level,100);assert.ok(turns>=6);
+ assert.equal(n.requests.filter(r=>r.command==='candyAct').length,7);assert.equal(n.saveControl.refreshes(),0);
 });

@@ -378,6 +378,7 @@
 #pc-hud .pc-nursery-quick>.pc-nursery-future[open]{grid-column:1/-1}
 #pc-hud .pc-nursery-quick>.pc-nursery-future[open]>:not(summary){margin-inline:7px}
 #pc-hud .pc-nursery-quick>.pc-nursery-future[open]>div{margin-bottom:7px}
+#pc-hud #pc-nursery-task-future-list{max-height:min(42vh,24rem);overflow:auto;overscroll-behavior:contain}
 #pc-hud #pc-support-preview .pc-support-live{line-height:1.35;padding:6px 8px;margin:0 0 6px;border:1px solid var(--pc-line);border-radius:6px;color:var(--pc-muted);background:var(--pc-card-fill)}
 #pc-hud #pc-support-preview .pc-support-live:empty{display:none}
 #pc-hud .pc-support-controls{grid-template-columns:repeat(auto-fit,minmax(min(100%,176px),1fr));gap:5px}
