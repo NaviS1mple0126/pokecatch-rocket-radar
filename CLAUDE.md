@@ -4,7 +4,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## 项目概述
 
-火箭队 — Chrome/Edge 的 PokéCatch 辅助扩展（Manifest V3 内容脚本）。提供路闪追踪、树果续吃、隔离离线神兽预测及全自动离线捕获。纯原生 JavaScript，无构建步骤、无第三方运行时依赖。
+火箭队 — Chrome/Edge 的 PokéCatch 辅助扩展（Manifest V3 内容脚本）。提供路闪追踪、树果续吃、神兽固定 K 预测与原生垫刀、培育屋、蛋闪和养成工具。纯原生 JavaScript，无构建步骤、无第三方运行时依赖。
+
+**8.3.10 及后续授权边界：** 旧离线神兽自动抓捕、重抽和扫荡已退休；下方相关历史架构及测试仅供原包隔离预测、历史回执和升级迁移参考，不能作为重新启用授权的依据。旧文件清单见 docs/8310-operation-retirement-audit.md；不得恢复在线人数功能。
 
 ## 常用命令
 

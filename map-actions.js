@@ -31,7 +31,8 @@
     control.onchange=()=>{const v=control.value==='strict'?'strict':'compatible';const id=++load;modeReady=false;policyRevision++;render();changed();Promise.resolve(storage.set({[modeKey]:v})).then(()=>storage.get(modeKey)).then(r=>{if(id!==load)return;if(r?.[modeKey]===v)apply(v);else read();},()=>{if(id===load)read();});};
     root.chrome?.storage?.onChanged?.addListener?.((changes,area)=>{if(area==='local'&&Object.hasOwn(changes,modeKey)){load++;apply(changes[modeKey]?.newValue);}});read();
   }
-  root.PCG_PAGE_POLICY=Object.freeze({strict,bind:bindPolicy,ticket:policyTicket,composing:()=>composing});
+  const canUseLegacyUI=()=>!pressed.size&&!composing&&!editing()&&Date.now()-playerAt>=3000;
+  root.PCG_PAGE_POLICY=Object.freeze({strict,bind:bindPolicy,ticket:policyTicket,composing:()=>composing,canUseLegacyUI});
   const pageLease=()=>{
     const generation=pageGeneration,expires=Date.now()+12000,origin=root.document?.querySelector?.('.screen.active')?.id??null;
     return Object.freeze({origin,expires,alive:()=>pageGeneration===generation&&Date.now()<=expires&&!root.document?.hidden});
@@ -160,7 +161,7 @@
     }
     if(strict()){report('保持当前页面：等待可核实的原生进图入口');return null;}
     if(padding&&!mapOrBattle()){report('原生垫步暂不可用，保留当前页面等待恢复');return null;}
-    if(pressed.size||composing||Date.now()-playerAt<3000||editing()){report('玩家正在操作，稍后重新核对地图');return null;}
+    if(!canUseLegacyUI()){report('玩家正在操作，稍后重新核对地图');return null;}
     const borrowed=pageLease(),find = selector => root.document.querySelector(selector);
     const active = () => find('#screen-map.active');
     const row = () => find('.mp-row[data-ch="' + chId + '"]');

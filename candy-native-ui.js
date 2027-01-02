@@ -83,6 +83,7 @@
   const waitDetail=()=>fail('保持当前页面：此构建仅支持详情弹窗配方，请手动喂糖');
   function begin(req,c){
    if(strict())return waitDetail();
+   if(root.PCG_NATIVE_EXECUTION_COMPAT?.playerEditing?.())return fail('玩家正在输入，请结束后再打开原生详情配方');
    if(!nat(req.action)||req.action<=last||!nat(req.deadline)||req.deadline<now()||req.deadline-now()>500)return fail('原生授权已失效');last=req.action;
    if(job)return fail('上一原生培养尚未核实');const x=req.input,b=x&&base(c,x.uid);if(!b||b.scope!==x.scope||!x.policy||typeof x.policy.bigFirst!=='boolean'||typeof x.policy.rare!=='boolean'||!P.counts(x.reserve)||hasModal()||!receipt(b))return fail('精灵身份、保存或原生前台未核实');
    const j={...b,uid:x.uid,id:req.action,before:{mon:b.mon,stock:b.stock},policy:{bigFirst:x.policy.bigFirst,rare:x.policy.rare},reserve:P.counts(x.reserve),expires:now()+45000,phase:'detail'};job=j;

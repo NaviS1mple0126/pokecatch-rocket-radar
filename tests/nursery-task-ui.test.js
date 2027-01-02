@@ -14,7 +14,7 @@ function page(memory,scope='42:123|all',openGrowth=true,extra=[],paddingHooks){
     const eligible=[...residents,...candidates,...extra].filter(m=>uids.includes(m.uid)&&!m.ditto&&m.breedingEligible===true);
     const opportunities=eligible.map(m=>({uid:m.uid,eggId:m.eggSpecies??m.id,classification:'unknown',deterministic:false,
       capacity:{known:m.familyRemaining!==null,remaining:m.familyRemaining===undefined?3:m.familyRemaining,owned:m.familyOwned??2,familyKey:'family'+(m.eggSpecies??m.id)}}));
-    return {known:false,eggIndex:10,opportunities,ownedMatchesKnown:true,ownedMatches:[],watchedUids:Array.from(options?.watchUids||[]),...breedingProjection};
+    return {known:false,eggIndex:10,boostQueued:0,opportunities,ownedMatchesKnown:true,ownedMatches:[],watchedUids:Array.from(options?.watchUids||[]),...breedingProjection};
   };
   const storage={get:async k=>{if(typeof k==='string'&&k.startsWith('pcg.nursery.queue.v1.')&&paddingHooks?.failQueueRead>0){paddingHooks.failQueueRead--;throw Error('模拟暂时存储失联');}return k?JSON.parse(JSON.stringify({[k]:memory[k]})):JSON.parse(JSON.stringify(memory));},set:async values=>Object.assign(memory,JSON.parse(JSON.stringify(values)))};
   const h=boot({clock:true,storage,setup(ctx){
@@ -549,7 +549,7 @@ test('未来预测默认折叠，显式打开只读取12枚授权亲代，切屏
  let eggIndex=10;
  a.h.ctx.PCG_NATIVE_NAVIGATION.nurseryFuture=(uids,horizon)=>{
   calls.push({uids:Array.from(uids),horizon});
-  return {scope:'42:123|all',eggIndex,known:true,conditional:true,rows:Array.from({length:20},(_,offset)=>({offset,eggIndex:eggIndex+offset,opportunities:[{uid:'parent',eggId:1,deterministic:true,classification:offset?'berry-only':'natural'},{uid:'second',eggId:25,deterministic:true,classification:'natural'}]}))};
+  return {scope:'42:123|all',eggIndex,boostQueued:0,horizon:12,known:true,conditional:true,rows:Array.from({length:12},(_,offset)=>({offset,boostQueued:0,eggIndex:eggIndex+offset,opportunities:[{uid:'parent',eggId:1,deterministic:true,classification:offset?'berry-only':'natural'},{uid:'second',eggId:25,deterministic:true,classification:'natural'}]}))};
  };
  const advance=async()=>{a.h.advance(1500);a.h.tick();await wait();};
  await advance();assert.equal(calls.length,0);a.get('pc-panel').hidden=false;
@@ -962,7 +962,7 @@ test('只有玩家点击整理才写入既有定向优先级；未来蛋闪只�
  await wait();a.h.advance(1500);a.h.tick();await wait();
  for(const u of ['parent','second']){choose(get('parent-target'),u);get('parent-add').onclick();await wait();}
  const key=queueKey(mem);assert.deepEqual(mem[key].feed.breeding.targets.map(t=>t.id),[1,25]);const original=JSON.stringify(mem);
- a.h.ctx.PCG_NATIVE_NAVIGATION.nurseryFuture=()=>({scope,eggIndex:10,known:true,conditional:true,rows:[{offset:0,eggIndex:10,opportunities:[{uid:'second',eggId:25,deterministic:true,classification:'natural'},{uid:'parent',eggId:1,deterministic:true,classification:'natural'}]}]});
+ a.h.ctx.PCG_NATIVE_NAVIGATION.nurseryFuture=()=>({scope,eggIndex:10,boostQueued:0,horizon:12,known:true,conditional:true,rows:Array.from({length:12},(_,offset)=>({offset,eggIndex:10+offset,boostQueued:0,opportunities:[{uid:'second',eggId:25,deterministic:true,classification:'natural'},{uid:'parent',eggId:1,deterministic:true,classification:'natural'}]}))});
  a.get('pc-panel').hidden=false;get('future').open=true;get('future').ontoggle();a.h.advance(1500);a.h.tick();await wait();
  assert.match(get('future-list').innerHTML,/皮卡丘 · 自然闪 · 愿望/);assert.doesNotMatch(get('future-list').innerHTML,/妙蛙种子 · 自然闪 · 愿望/);
  assert.equal(JSON.stringify(mem),original);get('wishes').open=true;get('wishes').ontoggle();get('wish-sort').onclick();await wait();
@@ -984,4 +984,15 @@ test('图鉴愿望完成时保留登记状态但不再推荐；手动收藏愿�
  assert.doesNotMatch(get('parent-target').innerHTML,/value="second"/);assert.match(get('parent-target').innerHTML,/value="parent"/);
  get('cancel').onclick();get('back').onclick();get('wishes').open=true;get('wishes').ontoggle();assert.match(get('wish-rows').innerHTML,/小火龙家族[\s\S]*?家族已完成/);
  get('wish-rows').onclick({target:{closest:()=>({dataset:{op:'remove',mode:'mon',id:'25'}})}});await wait();assert.equal(get('wish-msg').textContent,'测试拒绝');assert.deepEqual(a.arms,[]);
+});
+
+test('未来蛋闪短时布局抖动、跨账号/错果队列/异常实际蛋序拒绝并自动重查，折叠不查询',async()=>{
+ const a=page({}),get=k=>a.get('pc-nursery-task-'+k),scope='42:123|all';let calls=0,fault='',layout='A',boost=1;await wait();a.h.advance(1500);a.h.tick();await wait();a.seatOther();
+ a.h.ctx.PCG_NATIVE_NAVIGATION.nurseryFuture=()=>{calls++;return {scope:fault==='scope'?'40:123|all':scope,eggIndex:10,layoutKey:fault==='layout'?'wrong':layout,boostQueued:fault==='boost'?undefined:boost,horizon:12,conditional:true,known:fault!=='unknown',reason:'原生暂不可用',rows:fault==='empty'?[]:Array.from({length:fault==='oversized'?13:12},(_,offset)=>({offset:fault==='duplicate'&&offset===1?0:offset,eggIndex:10+offset+(fault==='egg'?1:0),boostQueued:fault==='queue'?99:Math.max(0,boost-offset),opportunities:[{uid:fault==='parent'?'foreign':'parent',eggId:1,deterministic:true,classification:'natural'}]}))};};
+ const step=async(ms,key)=>{layout=key;a.projection({known:true,eggs:[],eggIndex:10,modernForecast:true,modernKey:key,boostQueued:boost});a.h.advance(ms);a.h.tick();await wait();};
+ await step(1500,'A');a.get('pc-panel').hidden=false;get('future').open=true;get('future').ontoggle();assert.equal(calls,1);assert.match(get('future-list').innerHTML,/自然闪/);
+ await step(500,'B');assert.match(get('future-list').textContent,/等待更新预测/);await step(500,'A');assert.equal(calls,2,'回到原键必须恢复列表');
+ for(const bad of ['unknown','scope','layout','boost','empty','oversized','duplicate','egg','queue','parent']){fault=bad;const key='fault-'+bad,prior=calls;await step(1200,key);assert.equal(calls,prior+1,bad);assert.match(get('future-list').textContent,/待核实|暂不可用/,bad);fault='';await step(1200,key);assert.equal(calls,prior+2,bad+' 必须重查');assert.equal((get('future-list').innerHTML.match(/pc-nursery-future-row/g)||[]).length,12,bad);}
+ const prior=calls;await step(1200,null);assert.equal(calls,prior,'无辅助布局不查询');boost=null;await step(1200,'C');assert.equal(calls,prior,'无果队列不查询');boost=0;await step(1200,'C');assert.equal(calls,prior+1);assert.match(get('future-list').innerHTML,/自然闪/);await step(1500,'C');assert.equal(calls,prior+1,'同一现场不重复预测');
+ get('future').open=false;get('future').ontoggle();await step(1500,'D');assert.equal(calls,prior+1);assert.deepEqual(a.eggCalls,[]);assert.equal(a.arms.length,0);
 });

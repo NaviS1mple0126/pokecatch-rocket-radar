@@ -162,3 +162,28 @@ test('固定K：来源选择位于目标主卡、无需打开预测列表，选�
  assert.equal(h.armCalls.filter(x=>x.command==='bossPadArm').length,1);assert.equal(h.armCalls[0].fields.targetK,98);
  h.get('stop').click();assert.equal(h.armCalls.filter(x=>x.command==='bossPadCancel').length,1);
 });
+
+test('只读预测网络失败保留已选精确 K；重新核实不启垫刀或重选目标',async()=>{
+ const h=fixture();await tick();await h.select('zone:150:150:0');const pool=h.context.PCG_RAID_POOL,real=pool.openReader;
+ pool.openReader=()=>({ready:Promise.reject(Error('网络暂不可达')),close(){}});
+ h.get('refresh').click();await tick();assert.equal(h.get('plan-k').textContent,'K 98');assert.match(h.get('monitor').textContent,/保留原定 K/);assert.equal(h.get('auto-stop').hidden,true);
+ pool.openReader=real;h.get('refresh').click();await tick();assert.equal(h.get('plan-k').textContent,'K 98');assert.equal(h.get('auto-stop').hidden,false);assert.deepEqual(h.armCalls,[]);
+});
+
+test('中途隐藏预测只取消本读取器，返回同账号恢复读取；迟到任务不重启垫刀',async()=>{
+ const h=fixture();await tick();await h.select('zone:150:150:0');const pool=h.context.PCG_RAID_POOL,real=pool.openReader;let reject,closed=0,calls=0;
+ pool.openReader=()=>{calls++;return {ready:new Promise((_,r)=>reject=r),close(){closed++;reject(Error('已取消'));}};};
+ h.get('refresh').click();await tick();h.context.document.hidden=true;await h.pulse();assert.ok(closed>=1);
+ pool.openReader=(...args)=>{calls++;return real(...args);};h.context.document.hidden=false;await h.pulse();assert.equal(calls,2);assert.equal(h.get('plan-k').textContent,'K 98');assert.deepEqual(h.armCalls,[]);
+});
+
+test('中断后切换账号或完整构建不恢复旧目标，不使用已核实前一构建回执',async()=>{
+ for(const mode of ['scope','build']){
+  const h=fixture();await tick();await h.select('zone:150:150:0');const pool=h.context.PCG_RAID_POOL,real=pool.openReader;let reject,calls=0;
+  pool.openReader=()=>({ready:new Promise((_,r)=>reject=r),close(){reject(Error('取消'));}});
+  h.get('refresh').click();await tick();h.context.document.hidden=true;await h.pulse();
+  if(mode==='scope')h.change({scope:'17:99|all'});else pool.identity=()=> 'other-build';
+  pool.openReader=(...a)=>{calls++;return real(...a);};h.context.document.hidden=false;await h.pulse();
+  assert.equal(calls,0);assert.equal(h.get('plan').hidden,true);assert.deepEqual(h.armCalls,[]);
+ }
+});

@@ -51,7 +51,11 @@
         if(h.closed)return {acquired:false,reason:'后台操作凭证已失效'};
         if(locks?.held?.some(l=>['pcg.offline.catch','pcg.legend.sweep'].includes(l.name)))return {acquired:false,busy:true,reason:'旧离线事务尚未退出，请稍候'};
         h.ready=true;
-        return {acquired:true,value:await fn()};
+        const value=await fn();
+        // 页面关闭、后台重启、主动取消后迟到的任务回调不能继续宣称取得许可。
+        // 业务回执已写入的仍由各账本核对；不能用这次旧 Port 的恢复值授权新写入。
+        if(h.closed||active!==h)return {acquired:false,reason:'后台操作凭证已失效'};
+        return {acquired:true,value};
       }catch(error){return {acquired:false,reason:error?.message||'等待后台操作核实'};}
       finally{disconnect(h);if(active===h)active=null;finish();}
     }
@@ -78,7 +82,7 @@
       let port,closed=false;
       const close=()=>{if(closed)return;closed=true;try{port?.disconnect();}catch{}};
       try{port=runtime.connect({name:PORT});port.onMessage.addListener(m=>{
-        if(!closed&&m?.id===1&&m.released===true){close();wake();}
+        if(!closed&&m?.id===1){if(m.released===true){close();wake();}else if(m.ok===false)close();}
       });port.onDisconnect.addListener(close);port.postMessage({id:1,kind:'watch-release',scope,module});}catch{close();}
       return close;
     }

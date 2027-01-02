@@ -18,8 +18,11 @@ const result=lab.runJSON(`(()=>{
  const demanded=PCG_NATIVE_NAVIGATION.nurseryStatus({summary:true,supportQuery:true})?.nurseryRuleBuild;
  let blocked=false;try{nurserySupportPreview(T,{uid:'jirachi',horizon:100})}catch{blocked=true}
  if(!blocked||retired||demanded||JSON.stringify(g.S)!==src)throw Error('未知奖励或方法替换错误保留旧预测');
+ g.wishGifts=function invalidGeode(){return [{key:'geode',t:5,w:1,n:1}]};
+ let geodeBlocked=false;try{nurserySupportPreview(T,{uid:'jirachi',horizon:100})}catch{geodeBlocked=true}
+ if(!geodeBlocked||JSON.stringify(g.S)!==src)throw Error('未知晶洞等级不能显示合法预测');
  g.wishGifts=original;
- return {blocked,disconnected:true,unchanged:true};
+ return {blocked,geodeBlocked,disconnected:true,unchanged:true};
  })()`);
 const resumed=settle(lab,raw,{holdout:false,probeExpression:probe,ready:x=>x===lab.sha});
 assert.equal(result.blocked,true);console.log({sha:lab.sha,result,resumed});

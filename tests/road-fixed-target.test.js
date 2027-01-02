@@ -544,3 +544,30 @@ test('已暂停的未提交来源异常：主界面继续按钮直接核对原K�
  assert.equal(get('auto-track').checked,true);assert.equal(data[key].reservation.K,K);assert.equal(data[key].reservation.id,25);assert.equal(data[key].reservation.paused,'');
  assert.deepEqual(h.actions,[]);
 });
+
+test('隐藏返回或换背包：旧账号指定目标不能显示/执行于新背包，已停止配置仍不启动',async()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id);await new Promise(setImmediate);h.tick();
+ get('road-search').value='25';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
+ get('road-target-results').rows.find(r=>r.dataset.id==='25').onclick();h.tick();await new Promise(setImmediate);
+ assert.match(get('track').innerHTML,/皮卡丘/);assert.equal(get('auto-track').checked,true);
+ const before=h.snapshot();h.document.hidden=true;h.lifecycle('visibilitychange');
+ h.setSave({...before,trainer:{...before.trainer,id:'different-account'},wildN:197});
+ h.document.hidden=false;h.lifecycle('visibilitychange');await new Promise(setImmediate);h.tick();
+ assert.equal(get('auto-track').checked,false);assert.deepEqual(h.actions,[]);
+ assert.doesNotMatch(get('track').innerHTML,/皮卡丘/);
+});
+
+test('真实UI 普通刷新恢复已授权精确目标；停止保存并读回后再次刷新不复启',async()=>{
+ const data={},storage={get:async k=>({[k]:plain(data[k]??null)}),set:async v=>Object.assign(data,plain(v))};
+ const first=boot({storage}),get=(h,id)=>h.elements.get('pc-'+id);
+ await new Promise(setImmediate);first.tick();
+ get(first,'road-search').value='25';get(first,'road-search').oninput({target:get(first,'road-search')});get(first,'road-find').onclick();first.tick();
+ get(first,'road-target-results').rows.find(r=>r.dataset.id==='25').onclick();first.tick();await new Promise(setImmediate);
+ const key='pcg.roadPreferences.v1.'+first.ctx.PCG_BERRIES.scope(first.snapshot()),record=data[key].reservation;
+ assert.equal(record.id,25);assert.equal(data[key].autoTrack,true);
+ const restored=boot({storage});restored.setSave(first.snapshot());await new Promise(setImmediate);restored.tick();await new Promise(setImmediate);restored.tick();
+ assert.equal(get(restored,'auto-track').checked,true);assert.match(get(restored,'track').innerHTML,/皮卡丘/);assert.equal(data[key].reservation.K,record.K);assert.deepEqual(restored.actions,[]);
+ get(restored,'road-task-stop').onclick();await new Promise(setImmediate);restored.tick();assert.equal(data[key].autoTrack,false);
+ const stopped=boot({storage});stopped.setSave(first.snapshot());await new Promise(setImmediate);stopped.tick();
+ assert.equal(get(stopped,'auto-track').checked,false);assert.deepEqual(stopped.actions,[]);
+});

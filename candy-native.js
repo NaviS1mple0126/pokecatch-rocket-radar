@@ -178,15 +178,15 @@
       if(!b.maxRecipe||!batchProfiles.has(getBuild())||getGrowthBuild()!==getBuild()||!count||count>b.maxRecipe||!P.eq(recipe,P.recipePrefix(b.remaining,count))){grant=null;return fail('批量配方超过确认授权');}
       const live=status(x,c),e=env(c);
       if(!e||e.g.saveFailed===true||!live?.safe||!P.same(live,b.before)||!P.same(live,x.before)){grant=null;return fail('现场状态、保存、名单或剩余授权已变化');}
-      const g=e.g,hooks=saveHooks(g,live.build),stamp=g.savedAt,at=now();
-      if(!hooks||!P.nat(stamp)||stamp>at||g.saveFailed!==false||e.ns.TabLock?.mine?.()!==true){grant=null;return fail('原生批量保存入口或存档状态未核实，请刷新游戏');}
+      const g=e.g,hooks=saveHooks(g,live.build),stamp=g.savedAt,at=now(),view=root.PCG_NATIVE_EXECUTION_COMPAT?.growthView?.(e.ns);
+      if(!view||!hooks||!P.nat(stamp)||stamp>at||g.saveFailed!==false||e.ns.TabLock?.mine?.()!==true){grant=null;return fail('原生批量保存入口或存档状态未核实，请刷新游戏');}
       if(stamp===at)return {...fail('刚完成原生保存，等待下一次核实'),retryable:true};
       const {nativeHold,nativeSave}=hooks;
       // Native save only sets savedAt after a successful local write. If the
       // native/third-party holder still has ct=true it is a no-op: never unlock it.
       try{nativeSave.call(g);}catch{grant=null;return fail('原生保存预检失败，未喂食');}
       const saved=g.savedAt,verified=status(x,context());
-      if(!P.nat(saved)||saved<=stamp||g.saveFailed!==false||!verified?.safe||!P.same(live,verified)||g.holdSave!==nativeHold||g.save!==nativeSave){grant=null;return fail('当前原生保存仍被占用或状态变化，未喂食');}
+      if(!P.nat(saved)||saved<=stamp||g.saveFailed!==false||!verified?.safe||!P.same(live,verified)||g.holdSave!==nativeHold||g.save!==nativeSave||!view.unchanged()){grant=null;return fail('当前原生保存仍被占用或状态变化，未喂食');}
       const raw=g.getMon(b.uid),roster=e.s.mons,index=roster.indexOf(raw),items=Object.fromEntries(P.ITEMS.map(k=>[k,0])),start=now(),entry=g.useItem;
       if(index<0){grant=null;return fail('所选个体不在已核实名单');}
       let before=verified,evolution=false,ambiguous=false,reason='',yielded=false,held=false,attempted=false,saveConfirmed=false,refreshFailed=false;
@@ -207,7 +207,7 @@
         held=true;nativeHold.call(g,true);
         outer:for(const key of P.ITEMS)for(let i=0;i<recipe[key];i++){
         const n=P.next(before,key);if(!n||n.level>b.target){reason='喂食可能超过确认目标';break outer;}
-        if(!before.safe){reason=before.reason||'批次内现场条件已变化';break outer;}
+        if(!view.unchanged()||!before.safe){reason=before.reason||'批次内玩家页面或现场条件已变化';break outer;}
         const expected={...before,mon:{...before.mon,...n},stock:{...before.stock,[key]:before.stock[key]-1},costs:before.costs.map((value,j)=>j<n.level?0:value)};
         try{
           attempted=true;const value=g.useItem(b.uid,key),after=fast(expected);
@@ -216,6 +216,7 @@
           b.remaining[key]--;items[key]++;b.before=before=after;
           evolution=!!value.evolve;
           if(evolution||!P.totalUse(b.remaining))break outer;
+          if(!view.unchanged()){reason='玩家页面或输入已变化，已核实喂食保留，不继续';break outer;}
           if(P.totalUse(items)<count&&now()-start>=180){yielded=true;break outer;}
         }catch{ambiguous=true;reason='原生结果待核实，禁止重试';break outer;}
         }
@@ -245,10 +246,12 @@
         else{
           b.before=before=final;
           listScan=null;
-          if(root.PCG_PAGE_POLICY?.strict()!==true){if(final.safe)try{
-            // 独立活动/方块动画中不重建整个战斗场景；仅刷新原生头部，插件自身结果照常即时刷新。
-            if(final.headerOnly){if(typeof e.ns.App?.refreshHeader!=='function')throw Error('原生头部刷新不可用');e.ns.App.refreshHeader();}
+          if(!view.unchanged()){reason='玩家页面或输入已变化，已核实喂食保留，不继续';}
+          else if(root.PCG_PAGE_POLICY?.strict()!==true&&!view.editing&&!root.PCG_NATIVE_EXECUTION_COMPAT?.playerEditing?.()){if(final.safe)try{
+            // 地图、图鉴、培育屋或活动页面不重建正文；原地培养的插件报价已实时刷新。
+            if(final.headerOnly||['map','pokedex','pension'].includes(view.page)){if(typeof e.ns.App?.refreshHeader!=='function')throw Error('原生头部刷新不可用');e.ns.App.refreshHeader();}
             else{if(typeof e.ns.App?.refresh!=='function')throw Error('原生刷新不可用');e.ns.App.refresh();}
+            if(!view.unchanged()){refreshFailed=true;reason='原生画面已变化，已核实喂食保留，不继续';}
           }catch{refreshFailed=true;}else refreshFailed=true;}
         }
       }
@@ -266,14 +269,15 @@
       const live=status(x,c),key=P.ITEMS.find(k=>b.remaining[k]>0);
       if(!live?.safe||!P.same(live,b.before)||!P.same(live,x.before)||x.key!==key||!b.remaining[key]){grant=null;return fail('现场状态、名单或剩余授权已变化');}
       const count=x.count??1;if(!P.nat(count)||count<1||count>P.BATCH_LIMIT||count>b.remaining[key]){grant=null;return fail('批量数量超过确认授权');}
-      let before=live,verifiedCount=0;const started=now();
+      let before=live,verifiedCount=0;const started=now(),view=root.PCG_NATIVE_EXECUTION_COMPAT?.growthView?.(getNamespace());
+      if(!view){grant=null;return fail('等待原生页面状态核实');}
       const partial=(reason,ambiguous=false)=>{grant=null;return verifiedCount||ambiguous?{available:true,called:true,ok:!ambiguous,finished:true,unknown:ambiguous,after:before,verifiedCount,reason}:fail(reason);};
       for(let i=0;i<count;i++){
         // Each native call has its own exact before/after evidence. No native save
         // suppression, raw XP edits, or quantity-as-evolution argument.
         const next=P.next(before,key);if(!next||next.level>b.target)return partial('喂食可能超过确认目标');
         try{
-          const e=env(),current=status(x,context());if(grant!==b||!e||!current?.safe||!P.same(before,current))return partial('批次内现场条件已变化');
+          const e=env(),current=status(x,context());if(grant!==b||!e||!view.unchanged()||!current?.safe||!P.same(before,current))return partial('批次内玩家页面或现场条件已变化');
           // 内存等级/扣量不是本地落盘。原生 writer 仅在成功后推进 savedAt；同一毫秒旧戳不能证明本次写入。
           const stamp=e.g.savedAt,calledAt=now();
           if(e.g.saveFailed!==false||!P.nat(stamp)||stamp>calledAt)return partial('原生存档状态未核实，未继续喂食');
@@ -290,6 +294,7 @@
           b.remaining[key]--;b.before=before=after;verifiedCount++;
           const evolution=!!value.evolve,finished=evolution||!Object.values(b.remaining).some(n=>n>0);
           if(finished){grant=null;return {available:true,called:true,ok:true,after,evolution,finished,verifiedCount};}
+          if(!view.unchanged())return partial('玩家页面或输入已变化，已核实喂食保留，不继续');
           if(i+1<count&&now()-started>=60)return {available:true,called:true,ok:true,after,evolution:false,finished:false,yielded:true,verifiedCount};
         }catch{return partial('原生结果待核实，禁止重试',true);}
       }

@@ -115,22 +115,23 @@
       const candidate=rules.plan(save,key,config);
       return (policy?.alive()??true) && (action.alive?.()??true) && stillValid() && rules.scope(save) === firstScope && save?.accountRevision===revision && !!candidate && (action.stack === true ? candidate.stack : !candidate.stack) && !hasModal();
     };
+    const legacyUIReady=()=>root.PCG_PAGE_POLICY?.canUseLegacyUI?.()!==false;
     const waiting = reason => ({ ok: false, clicked: false, reason });
     const click = element => {
-      if (!valid() || !element || element.disabled || element.hidden || element.isConnected === false || !element.getClientRects().length) return false;
+      if (!valid() || !legacyUIReady() || !element || element.disabled || element.hidden || element.isConnected === false || !element.getClientRects().length) return false;
       element.click(); return true;
     };
     let clicked = false, before = null;
     async function clickBerry(requireVisible) {
       const cell = doc.querySelector(`#bag-panel .bag-cell.berry[data-k="${key}"]`);
-      if (!valid() || !cell || cell.disabled || cell.isConnected === false ||
+      if (!valid() || !legacyUIReady() || !cell || cell.disabled || cell.isConnected === false ||
         cell.getAttribute?.('aria-disabled') === 'true' || cell.classList?.contains('empty') ||
         typeof cell.click !== 'function' || requireVisible && (cell.hidden || !cell.getClientRects().length)) return null;
       before = rules.proof(read(), key);
       if(!sameProof(before,rules.proof(readSaved(),key)))return false;
       if(action.beforeClick){
         if(!await action.beforeClick(before))return false;
-        if(!valid()||!sameProof(before,rules.proof(read(),key))||!sameProof(before,rules.proof(readSaved(),key))||doc.querySelector(`#bag-panel .bag-cell.berry[data-k="${key}"]`)!==cell||cell.disabled||cell.isConnected===false||cell.getAttribute?.('aria-disabled')==='true'||cell.classList?.contains('empty')||requireVisible&&(cell.hidden||!cell.getClientRects().length))return false;
+        if(!valid()||!legacyUIReady()||!sameProof(before,rules.proof(read(),key))||!sameProof(before,rules.proof(readSaved(),key))||doc.querySelector(`#bag-panel .bag-cell.berry[data-k="${key}"]`)!==cell||cell.disabled||cell.isConnected===false||cell.getAttribute?.('aria-disabled')==='true'||cell.classList?.contains('empty')||requireVisible&&(cell.hidden||!cell.getClientRects().length))return false;
       }
       // 背包被页面隐藏或折叠并不代表原按钮失效；最终由原生处理器消费。
       clicked = true;
@@ -166,6 +167,7 @@
         if(pre&&pre.unavailable!==true)return waiting(pre.reason||'等待原生续果条件');
       }
       if(strict())return waiting('保持当前页面：等待经核实的原生用果入口，不打开背包');
+      if(!legacyUIReady())return waiting('玩家正在操作，等待旧用果入口安全后复核');
       const mounted = await clickBerry(false);
       if(mounted===false)return waiting('用果条件已变化，本次未点击');
       if (mounted !== null) return await confirm(mounted);

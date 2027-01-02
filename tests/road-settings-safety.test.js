@@ -81,3 +81,15 @@ test('真实速度学习开关在账号刚切换时不写入旧账号，且新�
  const refreshed=boot({storage});refreshed.setSave(h.snapshot());refreshed.tick();await turn();refreshed.tick();
  assert.equal(refreshed.elements.get('pc-padding-speed-learning').checked,true);
 });
+
+test('实际路闪只读浏览刷新保留聚焦搜索内容和光标，原任务、库存与真实K不变',async()=>{
+ const h=boot(),get=id=>h.elements.get('pc-'+id);await turn();h.tick();
+ get('road-search').value='25';get('road-search').oninput({target:get('road-search')});get('road-find').onclick();h.tick();
+ get('road-target-results').rows.find(r=>r.dataset.id==='25').onclick();h.tick();
+ get('road-browse-all').onclick();h.tick();
+ const before=h.snapshot(),input=get('road-browse-search');
+ input.value='皮卡丘';input.selectionStart=1;input.selectionEnd=2;h.document.activeElement=input;
+ input.oninput({target:input});for(let i=0;i<4;i++)h.tick();
+ assert.equal(h.document.activeElement,input);assert.equal(input.value,'皮卡丘');assert.equal(input.selectionStart,1);assert.equal(input.selectionEnd,2);
+ assert.match(get('track').innerHTML,/皮卡丘/);assert.deepEqual(h.snapshot(),before);assert.deepEqual(h.actions,[]);
+});

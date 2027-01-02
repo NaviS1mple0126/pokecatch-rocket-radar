@@ -253,3 +253,10 @@ test('定向蛋序协同默认关；保存开启项随原辅助授权，关闭�
  assert.deepEqual(u.cleanSupportAuto({...enabled,eggAware:false}),{enabled:true,locked:['existing']});
  assert.match(u.markup(),/id="pc-support-egg-aware" role="switch" aria-checked="false"/);
 });
+
+test('合法至尊晶洞在下次奖励及未来日历均按原生等级展示',()=>{
+ const prize={key:'geode',t:4,n:1};
+ const html=u.render(variants({prize,calendar:[{k:28,prize}]}));
+ assert.match(html,/下次不是升级：至尊晶洞 ×1/);
+ assert.match(html,/至尊晶洞 ×1/);
+});

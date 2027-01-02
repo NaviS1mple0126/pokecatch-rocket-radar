@@ -177,8 +177,14 @@
       offerKey=JSON.stringify([P.proof(snapshot),o,bill.use]);renderPolicy();availabilityView();
     }
     function readSelected(reset=false){
-      if(!selected||busy())return;if(nativeUnknown){renderNative();return;}const live=native.candyStatus({scope,uid:selected});
-      if(!P.valid(live)||live.scope!==scope||live.mon.uid!==selected){snapshot=null;replan();return;}
+      if(!selected||busy())return;
+      if(nativeUnknown&&(nativeActive||nativeDelivered||showReceipt)){renderNative();return;}
+      const live=native.candyStatus({scope,uid:selected}),exact=P.valid(live)&&live.scope===scope&&live.mon.uid===selected;
+      if(nativeSelected&&!nativeActive&&!nativeDelivered&&!showReceipt&&exact&&(live.safe||live.waitable)){
+        nativeSelected=nativeUnknown=false;snapshot=null;offerKey=null;closePolicy();
+      }
+      if(nativeUnknown){renderNative();return;}
+      if(!exact){snapshot=null;replan();return;}
       if(reset||!String(get('target').value??'').trim())get('target').value=String(live.mon.cap);
       get('target').min=String(Math.min(live.mon.cap,live.mon.level+1));get('target').max=String(live.mon.cap);
       const changed=!snapshot||!P.same(snapshot,live)||snapshot.safe!==live.safe||snapshot.waitable!==live.waitable||snapshot.reason!==live.reason;snapshot=live;
@@ -208,7 +214,7 @@
     function back(){
       if(busy())return;syncVerifiedState();recordRecent(session.state());
       const final=session.state().before,latest=snapshot?.mon?.uid===selected?snapshot.mon:final?.scope===scope&&final.mon?.uid===selected?final.mon:null;if(latest){const i=rows.findIndex(m=>m.uid===selected),m=latest;if(i>=0)rows[i]={...rows[i],...m,unavailable:m.level>=m.cap?(m.level>=100?'已满级':'已达当前等级上限'):undefined};}
-      const focus=selected;lastSelected=focus;const nativeWas=nativeSelected;resetNative();if(nativeWas)resetList();selected=snapshot=bill=planKey=offerKey=null;showReceipt=false;projectedBefore=null;settingsOpen=false;settingsScroll=0;closePolicy();layout();nativeLayout();stock();list(focus);get('list').scrollTop=pickerScroll;const scroller=outer();if(scroller)scroller.scrollTop=pickerOuterScroll;
+      const focus=selected;lastSelected=focus;const nativeWas=nativeSelected||bag?.readOnly===true&&(snapshot?.safe||snapshot?.waitable);resetNative();if(nativeWas)resetList();selected=snapshot=bill=planKey=offerKey=null;showReceipt=false;projectedBefore=null;settingsOpen=false;settingsScroll=0;closePolicy();layout();nativeLayout();stock();list(focus);get('list').scrollTop=pickerScroll;const scroller=outer();if(scroller)scroller.scrollTop=pickerOuterScroll;
       if(focus)Array.from(get('list').querySelectorAll?.('[data-uid]')||[]).find(el=>el.dataset.uid===focus)?.focus?.({preventScroll:true});actionState();
     }
     get('back').onclick=get('next-mon').onclick=back;get('refresh').onclick=get('roster-retry').onclick=()=>{if(!busy()){resetList();list();pulse();}};get('reload').onclick=()=>{if(!busy())readSelected();};
@@ -242,7 +248,7 @@
     get('start').onclick=async e=>{const pressed=pressedKey;pressedKey=null;if(e?.isTrusted===false||native.liveScope()!==scope||get('start').disabled)return;
       if(nativeApprove){nativeApprove(true);renderNative();return;}
       if(busy())return;
-      if(nativeSelected&&nativeUnknown){await startNative();return;}
+      if(nativeSelected&&nativeUnknown){readSelected();if(!nativeUnknown){get('status').textContent='原生原地培养已恢复，请核对新的用糖方案后确认';return;}await startNative();return;}
       if(!snapshot||!bill||!offerKey)return;
       const seen=offerKey;if(pressed!==null&&pressed!==seen){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}readSelected();replan();
       if(seen!==offerKey||(!nativeSelected&&!snapshot?.safe&&!snapshot?.waitable)){get('status').textContent='方案已变化，请核对新消耗后再确认';return;}

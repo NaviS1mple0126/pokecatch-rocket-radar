@@ -93,3 +93,14 @@ test('图鉴愿望已补齐时编辑页面仍保留行，明确标记图鉴完�
  const list=get('pc-road-wish-list');assert.equal(list.children.length,1);
  assert.match(list.children[0].children[0].textContent,/图鉴愿望.*图鉴已补齐/);assert.equal(items.length,1);
 });
+test('愿望读取长时间无回执：短时等待后旧自动授权按普通安全候选续接，迟到的愿望不换已选目标',async()=>{
+ let ready=false;
+ const items=[{mode:'mon',id:25,name:'皮卡丘'}],w=mock(items);w.get=()=>({ready,items:ready?items:[]});
+ const h=boot({clock:true,empty:true,setup(c){c.PCG_WISHLIST=w;c.PCG_CAPTURE_OUTCOME.evaluate=()=>({state:'catch',withoutBerry:true,dependency:false,weight:1});}});
+ const get=id=>h.elements.get('pc-'+id),s=h.snapshot();
+ h.setSave({...s,dex:{},adv:{...s.adv,capture:{on:true,shiny:true}}});h.ready();await new Promise(setImmediate);h.tick();
+ get('road-auto-recommend').onclick();h.tick();assert.equal(get('auto-track').checked,true);assert.deepEqual(h.selected(),[]);
+ h.advance(4000);h.tick();
+ assert.ok(h.selected().length>0,'不可让可选愿望永久阻断旧自动授权');
+ const picked=h.selected();ready=true;h.tick();assert.deepEqual(h.selected(),picked);assert.deepEqual(h.actions,[]);
+});

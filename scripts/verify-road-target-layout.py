@@ -1,5 +1,5 @@
 """真实 Chrome、原版火箭队 HUD/CSS、模拟显示状态；不读取真实账号或调用游戏写接口。"""
-import pathlib, subprocess, sys
+import json, pathlib, subprocess, sys
 from playwright.sync_api import sync_playwright
 
 root = pathlib.Path(__file__).resolve().parents[1]
@@ -10,6 +10,7 @@ with sync_playwright() as p:
     browser = p.chromium.launch(executable_path=sys.argv[1])
     page = browser.new_page(viewport={"width": 1280, "height": 850})
     page.route("**/*", lambda route: route.abort())
+    errors=[];page.on("pageerror",lambda error:errors.append(str(error)))
     def click(id):
         page.locator("#"+id).click()
     def fit():
@@ -25,12 +26,18 @@ with sync_playwright() as p:
         page.add_script_tag(path=str(root/"hud-shell.js"))
         page.evaluate("""() => {
          const g=id=>document.getElementById(id),panel=g('pc-panel'); panel.hidden=false;
-         panel.style.left='8px';panel.style.top='8px';panel.style.width='min(560px,calc(100vw - 16px))';
-         panel.dataset.panelNarrow=innerWidth<450?'true':'false';panel.dataset.panelTight=innerWidth<350?'true':'false';
+         // 与正式 HUD placePanel 的默认宽高/紧凑判定相同，不按整个桌面宽度猜测面板宽度。
+         const width=Math.min(560,Math.max(1,innerWidth-24)),fit=Math.min(860,Math.max(1,innerHeight-24));
+         panel.style.left='8px';panel.style.top='8px';panel.style.setProperty('--pc-fit-height',fit+'px');
+         panel.style.width=width+'px';panel.dataset.customSize='false';
+         Object.assign(panel.dataset,{panelNarrow:String(width<=500),layout:width>=760?'wide':width<480?'narrow':'compact',
+          panelTight:String(width<=400),compact:String(fit<700||width<=500),roadShort:String(fit<550),roadPanelsInline:String(fit<560||width<=500)});
          g('pc-today-panel').hidden=true;g('pc-road-panel').hidden=false;
-         window.view=PCG_HUD_SHELL.bindRoadViews(document,panel,()=>{});
+         window.measure=PCG_HUD_SHELL.bindCandidateSpace(document,panel);
+         window.view=PCG_HUD_SHELL.bindRoadViews(document,panel,window.measure);
          const a=g('pc-road-task-actions');a.hidden=true;view.refreshSettings();
-         g('pc-road-task-stop').onclick=()=>{a.hidden=true;a.dataset.running='false';view.refreshSettings();};
+         window.stops=0;
+         g('pc-road-task-stop').onclick=()=>{window.stops++;a.hidden=true;a.dataset.running='false';view.refreshSettings();measure();};
         }""")
         for id in ["pc-road-search","pc-road-auto-recommend","pc-road-browse-all"]:
             assert page.locator("#"+id).is_visible(),id
@@ -45,11 +52,36 @@ with sync_playwright() as p:
         shot("tracking",width)
         click("pc-road-browse-all")
         assert page.locator("#pc-road-browser").is_visible() and page.locator("#pc-road-task-stop").is_visible()
+        # 合成候选只用于布局，采用游戏插件相同的候选行结构；不模拟捕获或写入。
+        page.evaluate('''() => {
+          const list=document.querySelector('#pc-list');
+          list.innerHTML=Array.from({length:12},(_,i)=>'<button class="pc-row" type="button" data-fixture-row="'+i+'"><span class="pc-row-name">候选精灵 '+(i+1)+'</span><span class="pc-row-meta">预计可捕获 · 距闪点 '+(301+i)+' 场</span></button>').join('');
+          measure();
+        }''')
+        # 浏览页点击必须真正命中；trial 不执行停止。
+        page.locator("#pc-road-task-stop").click(trial=True)
+        assert page.evaluate("window.stops") == 0
+        first=page.locator('#pc-list [data-fixture-row="0"]')
+        last=page.locator('#pc-list [data-fixture-row="11"]')
+        first.scroll_into_view_if_needed()
+        page.wait_for_function("""() => {let b=document.querySelector('#pc-body').getBoundingClientRect(),l=document.querySelector('#pc-list').getBoundingClientRect();return Math.min(l.bottom,b.bottom)-Math.max(l.top,b.top)>=40}""")
+        layout=page.evaluate("""() => {const p=document.querySelector('#pc-panel'),b=document.querySelector('#pc-body'),l=document.querySelector('#pc-list'),r=b.getBoundingClientRect(),s=l.getBoundingClientRect();return {compact:p.dataset.compact,inline:p.dataset.candidateInline,bodyOverflow:getComputedStyle(b).overflowY,listOverflow:getComputedStyle(l).overflowY,usable:Math.min(r.bottom,s.bottom)-Math.max(r.top,s.top),height:s.height}}""")
+        assert layout["usable"]>=40 and layout["height"]>=40,layout
+        shot("browse",width)
+        last.scroll_into_view_if_needed()
+        last.click(trial=True)
+        shot("browse-end",width)
+        assert page.locator("#pc-road-task-actions").get_attribute("data-task-key")=="fixture|25|400"
+        assert page.locator("#pc-road-task-actions").get_attribute("data-running")=="true"
+        print(json.dumps(dict(width=width,layout=layout,lastReachable=True),ensure_ascii=False))
         click("pc-road-browser-back")
         assert page.locator("#pc-road-search").is_visible()
         assert page.locator("#pc-road-task-actions").get_attribute("data-running")=="true"
+        assert page.locator("#pc-road-task-actions").get_attribute("data-task-key")=="fixture|25|400"
+        assert page.evaluate("window.stops") == 0
         click("pc-road-task-stop")
         assert not page.locator("#pc-road-task-actions").is_visible()
+        assert page.evaluate("window.stops") == 1
         page.evaluate("""()=>{const g=id=>document.getElementById(id);g('pc-road-panel').hidden=true;g('pc-offline-panel').hidden=false;
          g('pc-boss-k-target').innerHTML='<option>超梦 · 普通神兽</option>';g('pc-boss-k-current').textContent='当前 K 38';g('pc-boss-k-plan').hidden=false;
          g('pc-boss-k-plan-name').textContent='超梦';g('pc-boss-k-plan-k').textContent='K 98';g('pc-boss-k-gap').textContent='59 次';g('pc-boss-k-plan-source').textContent='每日团闪';
@@ -60,5 +92,6 @@ with sync_playwright() as p:
         for id in ["pc-boss-k-source","pc-boss-k-auto-stop"]:
             assert page.locator("#"+id).is_visible(),id
         shot("boss-target",width)
+    assert not errors,errors
     print("Chrome 目标优先路闪/神兽页面 1280/390/320 布局检查完成（夹具状态）")
     browser.close()

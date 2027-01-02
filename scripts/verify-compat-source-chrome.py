@@ -3,9 +3,9 @@ import argparse, hashlib, json, pathlib, re
 from playwright.sync_api import sync_playwright
 
 args=argparse.ArgumentParser()
-args.add_argument("chrome");args.add_argument("bundle")
+args.add_argument("chrome");args.add_argument("bundle");args.add_argument("--root",help="可选：以同一验收脚本加载基线源码")
 opt=args.parse_args()
-root=pathlib.Path(__file__).resolve().parents[1]
+root=pathlib.Path(opt.root).resolve() if opt.root else pathlib.Path(__file__).resolve().parents[1]
 source=pathlib.Path(opt.bundle).read_bytes();build=hashlib.sha256(source).hexdigest()[:10]
 assert re.fullmatch(r"app\."+build+r"\.js", pathlib.Path(opt.bundle).name)
 origin="https://pokecatch-online.app";asset=f"{origin}/bundle/app.{build}.js";boot="7f173c6f82"
@@ -51,5 +51,49 @@ with sync_playwright() as pw:
         assert state["build"]==build and state["source"]==("public" if scenario=="cold" else "revalidated"),(scenario,state,calls)
         assert state["profile"]!="verified","缺实际运行接口，不能放行性格培养"
         print(json.dumps(dict(browser=browser.version,scenario=scenario,result=state,assetRequests=len(calls)),ensure_ascii=False),flush=True)
+        context.close()
+    browser.close()
+
+# 同一已审查构建的镜像故障恢复：MAIN 来源证明与真实 fetch 使用一致的路径，
+# 原包不在页面执行；只验证读取和身份，不模拟任何原生动作。
+with sync_playwright() as pw:
+    browser=pw.chromium.launch(executable_path=opt.chrome,headless=True,args=["--no-sandbox","--disable-dev-shm-usage","--disable-background-networking"])
+    for mirror,retry in (("https://pokecatch-online.netlify.app",True),("https://pokecatch-online.pages.dev",False)):
+        context=browser.new_context(service_workers="block");page=context.new_page()
+        url=asset+("?r="+boot if retry else "");fallback=mirror+url[len(origin):];calls=[]
+        def serve_mirror(route):
+            req=route.request
+            if req.url==mirror+"/":
+                route.fulfill(status=200,content_type="text/html",body="<button>仅读取</button>")
+            elif req.url==url:
+                # 不执行原包；保留 script 来源证据，并模拟 CORS 网络失败。
+                if req.resource_type=="fetch":
+                    assert "authorization" not in req.all_headers() and "cookie" not in req.all_headers()
+                    calls.append(req.url)
+                route.abort()
+            elif req.url==fallback:
+                assert req.resource_type=="fetch"
+                assert "authorization" not in req.all_headers() and "cookie" not in req.all_headers()
+                calls.append(req.url);route.fulfill(status=200,content_type="application/javascript",body=source)
+            else: route.abort()
+        context.route("**/*",serve_mirror)
+        page.goto(mirror+"/")
+        for f in ["native-capabilities.js","native-prediction-contract.js","nursery-target-prediction.js","raid-pool.js"]:
+            page.add_script_tag(content=(root/f).read_text(encoding="utf-8"))
+        page.evaluate("""async ([boot,url])=>{
+            window.BUILD=boot;const tag=document.createElement('script');tag.type='module';tag.src=url;
+            await new Promise(resolve=>{tag.onerror=resolve;document.head.append(tag);});
+            const native=PCG_GAME_COMPAT.bind(url,{});
+            window.PCG_NATIVE_NAVIGATION={gameSource:()=>native.gameSource?.()};
+            window.v=native;
+        }""",[boot,url])
+        digest=hashlib.sha256(source).hexdigest()
+        proof=page.evaluate("()=>v.gameSource?.()")
+        assert proof=={"url":url,"sha":digest},proof
+        # 两条读取共享单次传输；未执行游戏脚本，不能授予原生写入能力。
+        identities=page.evaluate("()=>Promise.all([PCG_RAID_POOL.verify(),PCG_RAID_POOL.verify()])")
+        assert identities==[asset+"|"+digest]*2,identities
+        assert calls.count(url)==1 and calls.count(fallback)==1,(mirror,retry,calls)
+        print(json.dumps(dict(browser=browser.version,scenario="mirror-cors-fallback",mirror=mirror,requests=calls,identities=identities,sourceProof="reviewed full SHA",nativeCalls=0),ensure_ascii=False),flush=True)
         context.close()
     browser.close()

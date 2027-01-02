@@ -133,7 +133,7 @@ function nurserySupportPreview(T, args = {}) {
       const pool=g.wishGifts(rank), k=count+1;
       const rewardKeys=new Set(['levels','hatch','egg','geode','money','rare-candy','exp-candy-big','berry-sitrus','golden-razz-berry','belue-berry','starf-berry']);
       const validGift=x=>!!x&&rewardKeys.has(x.key)&&Number.isFinite(x.w)&&x.w>0&&
-        integer(x.n,1)&&((x.key==='geode')?integer(x.t,0,3):x.t==null);
+        integer(x.n,1)&&((x.key==='geode')?integer(x.t,0,4):x.t==null);
       if (!Array.isArray(pool)||!pool.length||pool.some(x=>!validGift(x))||
         !Number.isFinite(cooldown)||cooldown<0) reject();
       const total=pool.reduce((sum,x)=>sum+x.w,0);

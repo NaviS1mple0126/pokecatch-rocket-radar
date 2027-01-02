@@ -385,24 +385,25 @@
     function resetFuture(close=false){futureKey='';futureAt=0;get('future-list').innerHTML='';if(close)get('future').open=false;}
     function futureTick(now=Date.now()){
       if(page!=='home'||!get('future').open||!previewVisible())return;
-      const box=get('future-list'),b=breedingView();
-      if(!scope||!loaded||!b||!nat(b.eggIndex)){box.textContent=b?.reason||'等待核实当前蛋序';futureKey='';return;}
+      const box=get('future-list'),b=breedingView();if(!scope||!loaded||!b||!nat(b.eggIndex)){box.textContent=b?.reason||'等待核实当前蛋序';futureKey='';return;}
       const all=new Map([...(view.candidates||[]),...(view.residents||[])].map(m=>[m.uid,m]));
       const eligible=new Set([...parents.filter(p=>!p.retireOnly&&!p.ditto&&!p.autoDitto&&!p.manualDitto).map(m=>m.uid),
         ...(plan().trainingParents&&mode!=='train'?queue.filter(q=>!q.retireOnly&&all.get(q.uid)?.level<q.target).map(m=>m.uid):[])]);
       const modern=b.modernForecast===true;if(modern)for(const m of view.residents||[])if(!m.ditto)eligible.add(m.uid);const uids=[...eligible].filter(u=>modern?view.residents?.some(m=>m.uid===u&&!m.ditto):all.get(u)?.breedingEligible===true&&!all.get(u)?.ditto);
       if(!uids.length){futureKey='';box.textContent='暂无可核实的授权亲代';return;}
+      if(!nat(b.boostQueued)||b.boostQueued>4||(modern&&(typeof b.modernKey!=='string'||!b.modernKey))){futureKey='';box.textContent='等待核实已喂果或当前辅助布局';return;}
       const wish=root.PCG_NURSERY_WISHLIST_UI?.project(scope);const current=JSON.stringify([wish?.key,scope,b.eggIndex,b.boostQueued,uids,b.modernKey??null,b.opportunities?.filter(o=>eligible.has(o.uid)).map(o=>[o.uid,o.eggId,o.classification,o.deterministic])]);
-      if(futureKey===current)return;if(now-futureAt<1000){box.textContent='蛋序或亲代有变化，等待更新预测';return;}
+      if(futureKey===current)return;futureKey='';if(now>=futureAt&&now-futureAt<1000){box.textContent='蛋序或亲代有变化，等待更新预测';return;}
       futureAt=now;let result;try{result=native.nurseryFuture?.(uids,12);}catch{}
-      if(!result||result.scope!==scope||result.eggIndex!==b.eggIndex||result.conditional!==true){box.textContent='预测数据待核实';return;}
-      futureKey=current;if(result.known!==true||!Array.isArray(result.rows)){box.textContent=result.reason||'游戏结果待核实';return;}
+      if(!result||result.scope!==scope||result.conditional!==true){box.textContent='预测数据待核实';return;}
+      if(result.known!==true||!Array.isArray(result.rows)){box.textContent=result.reason||'游戏结果待核实';return;}
+      if(result.eggIndex!==b.eggIndex||result.boostQueued!==b.boostQueued||modern&&result.layoutKey!==b.modernKey||result.horizon!==12||result.rows.length!==12||!result.rows.every((r,i)=>r&&r.offset===i&&nat(r.eggIndex)&&r.eggIndex===b.eggIndex+i&&r.boostQueued===Math.max(0,b.boostQueued-i)&&Array.isArray(r.opportunities)&&r.opportunities.length>0&&(!modern||r.opportunities.length===1&&uids.includes(r.opportunities[0]?.uid))&&r.opportunities.every(o=>o&&typeof o.uid==='string'&&(o.deterministic===false||o.deterministic===true&&nat(o.eggId)&&o.eggId>0&&['ordinary','natural','preloaded','berry-only'].includes(o.classification))))){box.textContent='预测数据待核实';return;}
       const labels={natural:'自然闪',preloaded:'已预存加成可闪','berry-only':'加靛莓果可闪'};
-      box.innerHTML=result.rows.slice(0,12).filter(r=>nat(r.offset)&&r.offset<12&&r.eggIndex===b.eggIndex+r.offset&&Array.isArray(r.opportunities)).map(r=>{
+      box.innerHTML=result.rows.map(r=>{
         const list=[...new Set(r.opportunities.filter(o=>eligible.has(o.uid)&&nat(o.eggId)&&o.eggId&&o.deterministic===true&&Object.hasOwn(labels,o.classification)).map(o=>escape(name(o.eggId))+' · '+labels[o.classification]+(Number.isFinite(wish?.score(o.eggId))?' · 愿望':'')))];
         const unknown=r.opportunities.some(o=>eligible.has(o.uid)&&o.deterministic!==true);
         return '<div class="pc-nursery-future-row"><b>'+(r.offset===0?'下一枚':'+'+r.offset+' 枚')+(r.twin===true?' · 双胞胎':'')+'</b><span>'+(list.length?list.slice(0,4).join('；')+(list.length>4?' · 另 '+(list.length-4)+' 项':'')+(unknown?' · 部分待核实':''):unknown?'待核实':'无已知闪光机会')+'</span></div>';
-      }).join('')||'<p>尚无可核实的预测。</p>';
+      }).join('');futureKey=current;
     }
     get('future').ontoggle=()=>{if(!get('future').open)resetFuture();else futureTick();};
     function goalBlockedReason(){

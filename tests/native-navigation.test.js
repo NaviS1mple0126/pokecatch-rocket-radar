@@ -989,3 +989,9 @@ test('稀疏形态图鉴只有原生 isLegend 明确判为非传说时才允许�
   const s=h.bridge.nurseryCycle([],true);assert.equal(s.nativeActionIdle,ok);assert.equal(s.eggActionIdle,ok);
  }
 });
+
+test('非静默原生进图尊重冒险页当前输入，等待失焦后只进入一次',()=>{
+  const h=harness(),input={tagName:'INPUT',type:'text',value:'玩家输入',selectionStart:2,selectionEnd:2,matches:()=>true};h.document.activeElement=input;
+  assert.equal(h.bridge.commit(0,()=>true,()=>true).clicked,false);assert.deepEqual(h.calls,[]);assert.equal(h.document.activeElement,input);assert.equal(input.selectionStart,2);
+  h.document.activeElement=null;assert.equal(h.bridge.commit(0,()=>true,()=>true).ok,true);assert.deepEqual(h.calls,[['go',0]]);
+});

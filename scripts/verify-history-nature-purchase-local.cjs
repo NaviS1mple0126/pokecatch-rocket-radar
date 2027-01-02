@@ -76,22 +76,26 @@ function backgroundScenario(){
  const seed=JSON.parse(save),read=()=>b.natureStatus({uid,horizon:10}),raw=()=>runtime.getSaveRaw(T.CONFIG.SAVE_KEY);
  const cfgFor=(s,amount=1)=>({scope:s.scope,uid,enabled:true,target:{up:'atk',dn:'def',td:7,boost:.2},allowRainbow:false,allowFlavor:true,maxRainbow:0,maxFlavor:amount,reserveRainbow:0,reserveFlavor:0,spentRainbow:0,spentFlavor:0,purchaseCaps:{[item]:amount}});
  const results=[];
- for(const fault of ['success','strict','team','pokedex','pension','pendingTower','packedFallback','denied','held','staleQuote','legacyLedger','lowBP','bulk10','rainbow','wrongAccount','replayBudget']){
+ for(const fault of ['success','strict','team','map','pokedex','pension','pendingTower','packedFallback','denied','held','staleQuote','legacyLedger','lowBP','bulk10','rainbow','wrongAccount','replayBudget']){
   runtime.clock.saveDenied=false;runtime.clock.saveFailuresLeft=0;g.holdSave(false);runtime.restore(JSON.stringify(seed));g.save();
   try{T.App.show('adventure')}catch{}must(T.App.current==='adventure','测试原生页未开启');
-  const desired=['team','pokedex','pension'].includes(fault)?fault:'adventure';if(desired!=='adventure')try{T.App.show(desired)}catch{};must(T.App.current===desired,'原生页面未打开 '+desired);
+  const desired=['team','map','pokedex','pension'].includes(fault)?fault:'adventure';if(desired!=='adventure')try{T.App.show(desired)}catch{};must(T.App.current===desired,'原生页面未打开 '+desired);
   const strict=fault==='strict',priorGet=document.getElementById;document.getElementById=id=>id==='pc-page-mode'&&strict?{value:'strict'}:priorGet?.(id);
   if(fault==='pendingTower'){g.S.tower.eggs=[{id:1}];g.S.tower.gift={money:5};g.S.tower.best={week:T.Tower.weekKey(),floor:3};g.save();}
   if(fault==='legacyLedger'){g.S.tower.prev={floor:1};g.save();}
   if(fault==='lowBP'){g.S.tower.bp=19;g.save();}
   const quantity=fault==='bulk10'||fault==='replayBudget'?10:1;let bought=item,price=20;if(quantity===10){g.getMon(uid).taste.up.atk=15;g.save();}
   if(fault==='rainbow'){g.S.adv.unlocked=T.STORY.CHAPTERS.length-1;g.getMon(uid).td=0;g.getMon(uid).taste=null;g.S.items[P.RAINBOW]=0;for(const k of Object.values(P.ITEM))g.S.items[k]=40;g.save();bought=P.RAINBOW;price=150;}
-  const preserved=JSON.stringify([g.S.adv,g.S.wildN,g.S.team,g.S.road]),before=raw(),liveBefore=JSON.stringify(g.S),focus=document.activeElement;
+  // 原包隔离环境为合成 DOM，明确记录焦点夹具；不声称真实 Chrome 光标。
+  const focus={tagName:'INPUT',type:'search',value:'小火龙',selectionStart:1,selectionEnd:2,selectionDirection:'forward'};
+  document.activeElement=focus;must(document.activeElement===focus&&document.hasFocus()===true,'隔离输入夹具未获得焦点');
+  growthTrace.length=0;
+  const preserved=JSON.stringify([g.S.adv,g.S.wildN,g.S.team,g.S.road]),before=raw(),liveBefore=JSON.stringify(g.S);
   const s=read(),cfg=fault==='rainbow'?{...cfgFor(s),target:{...P.natureOf(s.forecast[0].taste),td:1},allowRainbow:true,allowFlavor:true,maxRainbow:1,maxFlavor:25,purchaseCaps:{[P.RAINBOW]:1}}:cfgFor(s,quantity),plan=P.plan(cfg,s,{now:s.observedAt}),a=b.natureArm(cfg);
   must(JSON.stringify(g.S)===liveBefore&&raw()===before&&T.App.current===desired,'报价或授权改变原生存档/页面');
   if(['legacyLedger','lowBP'].includes(fault)){
    must(plan.kind!=='purchase'&&g.S.tower.bp===(fault==='lowBP'?19:200),'无效钱包仍报价');
-   b.natureDisarm(a.grant);results.push({fault,blocked:true});document.getElementById=priorGet;continue;
+   b.natureDisarm(a.grant);must(growthTrace.length===0,'无效报价借用页面');results.push({fault,blocked:true,trace:growthTrace.slice()});document.getElementById=priorGet;continue;
   }
   must(a?.ok&&s.shop?.inPlace&&plan.kind==='purchase'&&plan.intent.quantity===quantity,'后台原生报价或授权未确认 '+JSON.stringify({s,plan,a}));
   if(fault==='staleQuote'){g.S.tower.bp--;g.save();}if(fault==='wrongAccount'){g.S.trainer.id++;g.save();}
@@ -103,12 +107,13 @@ function backgroundScenario(){
   else{
    must(r?.called&&r.ok&&live.bp===200-quantity*price&&live.stock===quantity&&live.out===quantity*price&&disk.tower.bp===live.bp&&disk.items[bought]===quantity&&disk.tower.bpOut===live.out,'原生支付/落盘不符 '+JSON.stringify({fault,r,live,disk:disk.tower}));if(fault==='packedFallback')must(JSON.parse(raw()).fmt===2,'真实原生压缩保存未发生');
    if(fault==='pendingTower')must(disk.tower.eggs.length===1&&disk.tower.gift.money===5&&disk.tower.best.floor===3,'后台购买误领取塔奖励');
-   if(fault==='success'){const next=read(),feed=P.plan(cfg,next,{now:next.observedAt}),done=b.natureAct(feed.intent,a.grant),stored=runtime.savedCopy();must(feed.kind==='flavor'&&done.called&&done.ok&&stored.mons.find(m=>m.uid===uid).taste.up.atk===25&&stored.tower.bp===180&&(stored.items[item]??0)===0,'购买后原地喂食回执错误');}
+   if(['success','map','pokedex','pension'].includes(fault)){const next=read(),feed=P.plan(cfg,next,{now:next.observedAt}),done=b.natureAct(feed.intent,a.grant),stored=runtime.savedCopy();must(feed.kind==='flavor'&&done.called&&done.ok&&stored.mons.find(m=>m.uid===uid).taste.up.atk===25&&stored.tower.bp===180&&(stored.items[item]??0)===0,'购买后原地喂食回执错误');}
   }
-  must(T.App.current===desired&&document.activeElement===focus&&JSON.stringify([g.S.adv,g.S.wildN,g.S.team,g.S.road])===preserved&&!natureDOM.select('[data-tw-tab="shop"]').length,'后台购买借用原生页面或改变游戏进度');
+  const trace=growthTrace.slice(),focusUnchanged=document.activeElement===focus&&focus.value==='小火龙'&&focus.selectionStart===1&&focus.selectionEnd===2&&focus.selectionDirection==='forward';
+  must(trace.length===0&&focusUnchanged&&T.App.current===desired&&JSON.stringify([g.S.adv,g.S.wildN,g.S.team,g.S.road])===preserved&&!natureDOM.select('[data-tw-tab="shop"]').length,'后台购买借用原生页面或改变游戏进度');
   must(!b.natureAct(plan.intent,a.grant)?.called,'旧购买重新执行');if(fault==='replayBudget'){const updated=read(),freshPlan=P.plan({...cfg,maxFlavor:20,purchaseCaps:{[item]:10}},{...updated,stock:{...updated.stock,[item]:0},shop:{...updated.shop,bp:200}},{now:updated.observedAt});must(freshPlan.kind==='purchase'&&!b.natureAct(freshPlan.intent,a.grant)?.called,'旧授权补买额度被伪造恢复');}
   runtime.clock.saveDenied=false;runtime.clock.saveFailuresLeft=0;g.holdSave(false);const stored=runtime.savedCopy();g.load();must(g.S.tower.bp===stored.tower.bp&&g.itemCount(bought)===(stored.items[bought]??0),'刷新后钱包不一致');b.natureDisarm(a.grant);
-  document.getElementById=priorGet;results.push({fault,called:r.called,ok:r.ok,live,disk:{bp:disk.tower.bp,stock:disk.items[bought]??0},samePage:true,noReplay:true});
+  document.getElementById=priorGet;results.push({fault,called:r.called,ok:r.ok,live,disk:{bp:disk.tower.bp,stock:disk.items[bought]??0},samePage:true,noReplay:true,trace,focusUnchanged,focusFixture:true});
  }
  return {actualNativeBackground:true,results};
 }
@@ -119,7 +124,7 @@ function run(file,{modern=false,cold=false}={}){
  // 只在 freeze 之前配置历史 DOM 投影；原生 Screen.render、Game、Tower、钱包和保存方法原样执行。
 
  const t=attach(lab,fs.readFileSync(file),{holdout:!modern,cacheMode:cold?'miss':'hit',modules:['native-evolution-proof-data.js','cloud-account-epoch.js'],
-   beforeProbeExpression:'(()=>{natureDOM.activate();T.App.__historyFreeze();return T.Game.tastesOpen()&&T.Tower.unlocked()&&Object.isFrozen(T.CONFIG.TOWER.SHOP);})()',
+   beforeProbeExpression:`(()=>{natureDOM.activate();${['95b6422fe0','b24eef4629','5af94fde34','f69a4c4cb9'].includes(lab.sha.slice(0,10))?`globalThis.growthTrace=[];for(const key of ['show','refresh','refreshHeader']){const raw=T.App[key];if(typeof raw!=='function')throw Error('App 入口缺失 '+key);T.App[key]=function(...args){growthTrace.push([key,...args.map(a=>typeof a==='string'?a:null)]);return raw.apply(this,args);};if(T.App[key]===raw)throw Error('轨迹探针未挂载');}`:''}T.App.__historyFreeze();return T.Game.tastesOpen()&&T.Tower.unlocked()&&Object.isFrozen(T.CONFIG.TOWER.SHOP);})()`,
    probeExpression:cold?"PCG_NATIVE_NAVIGATION.natureStatus({uid:'bulb',horizon:10})":"(PCG_NATIVE_NAVIGATION.natureStatus({uid:'bulb',horizon:10}),PCG_NATIVE_NAVIGATION.compatStatus())",ready:r=>cold?r?.shop?.inPlace===true:r?.phase==='complete'});
  const info=lab.runJSON('PCG_NATIVE_NAVIGATION.compatStatus()');const shop=info.capabilities.find(x=>x.capability==='naturePurchase'),background=['95b6422fe0','b24eef4629','5af94fde34','f69a4c4cb9'].includes(lab.sha.slice(0,10));assert(cold||shop?.state==='verified'&&shop.access===(background?'in-place':'open-shop'),JSON.stringify(shop));
  console.log(JSON.stringify({sha:lab.sha,transport:t,diagnosticAccess:shop?.access,...lab.runJSON('('+(background?backgroundScenario:scenario).toString()+')()')}));

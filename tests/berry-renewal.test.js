@@ -243,3 +243,16 @@ test('原生目标果凭证绑定精确 K、物种、档位、单颗及用途，
  p=act('berryCheck',{strict:true});assert.equal(p.ready,true);assert.equal(act('berryRenew',{strict:true,grant:p.grant}).ok,true);
  assert.equal(act('berryRenew',{strict:true,grant:p.grant}).called,false);assert.equal(uses,1);assert.equal(JSON.parse(disk).items['enigma-berry'],1);
 });
+
+test('目标用果旧UI：玩家已聚焦原生输入框时不借页不消费，离开输入后按同一授权执行',async()=>{
+ const h=boot({selected:false});await h.ready();h.expire();
+ const query=h.document.querySelector,visited=[];let page='team',mounted=false;
+ h.document.querySelector=s=>s.includes('.bag-cell')?(mounted?query(s):null):s==='#screen-adventure.active'?(page==='adventure'?{}:null):s.includes('[data-screen="adventure"]')?{getClientRects:()=>[{}],click(){visited.push('adventure');page='adventure';mounted=true;}}:query(s);
+ const field={tagName:'INPUT',type:'text',value:'正在喂糖',selectionStart:1,selectionEnd:3};
+ h.document.activeElement=field;
+ const paused=await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry',()=>true);
+ assert.equal(paused.clicked,false);assert.deepEqual(visited,[]);assert.equal(h.read().items['starf-berry'],2);assert.equal(field.selectionStart,1);
+ h.document.activeElement=null;
+ const result=await h.ctx.PCG_BERRY_ACTIONS.eat('starf-berry',()=>true);
+ assert.equal(result.ok,true);assert.deepEqual(visited,['adventure']);assert.equal(h.read().items['starf-berry'],1);
+});

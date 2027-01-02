@@ -238,6 +238,7 @@
       const ns=e.namespace,doc=root.document,original=ns.App.current,route=routeProof(c);
       const local=['nature-local-v1','nature-640-local-v1'].includes(e.build),control=(kind,b)=>!local||root.PCG_NATIVE_EXECUTION_COMPAT?.naturePurchaseControl(ns,kind,b)===true;
       if(!e.backgroundPurchase&&root.PCG_PAGE_POLICY?.strict()===true)return fail('保持当前页面，不自动打开或重绘对战塔商店',true);
+      if(!e.backgroundPurchase&&root.PCG_NATIVE_EXECUTION_COMPAT?.playerEditing?.())return fail('玩家正在输入，等待结束后再使用原生对战塔商店',true);
       if(!e.backgroundPurchase&&local&&!localShopOpen(ns,doc))return fail('请先打开原生对战塔商店，不自动切换页面',true);
       const item=intent.item,n=intent.quantity,q=intent.cost,shopBefore=P().shopProof(before.shop);
       if(!shopBefore||!['1','10'].includes(String(n))||cfg.purchaseCaps?.[item]<n||
@@ -322,11 +323,12 @@
       if(!eq(proof(freshStatus),p)){grant=null;return fail('原生动作前状态变化');}
       let result;
       try{
-        const route=routeProof(fresh);
+        const route=routeProof(fresh),view=root.PCG_NATIVE_EXECUTION_COMPAT?.growthView?.(freshEnv.namespace);
+        if(!view||!view.unchanged()){grant=null;return fail('原生页面状态待核实');}
         result=isRainbow?freshEnv.game.useMystery(cfg.uid):freshEnv.game.feedTaste(cfg.uid,intent.stat);
         const afterContext=context(),after=status({uid:cfg.uid,scope:cfg.scope,horizon:0},afterContext),actual=proof(after);
         const reported=P().normalizeTaste(isRainbow?result?.taste:result?.t);
-        if(!result||result.no||result.error||result.trim!=null||route!==routeProof(afterContext)||!after||after.scope!==cfg.scope||after.mon?.uid!==cfg.uid||
+        if(!result||result.no||result.error||result.trim!=null||!view.unchanged()||route!==routeProof(afterContext)||!after||after.scope!==cfg.scope||after.mon?.uid!==cfg.uid||
           !eq(reported,expectedTaste)||isRainbow&&!eq(P().normalizeTaste(result.before??null),p.taste)||!eq(actual,intent.expected))return revoke('方块原生消费或结果未确认，已撤销授权');
         if(!identity(request,env(afterContext))||!localReceipt(freshEnv,cfg.uid))return revoke('方块消费本地保存结果未确认，已撤销授权');
         cfg[spent]++;

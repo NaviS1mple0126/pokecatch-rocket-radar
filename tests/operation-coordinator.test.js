@@ -150,3 +150,57 @@ test('扩展更新时真正存活的旧 WebLock 让现有新事务暂缓；仅�
  assert.equal((await c.run(scope,()=>assert.fail('旧锁未释放'))).acquired,false);
  held=false;assert.equal((await c.run(scope,()=>42)).value,42);
 });
+
+test('持锁页面关闭与后台重建：待核实原地进图账本不丢失，换页只能读取',async()=>{
+ const h=fixture(),ports=[];
+ const hash=require('../road-shiny.js').hash,scopeKey='pcg.road.pending.v1:'+encodeURIComponent(scope);
+ const r={v:1,scope,legacyScope:String(hash('100:200'))+'|all',id:'unknown-road',kind:'road',K:101,chId:1,base:99,chapter:0,node:2,at:100};
+ const make=service=>({connect:()=>{const p=require('./operation-port-fixture.cjs').pair(service,9);ports.push(p);return p;}});
+ const a=client(make(h.service),{module:'road'}),b=client(make(h.service),{module:'candy'});
+ const lease=await a.hold(scope);assert.ok(lease.acquired);assert.equal(await a.load(scope),null);await a.save(scope,r);
+ assert.equal((await b.run(scope,()=>assert.fail('不能消费'))).acquired,false);
+ ports[0].disconnect();await flush();assert.equal(lease.alive(),false);
+ await assert.rejects(a.save(scope,null),/失效/);assert.deepEqual(h.mem.get(scopeKey),r);
+ const restarted=create({storage:h.storage,validRecord:T.validRecord,records}),next=client(make(restarted),{module:'road'});
+ const res=await next.run(scope,async()=>{
+   assert.deepEqual(await next.load(scope),r);
+   await assert.rejects(next.save('100:201|all',null),/失效/);
+   return true;
+ });
+ assert.equal(res.value,true);assert.deepEqual(h.mem.get(scopeKey),r);
+ const diff=await next.run('100:201|all',()=>next.load('100:201|all'));assert.equal(diff.value,null);
+});
+test('后台重启等断开之后迟到的异步回调不回报成功，重建许可不继承旧回调',async()=>{
+ const h=fixture(),ports=[];let wake,release,calls=0;
+ const rt={connect:()=>{const p=require('./operation-port-fixture.cjs').pair(h.service,7);ports.push(p);return p;}};
+ const c=client(rt,{module:'road'}),start=new Promise(r=>wake=r);
+ const work=c.run(scope,async()=>{wake();await new Promise(r=>release=r);if(c.alive(scope))calls++;return 42;});
+ await start;ports[0].disconnect();await flush();assert.equal(c.alive(scope),false);
+ release();const result=await work;assert.equal(result.acquired,false);assert.equal(calls,0);
+ assert.equal((await c.run(other,()=>++calls)).value,1);
+});
+test('后台迟到才连接与旧释放通知被拒绝：首次无执行，随后重新取得许可，退役端口关闭',async()=>{
+ const h=fixture(),ports=[];let calls=0,wakes=0;const rt={};
+ const c=client(rt,{module:'candy'});assert.equal((await c.run(scope,()=>++calls)).acquired,false);
+ rt.connect=()=>{const p=require('./operation-port-fixture.cjs').pair(h.service,7);ports.push(p);return p;};
+ assert.equal((await c.run(scope,()=>++calls)).value,1);
+ const old=client(rt,{module:'offline'});old.watchRelease(scope,()=>wakes++);let disconnected=false;ports.at(-1).onDisconnect.addListener(()=>{disconnected=true;});
+ await flush();assert.equal(wakes,0);assert.equal(disconnected,true);
+});
+
+test('糖果已发送未核实的原生报价跨后台重建及同账号切页后仍阻止重新消费',async()=>{
+ const P=require('../candy-planner.js'),S=require('../candy-session.js'),h=fixture(),uid='test-candy-unknown';
+ const zeros=()=>Object.fromEntries(P.ITEMS.map(k=>[k,0]));
+ const input={scope,uid,policy:{bigFirst:true,rare:true},reserve:zeros()};
+ const quote={...input,target:24,before:{mon:{uid,id:128,shiny:false,level:20,xp:3},stock:{...zeros(),'exp-candy-s':10,[P.RARE]:4}},use:{...zeros(),'exp-candy-s':2,[P.RARE]:3}};
+ const saved={v:3,scope,uid,at:100,quote},ports=[],rt={connect:()=>{const p=require('./operation-port-fixture.cjs').pair(h.service,4);ports.push(p);return p;}};
+ const first=client(rt,{module:'candy'}),held=await first.hold(scope);assert.equal(held.acquired,true);
+ assert.equal(await first.load(scope),null);await first.save(scope,saved);
+ // 模拟发出后页面关闭，未知回执的意图持久化，禁止再次进入原生调用。
+ ports[0].disconnect();await flush();assert.equal(held.alive(),false);
+ const restarted=create({storage:h.storage,validRecord:T.validRecord,records});
+ const coordinate=client(runtime(h.storage,restarted),{module:'candy'}),calls=[];
+ const session=S.create({storage:h.storage,coordinate,guard:()=>true,lock:()=>({}),unlock(){},planner:P});
+ assert.equal(await session.runNative(input,(...args)=>{calls.push(args);assert.fail('未知回执不得重新消费');},()=>true,{target:quote.target,use:quote.use,before:quote.before}),false);
+ assert.deepEqual(calls,[]);assert.deepEqual(h.mem.get('pcg.candy.pending.v1:'+encodeURIComponent(scope)),saved);
+});

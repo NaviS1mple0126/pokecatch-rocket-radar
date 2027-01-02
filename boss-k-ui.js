@@ -60,7 +60,7 @@ function bind(doc){
  box.dataset.bound='1';
  let capability=null;
  let mode='target',result=null,frame=null,busy=false,page=0,m=null,monitoring=false,timer=null,padTimer=null,padActive=false,autoTask=null,holding=false,generation=0,plannedLabel='',sample=null,timing='',terminal=false,needsRefresh=false,opened=false,lastOpen=false;
- const drafts={target:null,pad:null};
+ const drafts={target:null,pad:null};let readSession=null,readInterrupted=null,selectionRequired=false;
  const pageSize=10,state=()=>root.PCG_NATIVE_NAVIGATION?.bossState?.()||null,pool=()=>root.PCG_RAID_POOL;
  const text=(e,s)=>{if(e.textContent!==s)e.textContent=s;};
  const scope=s=>s?.trainer?.since+':'+s?.trainer?.id+'|'+(s?.link?s.link.from+'>'+s.link.to+':'+s.link.side:'all');
@@ -147,8 +147,8 @@ function bind(doc){
  function selectRow(row,key){
   const v=state();
   if(active()||busy||!sameFrame(frame,v)||v.K!==result?.start||!planAt(result,key,row.K)){text(monitor,'该 K 已错过或现场已变化，请先刷新预测');return;}
-  m={K:row.K,key,scope:v.scope,revision:v.revision};const o=result.options.find(x=>x.key===key);plannedLabel=o?label(o):key==='manual'?'自定义停止点':'全部类别 · 选定命中';
-  terminal=false;text(monitor,'');sources();refreshControls(v);
+  m={K:row.K,key,scope:v.scope,revision:v.revision,build:frame.build};const o=result.options.find(x=>x.key===key);plannedLabel=o?label(o):key==='manual'?'自定义停止点':'全部类别 · 选定命中';
+  terminal=false;if(selectionRequired){selectionRequired=false;needsRefresh=false;}text(monitor,'');sources();refreshControls(v);
  }
  function recommend(){
   m=null;plannedLabel='';terminal=false;text(monitor,'');
@@ -188,20 +188,22 @@ function bind(doc){
   if(!v||!raw||!saved||scope(saved)!==v.scope||(saved.bossN??0)!==v.K||!p?.openReader){text(monitor,'等待原生序号和存档同步，请刷新预测');return;}
   busy=true;refresh.disabled=true;target.disabled=true;text(status,'正在独立核验固定捕获序列…');if(!internal)text(monitor,'正在核实可捕获目标…');const serial=++generation,previous=m;let reader;
   try{
-   reader=p.openReader(raw);const [lane]=await reader.ready,build=p.identity();const r=await lane.task('bossForecast',{horizon:3000},raw),now=state();
+   reader=p.openReader(raw);readSession={reader,internal,scope:v.scope,revision:v.revision};const [lane]=await reader.ready,build=p.identity();const r=await lane.task('bossForecast',{horizon:3000},raw),now=state();
    if(serial!==generation||!sameFrame(v,now)||now.K!==v.K||!build||p.identity()!==build||r?.start!==v.K||r?.draws?.length!==3000||!Array.isArray(r.options))throw Error('账号、原生序号或构建已变化，请重试');
    result=r;frame={scope:v.scope,revision:v.revision,build};page=0;
    const rotom=r.options.find(o=>o.key==='rotom'),forms=r.options.filter(o=>o.key.startsWith('rotom:')&&o.eligible).length,daily=r.options.filter(o=>o.key.startsWith('raid:')).length;
    text(status,'当前概率预测未来 3000 次首领投球；已核实团闪 '+daily+' 场。洛托姆'+(!rotom?'待核实':rotom.onceUsed?'固定遭遇已完成':!rotom.unlocked?'章节未开放':rotom.night?'夜间候选':'等待夜间')+'，其他可用形态 '+forms+' 种。'+(r.masterBall?'游走神兽会优先用大师球。':'')+'类别基准仅供参考，以原生回执为准。');
-   if(!internal){busy=false;needsRefresh=false;renderTargets();render();if(previous&&sameFrame(previous,now)&&previous.key===target.value&&planAt(r,previous.key,previous.K)){selectRow({K:previous.K},previous.key);}else recommend();if(!target.value){text(monitor,mode==='target'&&!targetOptions(r,mode).length?'暂无已核实的具体神兽，可查看单独垫刀。':'请选择目标。仅查看不会开始抓取。');}}
+   if(!internal){busy=false;needsRefresh=false;selectionRequired=false;renderTargets(previous?.key);render();if(previous&&sameFrame(previous,now)&&previous.build!==build){m=null;needsRefresh=true;selectionRequired=true;text(monitor,'游戏构建已变化，旧 K 不再使用，请手动选择目标。');}else if(previous&&sameFrame(previous,now)){if(previous.key===target.value&&planAt(r,previous.key,previous.K))selectRow({K:previous.K},previous.key);else{m=previous;needsRefresh=true;selectionRequired=true;text(monitor,'原定 K 已变化或错过，请重新选择，不会自动换目标。');}}else recommend();if(!target.value){text(monitor,mode==='target'&&!targetOptions(r,mode).length?'暂无已核实的具体神兽，可查看单独垫刀。':'请选择目标。仅查看不会开始抓取。');}}
    return result;
-  }catch(e){if(serial===generation){result=null;frame=null;if(!internal){m=null;drafts.target=drafts.pad=null;renderTargets();render();text(monitor,'预测未核实：'+String(e?.message||e));}}}finally{reader?.close();busy=false;refresh.disabled=false;target.disabled=active();refreshControls();}
+  }catch(e){if(serial===generation){result=null;frame=null;selectionRequired=false;if(!internal){const now=state();if(previous&&sameFrame(previous,now)){m=previous;needsRefresh=true;}else{m=null;drafts.target=drafts.pad=null;renderTargets();}render();text(monitor,'预测未核实：'+String(e?.message||e)+(m?' · 已保留原定 K，恢复后重新核对。':''));}}}finally{reader?.close();if(readSession?.reader===reader)readSession=null;busy=false;refresh.disabled=false;target.disabled=active();refreshControls();}
  }
  function tick(){
-  if(!visible()&&!active()){lastOpen=false;return;}
-  const v=state();if(visible()&&v&&legacyScope!==undefined&&v.scope!==legacyScope)void legacyReview();text(current,v?'当前 K='+v.K+' · 下次 '+(v.K+1):'等待核实 K');
-  if(frame&&v&&(!sameFrame(frame,v)||pool()?.identity?.()!==frame.build)&&!busy&&!autoTask&&!padActive){
-   result=null;frame=null;capability=null;generation++;m=null;monitoring=false;drafts.target=drafts.pad=null;renderTargets();render();text(monitor,'账号或游戏构建已变化，请重新预测');
+  if(!visible()&&!active()){lastOpen=false;if(readSession&&!readSession.internal){readInterrupted={scope:readSession.scope,revision:readSession.revision};generation++;readSession.reader.close();readSession=null;needsRefresh=true;}return;}
+  const v=state(),liveBuild=pool()?.identity?.();if(visible()&&v&&legacyScope!==undefined&&v.scope!==legacyScope)void legacyReview();text(current,v?'当前 K='+v.K+' · 下次 '+(v.K+1):'等待核实 K');
+  if(v&&!busy&&!autoTask&&!padActive&&((frame&&!sameFrame(frame,v))||(m&&!sameFrame(m,v))||(liveBuild&&((frame&&liveBuild!==frame.build)||(m&&liveBuild!==m.build))))){
+   result=null;frame=null;capability=null;selectionRequired=false;generation++;m=null;monitoring=false;readInterrupted=null;lastOpen=visible();drafts.target=drafts.pad=null;renderTargets();render();text(monitor,'账号或游戏构建已变化，请重新预测');
+  }else if(frame&&!liveBuild&&!busy&&!autoTask&&!padActive){
+   result=null;frame=null;capability=null;selectionRequired=false;needsRefresh=true;monitoring=false;render();text(monitor,'当前构建暂待核实，原定 K 保留，重新核对后再开始。');
   }
   if(m&&monitoring){
    const phase=monitorState(m,v);
@@ -211,7 +213,8 @@ function bind(doc){
    else text(monitor,'仅监测 K='+m.K+'；还需 '+(m.K-1-v.K)+' 次首领投球');
   }
   if(!padActive){if(!active()&&visible()&&!capability?.verified)prepare();refreshControls(v);}
-  if(visible()&&!lastOpen&&!result&&!busy&&!terminal&&!active())void load();
+  if(visible()&&!busy&&!active()&&readInterrupted){const previous=readInterrupted;readInterrupted=null;if(sameFrame(previous,v))void load();}
+  else if(visible()&&!lastOpen&&!result&&!busy&&!terminal&&!active())void load();
   lastOpen=visible();
  }
  function show(nextMode){
@@ -251,7 +254,7 @@ function bind(doc){
  stop.onclick=()=>{if(padActive){autoTask=null;padPoll('bossPadCancel');return;}generation++;closePad('已停止任务');};
  for(const [key,t] of Object.entries(tabs))t.onclick=()=>show(key);
  timer=root.setInterval(tick,1000);doc.addEventListener?.('visibilitychange',()=>{if(padActive&&doc.hidden){if(autoTask)autoTask.chain=false;padPoll();}else if(autoTask&&doc.hidden){generation++;closePad('窗口隐藏，已停止选择下一场');}});
- root.addEventListener?.('pagehide',()=>{if(padActive){autoTask=null;padPoll('bossPadCancel');}else closePad();root.clearInterval(timer);root.clearInterval(padTimer);m=null;generation++;},{once:true});
+ root.addEventListener?.('pagehide',()=>{readSession?.reader.close();readInterrupted=null;readSession=null;if(padActive){autoTask=null;padPoll('bossPadCancel');}else closePad();root.clearInterval(timer);root.clearInterval(padTimer);m=null;generation++;},{once:true});
  renderTargets();render();refreshControls();
  // 仅在玩家打开神兽页时核对旧记录，绝不写回旧授权或调用旧执行器。
  let legacyEpoch=0,legacyScope;

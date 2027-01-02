@@ -44,7 +44,7 @@ test('页面挂起后静默，往返缓存恢复先复核一次，不重复绑�
   assert.deepEqual(calls.splice(0), ['fast', 'periodic', 'flush']);
   document.hidden = true; events.visibilitychange(); events.focus();
   document.hidden = false; events.visibilitychange();
-  assert.deepEqual(calls.splice(0), ['hidden', 'road', 'refresh']);
+  assert.deepEqual(calls.splice(0), ['hidden', 'refresh', 'road']);
   events.focus();assert.deepEqual(calls.splice(0),['refresh','road']);
   events.pagehide();
   for (const tick of timers.values()) tick();

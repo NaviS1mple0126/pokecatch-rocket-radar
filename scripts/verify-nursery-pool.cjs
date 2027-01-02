@@ -10,7 +10,7 @@ s.lastTick=now;s.adv.unlocked=100;s.adv.badges=['Maître'];s.pension={pts:50000,
 s.mons.push(mon(385,'jirachi',100,5),{...mon(385,'shiny',100,1),shiny:true});
 const save=JSON.stringify(s),args={uid:'jirachi',training:[],now,horizon:100},main='https://pokecatch-online.app';
 const app=origin=>origin+'/bundle/app.'+build+'.js',integrity='sha256-'+Buffer.from(sha,'hex').toString('base64');
-function harness({origin=main,script=app(origin),query=false,local=true,badBytes=false,sri=integrity,redirect=false,proofSha=sha,omitProof=false}={}){
+function harness({origin=main,script=app(origin),query=false,local=true,badBytes=false,sri=integrity,redirect=false,proofSha=sha,omitProof=false,corsFail=false}={}){
  const hits=[],payloads=[];let opened=0,closed=0;
  const host=openHistoricalGame(file,s,{modules:['nursery-strategy-plan.js','sandbox/nursery-support.js']});
  const engine=fs.readFileSync(path.join(__dirname,'../sandbox/raidlab-engine.js'),'utf8');
@@ -37,7 +37,7 @@ function harness({origin=main,script=app(origin),query=false,local=true,badBytes
   navigator:{onLine:true},BUILD:bootId,PCG_NATIVE_NAVIGATION:{gameSource:()=>omitProof?null:{url:bootScript.src,sha:proofSha}},location:{origin},document:{scripts:[bootScript]},performance:{getEntriesByType:()=>[]},
   chrome:{runtime:{getURL:p=>'chrome-extension://test/'+p,connect}},caches:{match:async()=>undefined},
   fetch:async(url,o)=>{
-   hits.push({url,o});if(local===false&&o.cache==='only-if-cached')return {status:504,ok:false,url};
+   hits.push({url,o});if(corsFail&&o.mode==='cors')throw Error('合成 CORS 拒绝');if(local===false&&o.cache==='only-if-cached')return {status:504,ok:false,url};
    return response(url);
   }};
  ctx.window=ctx;vm.createContext(ctx);
@@ -48,7 +48,7 @@ function harness({origin=main,script=app(origin),query=false,local=true,badBytes
  const paths=[['主站常规',{}],['主站重试',{query:true,local:false}],
   ['netlify 镜像正式 CDN',{origin:'https://pokecatch-online.netlify.app',script:app(main),local:false}],
   ['pages 镜像正式 CDN 重试',{origin:'https://pokecatch-online.pages.dev',script:app(main),query:true,local:false}],
-  ['镜像同源路径',{origin:'https://pokecatch-online.netlify.app',local:false}]];
+  ['镜像同源路径',{origin:'https://pokecatch-online.netlify.app',local:false}],['镜像跨域失败回退同路径',{origin:'https://pokecatch-online.netlify.app',script:app(main),query:true,corsFail:true}],['另一镜像跨域失败回退',{origin:'https://pokecatch-online.pages.dev',script:app(main),corsFail:true}]];
  let reference;
  for(const [name,opts] of paths){
   const h=harness(opts),reader=h.api.openReader(save);

@@ -188,3 +188,54 @@ test('并行插件只下载另一版规则不代表 game 在运行两版；只�
  h.context.performance.getEntriesByType=()=>[{initiatorType:'script',name:url}];assert.equal(h.api.identity(),url+'|'+hash);
  h.context.performance.getEntriesByType=()=>[{initiatorType:'fetch',name:url}];assert.equal(h.api.identity(),null);
 });
+
+test('镜像跨域失败后，同路径同摘要原包继续查询且合法重试参数不丢失',async()=>{
+ const origin='https://pokecatch-online.netlify.app',retry=url+'?r=1234567890',local=retry.replace('https://pokecatch-online.app',origin);
+ const h=harness(async(u,o)=>{if(u===retry)throw Error('CORS unavailable');assert.equal(u,local);assert.equal(o.mode,'same-origin');return resp();});
+ h.context.location.origin=origin;h.context.document.scripts=[{src:retry}];h.context.PCG_NATIVE_NAVIGATION.gameSource=()=>({url:retry,sha:hash});
+ const reader=h.api.openReader('{}');
+ try{const [lane]=await reader.ready;assert.equal(await lane.task('bossForecast',{},'{}'),true);assert.equal(h.api.identity(),url+'|'+hash);assert.deepEqual(h.requests.map(x=>x.url),[retry,local]);assert.ok(h.requests.every(x=>x.options.credentials==='omit'&&x.options.redirect==='error'));}finally{reader.close();}
+});
+
+test('并发预测共享原包传输，关闭一方不取消其他独立读取者',async()=>{
+ let release;const h=harness(async()=>new Promise(r=>release=r));
+ const first=h.api.openReader('{}'),second=h.api.openReader('{}'),pending=first.ready.catch(e=>e);
+ try{
+  while(!release)await new Promise(r=>setImmediate(r));
+  assert.equal(h.requests.length,1);first.close();assert.equal(h.requests[0].options.signal.aborted,false);
+  release(resp());assert.ok(await pending instanceof Error||String(await pending).includes('Abort'));
+  const [lane]=await second.ready;assert.equal(await lane.task('nurserySupport',{},'{}'),true);assert.equal(h.requests.length,1);
+ }finally{first.close();second.close();}
+});
+
+test('镜像错误摘要和重定向拒绝加载，不改变已绑定脚本证明',async()=>{
+ const origin='https://pokecatch-online.pages.dev',local=url.replace('https://pokecatch-online.app',origin);
+ for(const failure of [resp('stale bytes'),{...resp(),url:local,redirected:true}]){
+  const h=harness(async(u)=>{if(u===url)throw Error('CORS unavailable');return failure;});
+  h.context.location.origin=origin;
+  const r=h.api.openReader('{}');try{await assert.rejects(r.ready,/SHA-256|地址已变动/);assert.equal(h.api.identity(),null);}finally{r.close();}
+ }
+});
+
+test('全部读者取消后不会保留迟到缓存，下一次从新传输恢复',async()=>{
+ const releases=[];const h=harness(async()=>new Promise(r=>releases.push(r)));
+ const first=h.api.openReader('{}'),second=h.api.openReader('{}');
+ const observed=[first.ready.catch(e=>e),second.ready.catch(e=>e)];
+ while(!releases.length)await new Promise(r=>setImmediate(r));first.close();second.close();
+ assert.equal(h.requests[0].options.signal.aborted,true);await Promise.all(observed);
+ releases[0](resp());await new Promise(r=>setImmediate(r));assert.equal(h.api.identity(),null);
+ const third=h.api.openReader('{}');try{while(releases.length<2)await new Promise(r=>setImmediate(r));releases[1](resp());await third.ready;assert.equal(h.api.identity(),url+'|'+hash);}finally{third.close();}
+});
+
+test('同一次只读预测短时断线后自行恢复，不需要手动重新查询',async()=>{
+ const origin='https://pokecatch-online.netlify.app',local=url.replace('https://pokecatch-online.app',origin);
+ let n=0;const h=harness(async(u)=>{n++;if(n<=2)throw Error('temporary offline');assert.equal(u,local);return resp();});
+ // 首轮主站和镜像均断线；第二轮主站仍不可达，镜像恢复。
+ h.context.location.origin=origin;h.context.fetch=async(u,o)=>{h.requests.push({url:u,options:o});if(u===url||n++===0)throw Error('temporary offline');return resp();};
+ const reader=h.api.openReader('{}');try{await reader.ready;assert.deepEqual(h.requests.map(r=>r.url),[url,local,url,local]);}finally{reader.close();}
+});
+
+test('镜像跨域读取可信路径成功返回但摘要冲突，不用其他路径覆盖冲突',async()=>{
+ const origin='https://pokecatch-online.pages.dev',h=harness(async()=>resp('different bytes'));h.context.location.origin=origin;
+ const r=h.api.openReader('{}');try{await assert.rejects(r.ready,/SHA-256/);assert.equal(h.requests.length,1);assert.equal(h.api.identity(),null);}finally{r.close();}
+});

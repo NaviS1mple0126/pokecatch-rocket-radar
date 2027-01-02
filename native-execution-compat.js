@@ -756,7 +756,23 @@ function createGrowthGate({blocked,rejected,stale,hasStatic,verify,getRefs,revok
  // 诊断仅回读当前已观测结果；不启用新权限、不主动重新计算。
  return Object.freeze({allowLive,supports:liveSupported,used:cap=>liveRefs.has(cap),observed:cap=>allowLive(cap,true)&&observed(cap)});
 }
-const api=Object.freeze({createGrowthGate,growthObserved,growthLive,growthRefs:growthSurface,inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseBackground,naturePurchaseControl,purchase640Proof,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
+// 原生消费不得借页面重绘打断玩家输入；记录原生 UI 的实际状态，不主动恢复或伪造焦点。
+function playerEditing(){
+ try{
+  const f=root.document?.activeElement,tag=String(f?.tagName||'').toUpperCase();
+  return root.PCG_PAGE_POLICY?.composing?.()===true||f?.isContentEditable===true||
+   ['TEXTAREA','SELECT'].includes(tag)||tag==='INPUT'&&!['button','submit','reset','checkbox','radio','image'].includes(String(f.type||'').toLowerCase());
+ }catch{return true;}
+}
+function growthView(ns){
+ try{
+  const doc=root.document,page=ns?.App?.current;if(!doc||typeof page!=='string'||!page)return null;
+  const focus=doc.activeElement,stamp=()=>[doc.activeElement,focus?.value,focus?.selectionStart,focus?.selectionEnd,focus?.selectionDirection,doc.hasFocus?.()],
+    before=stamp(),check=root.PCG_NATIVE_PADDING_CONTRACT?.interaction?.(page);
+  return {page,editing:playerEditing(),unchanged:()=>ns.App?.current===page&&stamp().every((v,i)=>v===before[i])&&(!check||check())};
+ }catch{return null;}
+}
+const api=Object.freeze({growthView,playerEditing,createGrowthGate,growthObserved,growthLive,growthRefs:growthSurface,inspect,saveHooks,localReceipt,nurseryLocalRuntime,natureLocalRuntime,naturePurchaseRuntime,naturePurchaseBackground,naturePurchaseControl,purchase640Proof,evolutionModules,evolutionRuntime,evolutionReady,evolutionRule,evolutionTime,evolutionPeriod,evolutionGrowth,lexicalExports,berryGameFragment:source=>evolutionFragments(source)?.game,berryGameExports,candyLocal,candyLocalRuntime});root.PCG_NATIVE_EXECUTION_COMPAT=api;
 // 生成脚本离线读取词法 token；浏览器不暴露内部生成接口。
 if(typeof module==='object'&&module.exports)module.exports={...api,growthSurface,growthSurfaces,tokens,normalize,fixedToken,evolutionFragments,evolutionLexical,evolutionExports,evolutionFreezeAnchor,towerPurchaseUi,candyContext,candyGameKeys};
 })(globalThis);

@@ -407,7 +407,40 @@ async function main() {
       };
       if(flag('ui-proof')){await require('./ui-page-proof.cjs')({controls,call,game,session:sourceSession,temp});await call('Browser.close');return;}
       if(visualsOnly)return await require('./visual-stability-smoke.cjs')({controls,call,session:sourceSession});
-      if(coordinationOnly){await require('./operation-browser-smoke.cjs')({controls,call,session:sourceSession,temp});await call('Browser.close');return;}
+      if(coordinationOnly){
+        const extensionId=await controls('chrome.runtime.id');
+        // 新标签使用真正的扩展隔离世界及独立 Port，而不是同页伪造端口。
+        const openPeer=async()=>{
+          const {targetId}=await call('Target.createTarget',{url:origin+'/'});
+          const peer=await attach(targetId);await call('Runtime.enable',{},peer);
+          let ctx;
+          for(let i=0;i<200&&!ctx;i++){
+            for(const candidate of contexts.filter(c=>c.sessionId===peer&&c.auxData?.isDefault===false)){
+              const r=await call('Runtime.evaluate',{contextId:candidate.id,expression:'typeof PCG_OPERATION_CLIENT!=="undefined"&&chrome.runtime.id',returnByValue:true},peer).catch(()=>null);
+              if(r?.result?.value===extensionId){ctx=candidate;break;}
+            }
+            if(!ctx)await delay(50);
+          }
+          assert.ok(ctx,'第二个游戏标签未加载扩展操作客户端');
+          return {targetId,controls:async expression=>{
+            const r=await call('Runtime.evaluate',{contextId:ctx.id,expression,returnByValue:true,awaitPromise:true},peer);
+            if(r.exceptionDetails)throw Error(r.exceptionDetails.exception?.description||r.exceptionDetails.text);
+            return r.result.value;
+          },close:()=>call('Target.closeTarget',{targetId})};
+        };
+        const workerTarget=async()=>{
+          const targets=(await call('Target.getTargets')).targetInfos;
+          return targets.find(t=>t.type==='service_worker'&&t.url==='chrome-extension://'+extensionId+'/smoke-background.js')?.targetId||null;
+        };
+        const stopWorker=async()=>{
+          const id=await workerTarget();assert.ok(id,'需要真实 MV3 后台目标');
+          const stopped=await call('Target.closeTarget',{targetId:id});assert.equal(stopped.success,true,'后台目标未关闭');
+          for(let i=0;i<100;i++){if(await workerTarget()!==id)return id;await delay(50);}
+          throw Error('旧后台目标未退出');
+        };
+        await require('./operation-browser-smoke.cjs')({controls,call,session:sourceSession,temp,openPeer,workerTarget,stopWorker,delay});
+        await call('Browser.close');return;
+      }
       if(soakOnly){await require('./release-soak-smoke.cjs')({controls,call,game,session:sourceSession,temp,root,exceptions,extensionId:await controls('chrome.runtime.id')});await call('Browser.close');return;}
       if(releaseUI){await require('./release-ui-smoke.cjs')({controls,call,game,session:sourceSession,temp});await call('Browser.close');return;}
       if(upgradeOnly){await require('./release-upgrade-smoke.cjs')({controls,call,game,session:sourceSession,temp,root,extension,origin,attach,evaluate});await call('Browser.close');return;}

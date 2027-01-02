@@ -141,7 +141,7 @@ test('手选目标的原章节失效后先换同物种路线，否则追踪可�
     await new Promise(resolve => setImmediate(resolve));
     h.tick();
     assert.deepEqual(h.actions, ['备用', '单点', '其他精灵', '阶段概率降低'].includes(mode) ? [1] : [], mode);
-    assert.deepEqual(h.selected(), [mode === '其他精灵' ? '25' : '1']);
+    assert.deepEqual(h.selected(), mode === '账户变化' ? [] : [mode === '其他精灵' ? '25' : '1']);
     if (mode === '其他精灵') assert.match(h.elements.get('pc-track').innerHTML, /补图鉴收益自动改追/);
   }
 });
@@ -221,7 +221,7 @@ test('自动追踪关闭、离线准备、外部换章、回退或换号时不�
       adv: { ...h.snapshot().adv, chapter: mode === 'chapter' ? 2 : h.snapshot().adv.chapter },
       trainer: mode === 'account' ? { id: 99, since: 1 } : h.snapshot().trainer });
     h.tick(); await new Promise(resolve => setImmediate(resolve)); h.tick();
-    assert.deepEqual(h.selected(), ['1'], mode); assert.deepEqual(h.actions, [], mode);
+    assert.deepEqual(h.selected(), mode === 'account' ? [] : ['1'], mode); assert.deepEqual(h.actions, [], mode);
   }
 });
 

@@ -476,3 +476,19 @@ test('后台证明不可用时保持旧原生塔商店策略：严格模式不�
  h.native.PCG_NATIVE_EXECUTION_COMPAT={...old,naturePurchaseBackground:()=>false};
  assert.equal(h.proposal().kind,'wait');assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.deepEqual(h.calls,[]);
 });
+
+test('旧版塔商店购买须等玩家结束输入；原生路径在地图、图鉴、培育屋无切页',()=>{
+ for(const page of ['map','pokedex','pension']){
+  const h=towerFixture(),ns=h.namespace,trace=[],focus={tagName:'INPUT',type:'search',value:'输入中',selectionStart:1,selectionEnd:2,selectionDirection:'forward'};ns.App.current=page;h.document.activeElement=focus;
+  const show=ns.App.show;ns.App.show=p=>{trace.push(p);show(p);};
+  const p=h.proposal(),a=h.bridge.natureArm(h.c);assert.equal(p.kind,'purchase');assert.equal(a.ok,true);
+  const out=h.bridge.natureAct(p.intent,a.grant);assert.equal(out.called,false);assert.equal(out.retryable,true);assert.deepEqual(trace,[]);assert.deepEqual(h.calls,[]);assert.equal(h.get().tower.bp,100);assert.equal(h.document.activeElement,focus);assert.equal(focus.value,'输入中');
+ }
+});
+
+test('原生彩虹已调用后焦点被意外改变，原授权不可重复，保留实际已落盘消费',()=>{
+ const h=fixture(),ns=h.namespace,focus={tagName:'INPUT',type:'search',value:'小火龙',selectionStart:1,selectionEnd:2};ns.App.current='map';h.document.activeElement=focus;
+ const p=h.plan(),a=h.bridge.natureArm(h.cfg),use=h.g.useMystery;h.g.useMystery=uid=>{const result=use(uid);h.document.activeElement=null;return result;};
+ const r=h.bridge.natureAct(p.intent,a.grant);assert.equal(r.called,true);assert.equal(r.ok,false);assert.equal(h.disk().items[P.RAINBOW],29);
+ assert.equal(h.bridge.natureAct(p.intent,a.grant).called,false);assert.equal(h.calls.length,1);
+});

@@ -2,21 +2,21 @@
 const test=require('node:test'),A=require('node:assert/strict'),Native=require('../padding-speed-native.js'),Learning=require('../padding-speed-learning.js');
 const all=['atk','capture','evo','intro','reward','weather','glint','alive','banner','bg'];
 function fixture(){
- let now=10000,enabled=true,verified=true,ready=true,modal=false,lost=false,focused=true,page='adventure';
+ let now=10000,enabled=true,verified=true,ready=true,modal=false,lost=false,focused=true,activeElement=null,page='adventure';
  const before=Object.fromEntries(all.map(k=>[k,k!=='capture'&&k!=='bg'])),values={...before},writes=[],pages=[];
  const s={trainer:{id:42,since:1},wildN:100,lastTick:10000,adv:{chapter:3,node:0,runs:1,speed:4,paused:false,nodes:[{type:'wild'}],battle:null}};
  const perf={ANIM:[...all],get:k=>values[k],set(k,v){writes.push([k,v]);values[k]=v;},on:k=>values[k]};
  const ns={Perf:perf,App:{get current(){return page;},show(target){pages.push(target);page=target;}},Game:{S:s,saveFailed:false,inSandbox:()=>false,DEX:{10:{id:10}}},
   CONFIG:{SPEEDS:[1,4]},TabLock:{get lost(){return lost;},mine:()=>!lost}};
  const core=Native.create({getNamespace:()=>ns,context:()=>({save:s,adv:s.adv}),scopeOf:()=> '1:42|all',verify:()=>verified,
-  authorized:()=>enabled,manualVerified:()=>true,canShow:()=>true,sourceReady:()=>ready,hasModal:()=>modal,clock:()=>now,mono:()=>now,document:{hidden:false,hasFocus:()=>focused},listen:false});
+  authorized:()=>enabled,manualVerified:()=>true,canShow:()=>true,sourceReady:()=>ready,hasModal:()=>modal,clock:()=>now,mono:()=>now,document:{hidden:false,hasFocus:()=>focused,get activeElement(){return activeElement;}},listen:false});
  const fields=()=>({scope:'1:42|all',K:500,base:s.wildN,chapter:s.adv.chapter,runs:s.adv.runs,margin:60,allow:true,token:'fixture-token-001'});
  const handle=(command,extra={})=>core.handle({command:'paddingSpeed'+command,...fields(),...extra},{save:s,adv:s.adv});
  const advance=ms=>{now+=ms;};
  const begin=()=>{advance(5001);const p=handle('Prepare');A.equal(p.prepared,true);const g=handle('Begin',{before:p.before});A.equal(g.active,true);return g;};
  const tick=(ms,active=true)=>{advance(ms);s.lastTick+=ms;if(!active)s.adv.battle=null;return handle('Pulse');};
  const foe=(shiny=false)=>{s.wildN++;s.adv.battle={kind:'wild',wk:s.wildN-1,enemies:[{uid:'enemyA',id:10,hp:20,shiny}]};};
- return {core,s,ns,before,values,writes,pages,handle,advance,begin,tick,foe,get page(){return page;},setPage:v=>{page=v;},enabled:v=>{enabled=v;},verified:v=>{verified=v;},ready:v=>{ready=v;},modal:v=>{modal=v;},lost:v=>{lost=v;},focused:v=>{focused=v;}};
+ return {core,s,ns,before,values,writes,pages,handle,advance,begin,tick,foe,get page(){return page;},setPage:v=>{page=v;},enabled:v=>{enabled=v;},verified:v=>{verified=v;},ready:v=>{ready=v;},modal:v=>{modal=v;},lost:v=>{lost=v;},focused:v=>{focused=v;},focusField:v=>{activeElement=v;}};
 }
 test('默认关闭、未停手、未核实或近目标不申请原生速度学习和设置写入',()=>{
  const f=fixture();A.equal(f.handle('Prepare').prepared,undefined);f.advance(6000);f.enabled(false);
@@ -185,4 +185,12 @@ test('沿用原生非最高速度：准备与提交间换档不执行，运行�
  A.equal(f.s.adv.speed,1);f.s.adv.speed=4;A.equal(f.handle('Pulse').done,true);
  A.deepEqual(f.values,f.before);A.equal(f.s.adv.speed,4);
  A.equal(f.begin().active,true);A.equal(f.s.adv.speed,4);
+});
+
+test('速度学习：久置的输入框仍在编辑时不得切页或改偏好；退出编辑后自动恢复原授权',()=>{
+ const f=fixture(),field={tagName:'INPUT',type:'text',value:'皮卡丘',selectionStart:2,selectionEnd:2};
+ f.focusField(field);f.advance(10000);A.equal(f.handle('Prepare').prepared,undefined);A.deepEqual(f.writes,[]);
+ f.focusField(null);f.begin();f.focusField(field);f.advance(10000);f.handle('Pulse');
+ A.deepEqual(f.pages,[]);A.equal(field.value,'皮卡丘');A.equal(field.selectionStart,2);
+ f.focusField(null);f.handle('Pulse');A.deepEqual(f.pages,['map']);f.handle('Stop');A.deepEqual(f.values,f.before);
 });

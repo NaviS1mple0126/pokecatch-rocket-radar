@@ -102,7 +102,7 @@ test('原生不明确结果跨刷新层保护，核对前不可继续；已确�
 
 test('真实内容入口：养成基地糖果培养，选择精准UID，按确认目标喂食并停止',async()=>{
  const {boot}=require('./hud-selection-fixture.cjs'),native=fixture(),storageData={},storage={get:async k=>typeof k==='string'?{[k]:structuredClone(storageData[k])}:structuredClone(storageData),set:async m=>Object.assign(storageData,structuredClone(m))};
- const h=boot({clock:true,storage,setup(ctx){for(const method of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm'])ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];}});
+ const h=boot({clock:true,storage,setup(ctx){for(const method of ['liveScope','candyInventory','candyStatus','candyArm','candyAct','candyDisarm','candyUi'])ctx.PCG_NATIVE_NAVIGATION[method]=native.bridge[method];}});
  native.advance(h.ctx.Date.now()-native.native.Date.now());
  const el=k=>h.elements.get('pc-'+k),flush=()=>new Promise(r=>setImmediate(r)),step=async(ms=600)=>{h.advance(ms);native.advance(ms);h.tick();await flush();await flush();},fast=async()=>{h.advance(150);native.advance(150);h.pulse();await flush();await flush();};
  el('auto-track').onchange({target:{checked:false}});await step();el('launcher').onclick();el('tab-growth').onclick();el('growth-candy').onclick();await step();await step();
@@ -492,13 +492,14 @@ function maxRecipeFixture(delay=0,rosterSize=1,build='9cd34683c1',renamed=false)
   if(live.level===100)live.xp=0;h.s.items[key]--;if(delay)h.advance(delay);g.save();
   return {levels:live.level-from};
  };
- return h;
+ // 测试夹具实际初页是培育屋；独立记录页眉刷新，完整原生保存计数不变。
+ let headers=0;h.namespace.App.refreshHeader=()=>headers++;return {...h,headers:()=>headers};
 }
 test('Max式混合配方：当前版49颗（19经验+30神奇）只发一次真实MAIN请求，原生预检与提交各保存一次',async()=>{
  const h=maxRecipeFixture(2,1376),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
  assert.equal(q.use['exp-candy-s'],19);assert.equal(q.use['rare-candy'],30);assert.ok(await f.session.start(s,o,q.use));await f.step();
  assert.equal(h.calls.length,49);assert.equal(h.requests.filter(r=>r.command==='candyAct').length,1);assert.equal(f.session.state().phase,'done');
- assert.equal(h.g.getMon('y').level,100);assert.deepEqual(f.session.state().spent,q.use);assert.ok(h.calls.every(c=>c[1]==='y'));assert.equal(Object.values(f.memory)[0],null);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),1);assert.equal(h.saveControl.held(),false);
+ assert.equal(h.g.getMon('y').level,100);assert.deepEqual(f.session.state().spent,q.use);assert.ok(h.calls.every(c=>c[1]==='y'));assert.equal(Object.values(f.memory)[0],null);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),0);assert.equal(h.headers(),1);assert.equal(h.saveControl.held(),false);
 });
 test('Max式整配方180ms实耗上限: 正常有界让出，下一批继续，只记录真实混合前缀',async()=>{
  const h=maxRecipeFixture(5),s=h.read(),o=opts(100),q=P.plan(s,o),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,q.use));
@@ -526,7 +527,7 @@ test('真实内容入口：可信点击一次即喂完55→100的19经验+30神�
  el('candy-start').onpointerdown({button:0,isTrusted:true});await el('candy-start').onclick({isTrusted:true});
  assert.equal(n.g.getMon('y').level,100);assert.equal(n.calls.length,49);assert.equal(n.requests.filter(r=>r.command==='candyAct').length,1);
  assert.equal(n.s.adv.battle.kind,'wild');assert.match(el('candy-receipt').innerHTML,/经验糖 19 颗.*神奇糖果 30 颗/);
- assert.match(el('candy-member').innerHTML,/Lv.100 \/ 100/);assert.equal(el('candy-stock-summary').textContent,'经验糖 0 · 神奇 0');assert.equal(n.saveControl.refreshes(),1);assert.equal(n.saveControl.saves(),2);
+ assert.match(el('candy-member').innerHTML,/Lv.100 \/ 100/);assert.equal(el('candy-stock-summary').textContent,'经验糖 0 · 神奇 0');assert.equal(n.saveControl.refreshes(),0);assert.equal(n.headers(),1);assert.equal(n.saveControl.saves(),2);
  el('candy-next-mon').onclick();assert.equal(el('candy-stock-summary').textContent,'经验糖 0 · 神奇 0');assert.match(el('candy-list').innerHTML,/data-uid="y"[^>]* disabled.*Lv.100/);
 });
 
@@ -540,7 +541,7 @@ test('已有第三方保存hold时预检no-op，绝不解除他人hold、不喂�
 test('同一毫秒原生保存不能确证未持有，本次不碰hold且仅在下次安全核实后执行',async()=>{
  const h=maxRecipeFixture(),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));
  h.saveControl.setStamp(h.native.Date.now());await f.session.pulse();assert.equal(h.calls.length,0);assert.equal(h.saveControl.saves(),0);assert.equal(h.saveControl.held(),false);assert.equal(Object.values(f.memory)[0],null);
- await f.step(5);assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),1);assert.equal(f.session.state().phase,'done');
+ await f.step(5);assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.refreshes(),0);assert.equal(h.headers(),1);assert.equal(f.session.state().phase,'done');
 });
 test('批量原生useItem抛错、最终原生保存失败都必须finally解除自己的hold，持久待核实记录拒绝重试，不刷新未保存结果',async()=>{
  for(const mode of ['throw','saveFail']){
@@ -555,7 +556,7 @@ test('批量原生useItem抛错、最终原生保存失败都必须finally解除
 test('预检原生保存失败不获取hold、不消耗糖，原生刷新失败只提示已保存不重复喂糖',async()=>{
  for(const mode of ['preflightFail','refreshFail']){
   const h=maxRecipeFixture(),s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
-  if(mode==='preflightFail')h.saveControl.failOn(1);else h.namespace.App.refresh=()=>{throw Error('界面刷新异常');};
+  if(mode==='preflightFail')h.saveControl.failOn(1);else h.namespace.App.refreshHeader=()=>{throw Error('界面刷新异常');};
   assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(10);assert.equal(h.saveControl.held(),false);assert.equal(h.saveControl.saves(),mode==='preflightFail'?1:2);assert.equal(h.calls.length,mode==='preflightFail'?0:49);
   assert.equal(f.session.state().phase,mode==='preflightFail'?'stopped':'done');assert.equal(Object.values(f.memory)[0],null);
   if(mode==='refreshFail')assert.ok(f.status.some(s=>s.text.includes('游戏画面暂未刷新')));
@@ -659,7 +660,7 @@ test('已核实完整增长能力下，全新局部命名的原生批量钩子�
   const h=maxRecipeFixture(0,1,build,true);if(preheld)h.g.holdSave(true);
   const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);
   if(preheld){assert.equal(h.calls.length,0);assert.equal(h.saveControl.held(),true);assert.equal(h.saveControl.saves(),0);}
-  else {assert.equal(h.g.getMon('y').level,100);assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.held(),false);assert.equal(h.saveControl.refreshes(),1);assert.equal(f.session.state().phase,'done');}
+  else {assert.equal(h.g.getMon('y').level,100);assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);assert.equal(h.saveControl.held(),false);assert.equal(h.saveControl.refreshes(),0);assert.equal(h.headers(),1);assert.equal(f.session.state().phase,'done');}
  }
 });
 
@@ -747,4 +748,56 @@ test('糖果名单先检索、再库存；目标与用糖策略、用量、确�
  assert.ok(at('member')<at('target')&&at('target')<at('policy-open')&&at('policy-open')<at('budget')&&at('budget')<at('start')&&at('start')<at('breakdown'));
  assert.match(html,/id="pc-candy-breakdown"><summary>各规格用量与剩余 · 升阶材料/);
  assert.match(html,/id="pc-candy-settings-view" hidden/);
+});
+
+// 双世界外交互夹具：记录每次原生导航/重绘，模拟全屏重绘会清空玩家正在填写的搜索。
+test('地图、图鉴和培育屋：有焦点输入的原地整批喂糖不重绘、不切页，完整保存回执',async()=>{
+ for(const page of ['map','pokedex','pension']){
+  const h=maxRecipeFixture(),trace=[],focus={tagName:'INPUT',type:'search',value:'小火龙',selectionStart:1,selectionEnd:2,selectionDirection:'forward'};
+  h.namespace.App.current=page;h.document.activeElement=focus;h.document.hasFocus=()=>true;
+  h.namespace.App.show=p=>{trace.push(['show',p]);h.namespace.App.current=p;};
+  h.namespace.App.refresh=()=>{trace.push(['refresh',page]);focus.value='';h.document.activeElement=null;};
+  h.namespace.App.refreshHeader=()=>{trace.push(['header',page]);};
+  const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});
+  assert.equal(s.safe,true,s.reason);assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);
+  assert.equal(f.session.state().phase,'done');assert.equal(h.calls.length,49);assert.equal(h.saveControl.saves(),2);
+  assert.deepEqual(trace,[],page);assert.equal(h.document.activeElement,focus);assert.equal(focus.value,'小火龙');assert.equal(focus.selectionStart,1);assert.equal(focus.selectionEnd,2);assert.equal(h.namespace.App.current,page);
+ }
+});
+
+test('非编辑情形，地图/图鉴/培育屋只刷新页眉，不触碰玩家页面内容',async()=>{
+ for(const page of ['map','pokedex','pension']){
+  const h=maxRecipeFixture(),trace=[];h.namespace.App.current=page;
+  h.namespace.App.show=p=>{trace.push(['show',p]);h.namespace.App.current=p;};h.namespace.App.refresh=()=>trace.push(['refresh',page]);h.namespace.App.refreshHeader=()=>trace.push(['header',page]);
+  const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);
+  assert.equal(f.session.state().phase,'done');assert.deepEqual(trace,[['header',page]]);assert.equal(h.namespace.App.current,page);
+ }
+});
+
+test('普通队伍页无编辑时仍保留原生刷新，存档成功后才调用一次',async()=>{
+ const h=maxRecipeFixture(),trace=[];h.namespace.App.current='team';
+ const refresh=h.namespace.App.refresh;h.namespace.App.refresh=()=>{trace.push('refresh');assert.equal(h.saveControl.saves(),2);refresh();};
+ h.namespace.App.show=p=>{trace.push(p);h.namespace.App.current=p;};
+ const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);
+ assert.equal(f.session.state().phase,'done');assert.deepEqual(trace,['refresh']);assert.equal(h.saveControl.refreshes(),1);assert.equal(h.headers(),0);
+});
+
+test('原生喂糖中页面或输入改变，已核实前缀保留，剩余授权撤销而非回落详情',async()=>{
+ const h=maxRecipeFixture(),trace=[],focus={tagName:'INPUT',type:'search',value:'原文字',selectionStart:0,selectionEnd:1};h.namespace.App.current='map';h.document.activeElement=focus;
+ const use=h.g.useItem;h.g.useItem=(...args)=>{const r=use(...args);h.document.activeElement=null;focus.value='变更';return r;};
+ h.namespace.App.show=p=>{trace.push(p);h.namespace.App.current=p;};h.namespace.App.refresh=()=>trace.push('refresh');h.namespace.App.refreshHeader=()=>trace.push('header');
+ const s=h.read(),o=opts(100),f=sessionFixture(h,{}, {wholeRecipe:true,batchSize:16});assert.ok(await f.session.start(s,o,P.plan(s,o).use));await f.step(8);
+ assert.equal(f.session.state().phase,'paused');assert.equal(h.calls.length,1);assert.equal(P.totalUse(f.session.state().spent),1);assert.equal(h.saveControl.saves(),2);assert.deepEqual(trace,[]);
+ await f.step(8);assert.equal(h.calls.length,1);
+});
+
+test('冷缓存名单标记旧详情候选，所选 UID 原地能力恢复后无需切页或重选，只确认新完整报价',async()=>{
+ const h=fixture(),inventory=h.bridge.candyInventory,status=h.bridge.candyStatus;let ready=false,oldUiCalls=0;
+ h.bridge.candyInventory=x=>{const r=inventory(x);if(ready)return r;return {...r,readOnly:true,rows:r.rows.map(m=>({...m,rank:null,cap:null,eligible:false,readOnly:true,nativeUi:true}))};};
+ h.bridge.candyStatus=x=>ready?status(x):null;h.bridge.candyUi=()=>{oldUiCalls++;throw Error('已恢复原生直接用糖，不应借详情');};
+ const f=await uiFixture(h),{el}=f;f.pick('y');assert.match(el('candy-start').textContent,/核对原生最大配方/);
+ ready=true;await f.step();await f.step();assert.match(el('candy-budget').innerHTML,/Lv.10/);assert.match(el('candy-start').textContent,/确认培养至|确认只升到/);assert.equal(h.calls.length,0);assert.equal(oldUiCalls,0);
+ el('candy-target').value='11';el('candy-target').oninput?.();el('candy-target').onchange?.();
+ await el('candy-start').onclick({isTrusted:true});for(let i=0;i<15&&h.g.getMon('y').level<11;i++)await f.fast();
+ assert.equal(h.g.getMon('y').level,11);assert.equal(oldUiCalls,0);assert.ok(h.calls.length>0);
 });

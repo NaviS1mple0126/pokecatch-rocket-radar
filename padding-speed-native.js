@@ -11,7 +11,8 @@ const nat=x=>Number.isSafeInteger(x)&&x>=0;
 const special=x=>!x||['phenom','event','way','special','megaRaid','static','roam','roamer','league','leagueElite','zone','elite','tower','boss','raid','reward','spirit','chroma','nocatch'].some(k=>x[k]);
 function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null,authorized=()=>false,manualVerified=()=>false,sourceReady,hasModal,canShow=page=>Array.from(root.document?.querySelectorAll?.('#side [data-screen="'+page+'"]')||[]).some(el=>el.isConnected!==false&&!el.hidden&&!el.disabled&&!el.classList?.contains('locked')),clock=Date.now,mono=()=>root.performance.now(),document=root.document,listen=true}){
  let pending=null,session=null,terminal=null,activity=mono(),pointer=null,pointers=new Set(),setting=false,watchdog=null,gesture=null;
- const elapsed=()=>mono(),idle=()=>!pointers.size&&elapsed()-activity>=POLICY.idle;
+ const editing=()=>{const el=document?.activeElement;return !!(el&&(el.matches?.('input,textarea,select,[contenteditable="true"]')||el.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(el.tagName))&&!(el.tagName==='INPUT'&&['button','submit','reset','checkbox','radio'].includes(el.type)));};
+ const elapsed=()=>mono(),idle=()=>!pointers.size&&!editing()&&elapsed()-activity>=POLICY.idle;
  const ns=()=>getNamespace(),prefs=perf=>{
   try{const values=Object.fromEntries(keys.map(k=>[k,perf.get(k)]));return validPrefs(values)?values:null;}catch{return null;}
  };
@@ -36,6 +37,7 @@ function create({getNamespace,context,scopeOf,verify,verificationReason=()=>null
   // 可见窗口失焦不是后台：原生活动权和实际交互单独检查，不能把切到其他应用当作停止授权。
   if(document.hidden||document.prerendering)return '游戏标签页隐藏，回到可见页面后自动继续';
   if(hasModal())return '原生弹窗正在使用，暂停自动切页';
+  if(editing())return '输入框正在编辑，离开后再学习，不自动切页';
   if(a.paused||a.pending||a.reward||a.event||a.zone||a.league||a.tower)return '等待游戏恢复普通垫步或完成结算';
   if(!['adventure','map'].includes(nativePage()))return '保留当前页面，回到战斗或进度页后学习';
   if(!canShow('adventure')||!canShow('map'))return '原生战斗或进度入口暂不可用';

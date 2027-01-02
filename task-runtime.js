@@ -44,9 +44,9 @@
     doc.addEventListener?.('visibilitychange', () => {
       if (parked) return;
       if (doc.hidden) suspend(true);
-      else { checkRoad(); refresh(false); }
+      else { refresh(false); checkRoad(); }
     });
-    root.addEventListener?.('focus', () => { if (!parked && !doc.hidden) { try { refresh(false); } finally { checkRoad(); } } });
+    root.addEventListener?.('focus', () => { if (!parked && !doc.hidden) { refresh(false); checkRoad(); } });
     root.addEventListener?.('pagehide', () => {
       parked = true;
       suspend(false);

@@ -49,3 +49,11 @@ test('保持当前页：原生 MAX 的 MAIN 入口不得打开详情，授权在
  for(const k of ['begin','step','commit']){const r=a[k]({});assert.equal(r.called,false);assert.match(r.reason,/保持当前页面/);}
  assert.equal(opens,0);
 });
+
+test('玩家编辑输入框时，旧原生详情兜底不打开任何窗口',()=>{
+ const fs=require('node:fs'),vm=require('node:vm'),focus={tagName:'INPUT',type:'search',value:'小火龙',selectionStart:1,selectionEnd:2};let opens=0;
+ const ctx=vm.createContext({document:{activeElement:focus,addEventListener(){}},PCG_CANDY_PLANNER:P,PCG_PAGE_POLICY:{strict:()=>false}});
+ for(const file of ['native-execution-compat.js','candy-native-ui.js'])vm.runInContext(fs.readFileSync(require.resolve('../'+file),'utf8'),ctx);
+ const a=ctx.PCG_CANDY_NATIVE_UI.create({openDetail:()=>opens++});
+ const r=a.begin({});assert.equal(r.called,false);assert.match(r.reason,/正在输入/);assert.equal(opens,0);assert.equal(focus.value,'小火龙');
+});
