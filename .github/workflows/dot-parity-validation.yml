@@ -40,6 +40,7 @@ jobs:
           node scripts/package.cjs
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Prepare audited originals and official Chrome for Testing
+        id: prepare_fixtures
         run: |
           $ErrorActionPreference='Stop'
           $d=Join-Path $env:RUNNER_TEMP 'rocket-fixtures'
@@ -191,6 +192,7 @@ jobs:
           node scripts/verify-boss-target-world.cjs $g --cross --shiny --no-poll
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Chrome functional and visual acceptance
+        if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' }}
         run: |
           $env:PYTHONUTF8='1'
           $env:PYTHONIOENCODING='utf-8'
@@ -246,6 +248,7 @@ jobs:
           node scripts/browser-smoke.cjs --release-soak --soak-ms=1800000 "--soak-output=$o/soak.json"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
       - name: True hidden and real Chrome keepalive acceptance
+        if: ${{ !cancelled() && steps.prepare_fixtures.outcome == 'success' }}
         run: |
           $env:PYTHONUTF8='1'
           $env:PYTHONIOENCODING='utf-8'
