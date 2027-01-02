@@ -20,7 +20,7 @@
       record = value && Number.isSafeInteger(value.id) && Number.isSafeInteger(value.K) &&
         Number.isSafeInteger(value.base) && value.K >= value.base && [0, 1, 2].includes(value.tier) &&
         typeof value.scope === 'string' && Array.isArray(value.keys) && value.keys.every(key => root.PCG_BERRIES.catalog[key]) ?
-        { id: value.id, K: value.K, tier: value.tier, keys: [...value.keys], oneTimeFruit:value.oneTimeFruit===true, oneTimeTrack:value.oneTimeTrack===true,fixedTarget:value.fixedTarget===true,allowRandom:value.allowRandom===true,goal:goalOf(value.goal),count:Number.isSafeInteger(value.count)?Math.max(0,Math.min(goalOf(value.goal),value.count)):0,needsNext:value.needsNext===true,before:Array.isArray(value.before)&&value.before.length<=1000&&value.before.every(x=>typeof x==='string')?value.before:null, scope: value.scope, base: value.base, lastBase: Number.isSafeInteger(value.lastBase) ? value.lastBase : value.base, entered: value.entered === true, armed: value.armed === true, paused: typeof value.paused === 'string' ? value.paused : '' } : null;
+        { id: value.id, K: value.K, tier: value.tier, keys: [...value.keys], oneTimeFruit:value.oneTimeFruit===true,queueFruit:value.queueFruit===true,queueExact:value.queueExact===true, oneTimeTrack:value.oneTimeTrack===true,fixedTarget:value.fixedTarget===true,allowRandom:value.allowRandom===true,goal:goalOf(value.goal),count:Number.isSafeInteger(value.count)?Math.max(0,Math.min(goalOf(value.goal),value.count)):0,needsNext:value.queueExact!==true&&value.needsNext===true,before:Array.isArray(value.before)&&value.before.length<=1000&&value.before.every(x=>typeof x==='string')?value.before:null, scope: value.scope, base: value.base, lastBase: Number.isSafeInteger(value.lastBase) ? value.lastBase : value.base, entered: value.entered === true, armed: value.armed === true, paused: typeof value.paused === 'string' ? value.paused : '' } : null;
       plan = paddingTrack = null; installed = false; get('pc-reservation-actions').hidden = !record;
     }
     // 同一预约重新点选，本次仅放宽已显示的目标阶段概率，不清空基线、果授权或未知回执。
@@ -36,10 +36,10 @@
         !Number.isSafeInteger(p.id) || (proposal.base != null && base < proposal.base)) return false;
       const keys = [...(proposal.keys || [])],fixed=proposal.fixedTarget===true;
       const before=fixed?baseline(p.id,p.K,save):null;if(fixed&&!before)return false;
-      if (record && record.id === p.id && record.K === p.K && record.scope === scope && record.tier === (p.tier || 0) && JSON.stringify(record.keys) === JSON.stringify(keys)) { if(proposal.oneTimeFruit===true&&!record.oneTimeFruit){record.oneTimeFruit=true;remember();}if(proposal.oneTimeTrack===true&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}if(fixed&&!record.fixedTarget){record.fixedTarget=true;record.oneTimeTrack=true;record.before=before;record.goal=goalOf(proposal.goal);record.count=0;record.allowRandom=proposal.allowRandom===true;remember();}else acceptShownChance(p,fixed&&proposal.allowRandom===true);return true; }
+      if (record && record.id === p.id && record.K === p.K && record.scope === scope && record.tier === (p.tier || 0) && JSON.stringify(record.keys) === JSON.stringify(keys)) { if(proposal.queueExact===true&&!record.queueExact){record.queueExact=true;record.needsNext=false;remember();}if(proposal.queueFruit===true&&!record.queueFruit){record.queueFruit=true;remember();}if(proposal.oneTimeFruit===true&&!record.oneTimeFruit){record.oneTimeFruit=true;remember();}if(proposal.oneTimeTrack===true&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}if(fixed&&!record.fixedTarget){record.fixedTarget=true;record.oneTimeTrack=true;record.before=before;record.goal=goalOf(proposal.goal);record.count=0;record.allowRandom=proposal.allowRandom===true;remember();}else acceptShownChance(p,fixed&&proposal.allowRandom===true);return true; }
       // 更换目标不能借新预约覆盖仍待核实的旧进图凭证。
       if(record&&record.scope===scope&&(record.armed||record.entered))return false;
-      record = { id: p.id, K: p.K, tier: p.tier || 0, keys, oneTimeFruit:proposal.oneTimeFruit===true,queueFruit:proposal.queueFruit===true,oneTimeTrack:fixed||proposal.oneTimeTrack===true||record?.oneTimeTrack===true,fixedTarget:fixed,allowRandom:proposal.allowRandom===true,goal:goalOf(proposal.goal),count:0,needsNext:false,before, scope, base, lastBase: base };
+      record = { id: p.id, K: p.K, tier: p.tier || 0, keys, oneTimeFruit:proposal.oneTimeFruit===true,queueFruit:proposal.queueFruit===true,queueExact:proposal.queueExact===true,oneTimeTrack:fixed||proposal.oneTimeTrack===true||record?.oneTimeTrack===true,fixedTarget:fixed,allowRandom:proposal.allowRandom===true,goal:goalOf(proposal.goal),count:0,needsNext:false,before, scope, base, lastBase: base };
       plan = paddingTrack = null; installed = false; clearTrack(); remember(); if (show) view(record, base); return true;
     }
     function scoped(save) { return record && root.PCG_BERRIES.scope(save) === record.scope; }
@@ -129,6 +129,7 @@
         plan.state==='waiting' && /暂无法复现预约精灵|实际路线预计无法保持|当前只有随机阶段方案|当前实际果效尚不能确认目标形态/.test(plan.reason||'') && Number.isSafeInteger(base) && boundary>base && widest>0
         ? {id:record.id,K:record.K,scope:record.scope,tier:record.tier,safe:false,queueTarget:true,deferred:true,
            routeUnknown:true,natural:false,riskPaused:false,restarted:false,chId:null,contextKey:null,probability:0,routes:[],j:widest,entryK:boundary,entries:[boundary],entryPool:[boundary],lastBase:base} : null;
+      if(!installed&&plan.state==='waiting'&&!travel&&record.fixedTarget&&base<=record.K&&base>=boundary)plan={...plan,reason:(plan.reason||'当前条件待核对')+'；原K保留，继续野遇可能错过，请先停止增加野遇计数的操作'};
       if (!installed && ['waiting','ready'].includes(plan.state) && travel) {
         if (!paddingTrack) paddingTrack = travel;
         else { const origin = paddingTrack.origin; Object.assign(paddingTrack, travel, { origin }); }
@@ -141,7 +142,7 @@
       if (captureOutcome.state !== 'catch' || choose({ ...plan.row, captureOutcome }, record.K, plan.contextKey, record.tier, save, base, true, true) === false) return false;
       installed = true; paddingTrack = null; view(record, base); return true;
     }
-    function activateOrdinary(row, K, contextKey, tier, save, base, choose,single=false,fixedTarget=false,goal=1,allowRandom=false,previousTrack=null) {
+    function activateOrdinary(row, K, contextKey, tier, save, base, choose,single=false,fixedTarget=false,goal=1,allowRandom=false,previousTrack=null,queueExact=false) {
       // 明确重新选择同一目标，只解除已核实的未提交来源暂停；原地回档、
       // 账户变化、未知进图及已产生执行回执仍不得借重选绕过。
       const same=record&&record.id===row.id&&record.K===K&&record.tier===tier&&scoped(save),progress=root.PCG_ROAD_SHINY.wildBase(save);
@@ -166,15 +167,15 @@
           record = { ...record, base, lastBase: base, paused: '' };
           plan = paddingTrack = null; installed = false; clearTrack(); remember();
         }
-        if(single&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}acceptShownChance(row,fixedTarget&&allowRandom);view(record, base); return true;
+        if(queueExact&&!record.queueExact){record.queueExact=true;record.needsNext=false;remember();}if(single&&!record.oneTimeTrack){record.oneTimeTrack=true;remember();}acceptShownChance(row,fixedTarget&&allowRandom);view(record, base); return true;
       }
-      if (!select({ ...row, K, tier, oneTimeTrack:single, fixedTarget,goal,allowRandom }, save, base, false)) return false;
+      if (!select({ ...row, K, tier, oneTimeTrack:single, fixedTarget,goal,allowRandom,queueExact }, save, base, false)) return false;
       if (choose(row, K, contextKey, tier, save, base, true, true) === false) return false;
       if(sourceRetry){record.paused='';record.lastBase=base;remember();}
       installed = true; plan = { state: 'confirmed', confirmed: true, ready: false }; return true;
     }
     function awaitNext(){
-      if(!record?.fixedTarget)return false;
+      if(!record?.fixedTarget||record.queueExact)return false;
       record.needsNext=true;record.keys=[];record.oneTimeFruit=false;record.entered=record.armed=false;installed=false;plan=paddingTrack=null;
       clearTrack();remember();return true;
     }
@@ -211,11 +212,12 @@
         {plan=wait('holding','原闪点已过，等待实际入包记录核实，不重做本轮');return false;}
       const before={id:record.id,K:record.K,scope,uids:record.before};
       if(root.PCG_CAPTURE_OUTCOME.confirmed(before,root.PCG_BERRIES.scope(local)===scope?local:{},evidence))return settleCaptured(save,track);
+      if(record.queueExact){paused('队列原K已过且未核实入包，保留原预约，不追其他闪点');return false;}
       return awaitNext();
     }
     function advanceFixed(row,K,contextKey,tier,save,base,choose){
       const progress=root.PCG_ROAD_SHINY.wildBase(save);
-      if(!record?.fixedTarget||!record.needsNext||record.paused||record.entered||record.armed||!scoped(save)||!progress.ready||!progress.live||base!==progress.base||base<record.lastBase||
+      if(!record?.fixedTarget||record.queueExact||!record.needsNext||record.paused||record.entered||record.armed||!scoped(save)||!progress.ready||!progress.live||base!==progress.base||base<record.lastBase||
         row.id!==record.id||!Number.isSafeInteger(K)||K<=record.K||K<base||!canChange(save,base)||
         !record.allowRandom&&row.probability!==1||row.captureOutcome?.state!=='catch')return false;
       const before=baseline(record.id,K,save);if(!before)return false;

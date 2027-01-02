@@ -571,3 +571,21 @@ test('真实UI 普通刷新恢复已授权精确目标；停止保存并读回�
  const stopped=boot({storage});stopped.setSave(first.snapshot());await new Promise(setImmediate);stopped.tick();
  assert.equal(get(stopped,'auto-track').checked,false);assert.deepEqual(stopped.actions,[]);
 });
+
+test('队列精确K过期：回执确认未捕获时暂停保留，不转入固定形态下一K',()=>{
+ const h=reservationFixture(1);assert.ok(h.select());h.api.record.queueExact=true;
+ h.set({wildN:201});h.api.evaluate(h.current(),{},null);
+ assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),false);
+ assert.match(h.api.record.paused,/队列原K已过/);assert.equal(h.api.record.needsNext,false);
+ assert.equal(h.api.record.K,200);assert.equal(h.api.awaitNext(),false);
+ assert.equal(h.api.advanceFixed(route(h.id,300),300,'ctx',0,h.current(),201,()=>true),false);
+});
+
+test('刷新恢复队列逐项果预算与精确K意图，历史错误续追状态不得迁移到新K',()=>{
+ const h=reservationFixture(1);assert.ok(h.select());
+ h.api.restore({...plain(h.api.record),queueExact:true,queueFruit:true,needsNext:true});
+ assert.equal(h.api.record.queueExact,true);assert.equal(h.api.record.queueFruit,true);
+ assert.equal(h.api.record.needsNext,false);
+ h.set({wildN:201});h.api.evaluate(h.current(),{},null);assert.equal(h.api.advanceExpiredUninstalled(h.current(),null),false);
+ assert.match(h.api.record.paused,/队列原K已过/);assert.equal(h.api.record.K,200);
+});

@@ -58,13 +58,13 @@
     }
     return null;
   }
-  const knownId=id=>Number.isSafeInteger(id)&&id>0&&!!root.PC_DATA?.[id]&&root.PCG_ENCOUNTERS.hasRoadSource(id);
+  const knownId=(id,scope)=>Number.isSafeInteger(id)&&id>0&&!!root.PC_DATA?.[id]&&(root.PCG_ENCOUNTERS.hasRoadSource(id)||!!root.PCG_WISHLIST?.roadSource?.(id,scope));
   const nameOf=id=>root.PC_DATA?.[id]?.n||'#'+id;
   const normalize=s=>String(s||'').normalize('NFKC').trim().toLowerCase();
   const escape=s=>String(s||'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  function suggestions(text,limit=12) {
+  function suggestions(text,limit=12,scope) {
     const q=normalize(text).replace(/^#/,'');if(!q)return [];
-    return Object.keys(root.PC_DATA||{}).map(Number).filter(knownId).map(id=>({id,name:nameOf(id)}))
+    return Object.keys(root.PC_DATA||{}).map(Number).filter(id=>knownId(id,scope)).map(id=>({id,name:nameOf(id),nativeOnly:!root.PCG_ENCOUNTERS.hasRoadSource(id)}))
       .filter(r=>normalize(r.name).includes(q)||String(r.id).startsWith(q))
       .sort((a,b)=>Number(normalize(b.name)===q||String(b.id)===q)-Number(normalize(a.name)===q||String(a.id)===q)||
         Number(normalize(b.name).startsWith(q))-Number(normalize(a.name).startsWith(q))||a.id-b.id).slice(0,limit);
@@ -197,7 +197,7 @@
     let currentScope='',signature='',busy=false;
     const fill=(el,text)=>{if(el.textContent!==text)el.textContent=text;},readScope=()=>W.scope(read());
     function option(value,name){const el=doc.createElement('option');el.value=String(value);el.textContent=name;return el;}
-    function suggestionsNow(){const rows=suggestions(query.value,12),previous=choices.value;choices.replaceChildren(...(rows.length?rows.map(x=>option(x.id,x.name+' #'+x.id)):[option('','输入精灵名或编号')]));
+    function suggestionsNow(){if(query.value.trim())W.roadCatalog?.(read(),[],true);const rows=suggestions(query.value,12,currentScope),previous=choices.value;choices.replaceChildren(...(rows.length?rows.map(x=>option(x.id,x.name+' #'+x.id+(x.nativeOnly?' · 特殊来源待核实':''))):[option('','输入精灵名或编号')]));
       if(rows.some(x=>String(x.id)===previous))choices.value=previous;
       mon.disabled=fam.disabled=busy||!rows.length||!currentScope;}
     query.oninput=suggestionsNow;
@@ -206,7 +206,7 @@
       catch{reason='愿望清单未保存，请稍后重试。';}
       finally{busy=false;signature='';render(read());if(reason&&scope===currentScope)fill(note,reason);}}
     function add(mode){const id=Number(choices.value),s=read(),rootId=mode==='fam'?W.familyRoot(s,id):id;
-      if(!knownId(id)||!Number.isSafeInteger(rootId)||rootId<=0)return;
+      if(!knownId(id,W.scope(s))||!Number.isSafeInteger(rootId)||rootId<=0)return;
       void edit(scope=>W.add('road',scope,{mode,id:rootId,name:nameOf(rootId)}));}
     mon.onclick=()=>add('mon');fam.onclick=()=>add('fam');
     const rule=get('pc-road-wish-rule'),addRule=get('pc-road-wish-rule-add');
@@ -277,7 +277,7 @@
       root.PCG_ROAD_VIEW?.onFindReturn?.(clearQuery);
       const input=get('pc-road-search');
       function submit(){
-        const value=input.value.trim(),choices=suggestions(value);
+        const value=input.value.trim(),choices=suggestions(value,12,scope());
         const normalized=normalize(value).replace(/^#/,'');
         const matches=choices.filter(r=>normalize(r.name)===normalized||String(r.id)===normalized);
         const chosen=matches.length===1?matches[0]:choices.length===1&&!/^#?\d+$/.test(normalize(value))?choices[0]:null;
@@ -313,10 +313,10 @@
     }
     function showLocal(text,scope){
       const box=get('pc-road-suggestions');if(!box)return;
-      const rows=normalize(text)?suggestions(text):[];
+      if(normalize(text)){const save=root.PCG_NATIVE_NAVIGATION?.read?.()||root.PCG_SAVE?.read?.();if(root.PCG_WISHLIST?.scope?.(save)===scope)root.PCG_WISHLIST.roadCatalog?.(save,[],true);}const rows=normalize(text)?suggestions(text,12,scope):[];
       box.hidden=!rows.length;patch(box,rows.map(r=>'<button type="button" data-road-query="'+r.id+'">'+
-        (root.PCG_MON_VISUALS?.thumb?.(r.id,true,true)||'')+'<span>'+escape(r.name)+'</span><small>查闪点 ›</small></button>').join(''));
-      box.onclick=e=>{const id=Number(e.target?.closest?.('[data-road-query]')?.dataset?.roadQuery);if(knownId(id)&&scope)selectExact(id,scope);};
+        (root.PCG_MON_VISUALS?.thumb?.(r.id,true,true)||'')+'<span>'+escape(r.name)+'</span><small>'+(r.nativeOnly?'特殊来源待核实':'查闪点 ›')+'</small></button>').join(''));
+      box.onclick=e=>{const id=Number(e.target?.closest?.('[data-road-query]')?.dataset?.roadQuery);if(knownId(id,scope)&&scope)selectExact(id,scope);};
     }
     function renderSuggestions(){showLocal(queryText,queryScope);renderRecent();}
     function renderRecent(){
@@ -329,11 +329,11 @@
       if(box.innerHTML!==html)box.innerHTML=html;
       box.onclick=e=>{
         const id=Number(e.target?.closest?.('[data-road-recent]')?.dataset?.roadRecent);
-        if(knownId(id)&&queryScope)selectExact(id,queryScope);
+        if(knownId(id,queryScope)&&queryScope)selectExact(id,queryScope);
       };
     }
     function selectExact(id,scope,extra={}){
-      if(!knownId(id)||!scope)return false;recentOpen=false;recent=[id,...recent.filter(x=>x!==id)].slice(0,8);queryText=nameOf(id);queryScope=scope;
+      if(!knownId(id,scope)||!scope)return false;recentOpen=false;recent=[id,...recent.filter(x=>x!==id)].slice(0,8);queryText=nameOf(id);queryScope=scope;
       const input=get('pc-road-search');if(input)input.value=queryText;const box=get('pc-road-suggestions');if(box)box.hidden=true;
       setMode('home');root.PCG_ROAD_VIEW?.show('home');root.PCG_ROAD_VIEW?.beginFind?.(false);const body=get('pc-body');if(body)body.scrollTop=0;remember();return startLookup({...extra,scope,id,name:queryText,ids:[id],exact:true,existingAutomation:running()});
     }
@@ -343,7 +343,7 @@
         exactRow(r,base,false)).slice(0,2);
       box.hidden=!!lookup||!rows.length;patch(box,rows.map(r=>'<button type="button" data-road-query="'+r.id+'">'+
         (root.PCG_MON_VISUALS?.thumb?.(r.id,true,true)||'')+'<span>'+escape(nameOf(r.id))+'</span><small>查看方案</small></button>').join(''));
-      box.onclick=e=>{const id=Number(e.target?.closest?.('[data-road-query]')?.dataset?.roadQuery);if(knownId(id)&&scope)selectExact(id,scope);};
+      box.onclick=e=>{const id=Number(e.target?.closest?.('[data-road-query]')?.dataset?.roadQuery);if(knownId(id,scope)&&scope)selectExact(id,scope);};
     }
     // 推荐只引用本轮已核对的可达行；展示和展开详情不进入任务执行器。
     function showPick({row,base,k,scope,chapter,enabled,start}){
@@ -359,7 +359,7 @@
     function localInput(text,scope){queryText=String(text||'');queryScope=scope||'';if(queryText.trim()&&get('pc-road-pick'))get('pc-road-pick').hidden=true;if(lookup?.exact&&normalize(queryText)!==normalize(lookup.name)){lookup=null;browseRequest='';browseMessage='';const out=get('pc-road-target-results');if(out){out.hidden=true;out.innerHTML='';out.formGroupsMarkup=null;exactControls(0);}const status=get('pc-road-query-status');if(status)status.textContent='';}renderSuggestions();}
     function startLookup(query){
       if(!query?.scope||!Array.isArray(query.ids)||!query.ids.length||query.ids.some(id=>!Number.isSafeInteger(id)))return false;
-      const ids=query.ids.filter(knownId);if(!ids.length||query.exact&&!knownId(query.id))return false;
+      const ids=query.ids.filter(id=>knownId(id,query.scope));if(!ids.length||query.exact&&!knownId(query.id,query.scope))return false;
       lookup={...query,ids:new Set(query.exact?[query.id]:ids),at:null,k:null,base:null,followNearest:true,running:query.exact===true}; browseRequest='lookup';browseMessage='';changed();return true;
     }
     function continueExact(token){
@@ -669,7 +669,7 @@
       failure={K,reason,delay,retryAt:clock()+delay};return waitFor(K,reason);
     }
     return ({record,scope,base,scan,odds,contextKey,routeFor,enrich})=>{
-      if(!record?.fixedTarget||record.scope!==scope||!knownId(record.id)||!record.needsNext||
+      if(!record?.fixedTarget||record.scope!==scope||!knownId(record.id,scope)||!record.needsNext||
         record.paused||record.armed||record.entered||!Number.isSafeInteger(base)||base<record.lastBase)return null;
       const nextKey=JSON.stringify([scope,record.id,record.K,record.allowRandom,contextKey]);
       if(nextKey!==key||owner!==record){key=nextKey;owner=record;cursor=record.K;failure=null;}

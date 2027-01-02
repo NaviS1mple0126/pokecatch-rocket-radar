@@ -126,6 +126,70 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           node scripts/verify-boss-target-mega.cjs $g
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-daily.cjs $g --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-daily.cjs $g --pity --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-daily.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --shiny --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --shiny
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --shiny --weak
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --forecast
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --shiny --forecast
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-keep-native.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-phenomenon-native.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-phenomenon-grass-pier-native.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-phenomenon-grass-pier-native.cjs $g --route1
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-road-league-shelter-native.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-nursery-auto-parent.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-roam-target.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-roam-target.cjs $g --master
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-roam-target.cjs $g --stale
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-roam-target.cjs $g --elite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --roam-elite --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --roam-elite
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-park.cjs $g
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-park.cjs $g --adventure
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-park.cjs $g --roamer
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-park.cjs $g --no-safe
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --cross --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --elite --cross --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-auto.cjs $g --elite --cross-locked --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-mega.cjs $g --cross --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-mega.cjs $g --cross --shiny --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --cross --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node scripts/verify-boss-target-world.cjs $g --cross --shiny --no-poll
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Chrome functional and visual acceptance
         run: |
           $env:PYTHONUTF8='1'
@@ -136,6 +200,8 @@ jobs:
           $b=$env:ROCKET_BASELINE
           $o=Join-Path $env:GITHUB_WORKSPACE 'validation-evidence'
           New-Item -ItemType Directory -Path $o -Force | Out-Null
+          python -X utf8 scripts/verify-keep-chrome.py $c
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           python -X utf8 scripts/verify-compat-source-chrome.py $c $g
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           python -X utf8 scripts/verify-road-speed-ui.py $c
@@ -179,6 +245,13 @@ jobs:
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
           node scripts/browser-smoke.cjs --release-soak --soak-ms=1800000 "--soak-output=$o/soak.json"
           if($LASTEXITCODE -ne 0){exit $LASTEXITCODE}
+      - name: True hidden and real Chrome keepalive acceptance
+        run: |
+          $env:PYTHONUTF8='1'
+          $env:PYTHONIOENCODING='utf-8'
+          $o=Join-Path $env:GITHUB_WORKSPACE 'validation-evidence'
+          python -X utf8 scripts/verify-keep-browser-state.py --chrome $env:PCG_BROWSER_EXE --headed --require-hidden --audio-seconds 30 --wall-reconnect --bfcache | Tee-Object "$o/keep-browser-state.jsonl"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Preserve isolated synthetic evidence
         if: always()
         uses: actions/upload-artifact@v4

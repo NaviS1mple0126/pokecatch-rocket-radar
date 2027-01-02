@@ -6,7 +6,7 @@
   const R=root.PCG_NURSERY_RESUME || (typeof require==='function'?require('./nursery-resume.js'):null);
   const validUid=u=>typeof u==='string'&&u.length>0&&u.length<=128;
   const validQueue=q=>Array.isArray(q)&&q.length<=128&&q.every(x=>validUid(x?.uid)&&Number.isSafeInteger(x.target)&&x.target>=1&&x.target<=100)&&new Set(q.map(x=>x.uid)).size===q.length;
-  function create({doc=root.document,read,guard,lock,unlock,arm,disarm,returnResident,addResident,eggAction,feedAction,dismissResult,journal,coordinate=null,clock=Date.now,status=()=>{}}){
+  function create({doc=root.document,read,guard,lock,unlock,arm,disarm,returnResident,addResident,eggAction,feedAction,dismissResult,journal,coordinate=null,parentPairChange=null,clock=Date.now,status=()=>{}}){
     const retired=new Set(),rejects=new Map(),RETRY_MS=1500,MAX_REJECTS=3,LONG_RETRY_MS=15000;let retryAt=0,renewing=false,policyRequest=null,applyingPolicy=null,policyRetry=0,supportReason='辅助自动轮换未开启';
     let cfg={enabled:false,collectEggs:false,scope:null,queue:[],parents:[],mode:'train',feed:F.normalize()},phase='off',pending=null,lastUser=clock(),held=false,grant=null,session=null,closed=false;
     function notice(text){status({phase,text});}
@@ -115,7 +115,7 @@
       phase='off';release();notice('托管已暂停');return saved;
     }
     function snapshot(ownLock=false){
-      const s=read([...new Set([...(pending?.stage==='sent'&&pending.intent.kind==='supportAuto'?[pending.intent.uid,pending.intent.replacement].filter(Boolean):[]),...cfg.queue.map(q=>q.uid),...cfg.parents.map(q=>q.uid)])].slice(0,128),cfg.collectEggs===true||cfg.feed?.breeding?.spiky?.enabled===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||!!cfg.feed.breeding||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock,held);
+      const s=read([...new Set([...(pending?.stage==='sent'&&['supportAuto','supportLoanReturn'].includes(pending.intent.kind)?[pending.intent.uid,pending.intent.replacement].filter(Boolean):[]),...cfg.queue.map(q=>q.uid),...cfg.parents.map(q=>q.uid)])].slice(0,128),cfg.collectEggs===true||cfg.feed?.breeding?.spiky?.enabled===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||!!cfg.feed.breeding||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock,held);
       return {...s,operationIdle:g?.operationIdle===true,trackingIdle:g?.trackingIdle===true,offlineIdle:g?.offlineIdle===true,userIdle:clock()-lastUser>=1000};
     }
     const freshView=(s,at=clock())=>Number.isSafeInteger(s?.observedAt)&&s.observedAt>=0&&s.observedAt<=at&&at-s.observedAt<=1500;
@@ -131,7 +131,7 @@
     function rejectBeforeCall(p,reply){
       const reason=typeof reply?.reason==='string'?reply.reason.slice(0,120):'原生条件变化';
       const retryable=reply?.available===true&&reply.called===false&&reply.retryable===true&&reply.ok!==true&&
-        ['resolve','collect','remove','add','feed','supportAuto'].includes(p.intent.kind);
+        ['resolve','collect','remove','add','feed','supportAuto','parentSwap','supportLoanReturn'].includes(p.intent.kind);
       if(!retryable)return settle(p,true,()=>stop(reason+'，本次明确未执行；可重新开始托管'));
       const key=JSON.stringify([p.intent.scope,p.intent.kind,p.intent.uid]),count=Math.min(MAX_REJECTS,(rejects.get(key)||0)+1);
       rejects.set(key,count);
@@ -267,7 +267,7 @@
         p.stage='sent';const reply=addResident(intent,grant.id);
           if(reply?.called===false)return rejectBeforeCall(p,reply);
         if(reply?.called!==true||reply.ok!==true||reply.uid!==intent.uid)return stop('原生入驻未确认，禁止重试');
-        notice(intent.kind==='supportAuto'?'正在核实辅助自动换位':'正在核实入驻');
+        notice(intent.kind==='supportAuto'?'正在核实辅助自动换位':intent.kind==='supportLoanReturn'?'正在核实空辅助位归还':intent.kind==='parentSwap'?'正在核实亲代原槽交换':'正在核实入驻');
       }catch{return stop('原生操作结果待核实，停止托管');}
     }
     function pulse(){
@@ -299,7 +299,7 @@
           return settle(p,p.cancel||result.pause,()=>{
             if(kind==='remove'&&p.intent.reason==='retire')retired.add(p.intent.uid);
             if(p.cancel||result.pause){phase='paused';cfg={...cfg,enabled:false,collectEggs:false};revoke();persistPause();notice('已完成本次操作，待重新启用');}
-            else if(kind==='supportAuto'){supportReason='已核实辅助自动换位';notice(supportReason);}
+            else if(kind==='supportAuto'||kind==='supportLoanReturn'){supportReason=kind==='supportLoanReturn'?'已核实空辅助位恢复':'已核实辅助自动换位';notice(supportReason);}else if(kind==='parentSwap')notice('已核实亲代原槽交换');
             else notice(kind==='remove'?'已核实原生取回':kind==='add'?'已核实原生入驻':kind==='resolve'?'已核实就绪蛋的实际结果':kind==='feed'?(p.intent.berry===F.BELUE?'已核实靛莓果消耗和预存':'已核实催蛋消耗与进度'):'已核实孵化，继续检查其它就绪蛋');
           });
         }
@@ -320,7 +320,7 @@
       if(grant.readOnly){if(initial.executionReady===true)return renew();notice('等待本轮培育操作凭证');return;}
       const idleReason=C.passiveReason(cfg,initial);if(idleReason){notice(idleReason);return;}
       if((!safeView(initial,C.eggKind(cfg,initial),checkedAt)&&!safeView(initial,null,checkedAt))||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
-      const proposal=C.plan(cfg,initial,checkedAt);if(cfg.feed.supportAuto?.enabled===true&&initial.supportAuto?.reason)supportReason=initial.supportAuto.reason;
+      const proposal=C.plan(cfg,initial,checkedAt);if(proposal.kind==='wait'&&proposal.parentPair){parentPairChange?.(proposal.parentPair,initial);notice(proposal.reason);return;}if(cfg.feed.supportAuto?.enabled===true&&initial.supportAuto?.reason)supportReason=initial.supportAuto.reason;
       if(proposal.kind==='stop')return stop(proposal.reason);if(proposal.kind==='wait')return notice(proposal.reason);
       stage(proposal,initial);
     }

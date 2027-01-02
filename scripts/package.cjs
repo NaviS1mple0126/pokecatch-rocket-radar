@@ -13,7 +13,7 @@ function files() {
     'berry-ui.js', 'berry.css', 'catch-data.js',
     'content.js', 'title-continue.js', 'capture-outcome.js', 'tracking-pace.js', 'padding-strategy.js', 'padding-ui.js', 'padding-speed-learning.js', 'tracking-padding.js', 'data.js', 'encounter-data.js',
     'encounters.js', 'folder-update.js', 'form-display.js',
-    'habitats.js', 'task-runtime.js', 'hud-shell.js', 'hud-ui.js',
+    'habitats.js', 'task-runtime.js', 'keep-alive.js', 'keep-alive-native.js', 'hud-shell.js', 'hud-ui.js',
     'hud.css', 'dashboard.css', 'icons/rocket-128.png', 'icons/rocket-16.png',
     'icons/rocket-32.png', 'icons/rocket-48.png', 'install-auto-update.cmd',
     'installer.css', 'installer.html', 'installer.js',

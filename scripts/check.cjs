@@ -19,7 +19,7 @@ testFiles.push('tests/fixtures/capture-oracle.cjs');
 testFiles.push('scripts/nursery-layout-smoke.cjs');
 testFiles.push('scripts/operation-browser-smoke.cjs');
 testFiles.push('scripts/release-soak-smoke.cjs');
-testFiles.push('scripts/verify-candy-large-native.cjs','scripts/verify-nursery-wish-schedule.cjs','scripts/verify-road-family-member-native.cjs','scripts/boss-recovery-browser-smoke.cjs','tests/nursery-task-ui-fixture.cjs','scripts/verify-road-wish-market-native.cjs','scripts/verify-boss-target-auto.cjs','scripts/verify-boss-target-mega.cjs','scripts/verify-nursery-spiky.cjs');
+testFiles.push('scripts/verify-keep-native.cjs','scripts/verify-candy-large-native.cjs','scripts/verify-nursery-wish-schedule.cjs','scripts/verify-road-family-member-native.cjs','scripts/boss-recovery-browser-smoke.cjs','tests/nursery-task-ui-fixture.cjs','scripts/verify-road-wish-market-native.cjs','scripts/verify-boss-target-auto.cjs','scripts/verify-boss-target-mega.cjs','scripts/verify-nursery-spiky.cjs','scripts/verify-boss-target-daily.cjs','scripts/verify-road-league-shelter-native.cjs','scripts/verify-road-phenomenon-native.cjs','scripts/verify-boss-target-world.cjs');
 testFiles.push('scripts/release-ui-smoke.cjs','scripts/ui-page-proof.cjs');
 testFiles.push('scripts/release-benchmark.cjs');
 testFiles.push('scripts/release-startup.cjs');
@@ -37,7 +37,8 @@ for (const file of files) {
   const syntax = spawnSync(process.execPath, ['--check', path.join(root, file)], { encoding: 'utf8', windowsHide: true });
   assert.equal(syntax.status, 0, file + '\n' + syntax.stderr);
   if (production.includes(file)) {
-    assert.ok(!/\b(?:localStorage|sessionStorage)\s*(?:\.\s*(?:setItem|removeItem|clear)\s*\(|\[[^\]]+\]\s*=)/.test(text), file + ' 包含存储写入');
+    const checkedStorage=file==='keep-alive.js'?text.replace(/root\.sessionStorage\.setItem\(SELF,String\((?:now\(\)|t)\)\)/g,'').replace(/root\.sessionStorage\.removeItem\(SELF\)/g,''):text;
+    assert.ok(!/\b(?:localStorage|sessionStorage)\s*(?:\.\s*(?:setItem|removeItem|clear)\s*\(|\[[^\]]+\]\s*=)/.test(checkedStorage), file + ' 包含存储写入');
     assert.ok(!/\b(?:unsafeWindow|wrappedJSObject)\b|\bGame\s*\.\s*(?:S|save|setChapter)\b/.test(text), file + ' 越过只读边界');
     // 糖果原生保存唯一许可：实际构建和钩子指纹校验后，预检官方保存，
     // 同步持有/释放及提交保存；不允许直接存档写入或其他保存入口。

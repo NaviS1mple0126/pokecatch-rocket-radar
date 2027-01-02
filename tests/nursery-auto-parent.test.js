@@ -1,0 +1,22 @@
+const test=require('node:test'),assert=require('node:assert/strict'),C=require('../nursery-cycle.js'),R=require('../nursery-resume.js'),F=require('../nursery-feed.js');
+const scope='account',mon=(uid,id,extra={})=>({uid,id,level:100,ditto:false,singleGroup:null,groupKnown:true,eligible:true,canAdd:true,...extra});
+const h=mon('home',4),q=mon('borrow',7),d=mon('ditto',132,{ditto:true}),x=mon('keep',137);
+const parents=[{uid:'ditto',manualDitto:true},{uid:'home'},{uid:'borrow'}],goals=[{id:7,quantity:2,parents:['borrow'],allowNormal:false},{id:4,quantity:2,parents:['home'],allowNormal:true}];
+const cfg={enabled:true,scope,queue:[],parents,mode:'breed',collectEggs:false,feed:F.normalize({breeding:{trainingParents:false,targets:goals,autoParents:true}})};
+const op=(m,selected,shiny)=>({uid:m.uid,eggId:m.id,conditional:!selected,selectedNow:selected,deterministic:true,shiny,withBerry:shiny,eventTwin:false,eventShinyCount:Number(shiny),capacity:{known:true,remaining:2,familyKey:String(m.id)}});
+const progress=goals.map(t=>({id:t.id,obtained:0,reserved:0,remaining:2,maxQuantity:2,unknown:false,mismatch:false}));
+const b={known:true,modernForecast:true,actualParentKnown:true,actualParentUid:'home',eggIndex:13,eggs:[],boostQueued:0,berryStock:4,opportunities:[op(h,true,false),op(q,false,true)],progress};
+const s={scope,observedAt:1000,online:true,foreground:true,activeTab:true,sourceReady:true,nativeActionIdle:true,clockSure:true,operationIdle:true,trackingIdle:true,offlineIdle:true,settlementIdle:true,modalIdle:true,userIdle:true,snapshotComplete:true,cap:4,residents:[x,h],candidates:[q],eggs:[],hatched:3,pcSpaceKnown:true,pcFree:1,collectOnly:true,guestReady:true,supportSlots:2,supportUids:['ditto'],supportGroups:[d],layerUids:['home'],eggCap:4,eggWindowMs:90001,switchSafe:true,breeding:b};
+test('自动亲代先形成持久原槽提案，未选自动模式不扩展既有功能，原生互换必须由已保存配置产生',async()=>{
+ const initial=C.plan(cfg,s,1000);assert.equal(initial.kind,'wait');assert.deepEqual(initial.parentPair,{enabled:true,auto:true,home:'home',borrow:'borrow',k:13,homeIndex:1,phase:'planned'});
+ const mem={},storage={get:async k=>structuredClone({[k]:mem[k]}),set:async values=>Object.assign(mem,structuredClone(values))};let id=0;const journal=R.create(storage,k=>'r.'+k,()=>String(++id));
+ const granted=await journal.enable(scope,[],false,parents,'breed',cfg.feed),feed=F.normalize({...cfg.feed,breeding:{...cfg.feed.breeding,temporaryParents:initial.parentPair}}),active={...cfg,feed};
+ const intent=C.plan(active,s,1000);assert.equal(intent.kind,'parentSwap');assert.equal(intent.replacement,'home');assert.equal(intent.uid,'borrow');
+ await assert.rejects(journal.prepare(scope,granted.session,intent,s));await journal.pause(scope,granted.session);
+ const rec=await journal.enable(scope,[],false,parents,'breed',feed),pending=await journal.prepare(scope,rec.session,intent,s);
+ assert.equal(pending.intent.replacement,'home');await assert.rejects(journal.enable(scope,[],false,parents,'breed',feed));
+ const after={...s,observedAt:1001,residents:[x,q],candidates:[h],layerUids:['borrow']};
+ assert.equal(C.verify(intent,s,after,1001).kind,'verified');
+ assert.notEqual(C.verify(intent,s,{...after,residents:[q,x]},1001).kind,'verified');
+ await journal.settle(scope,rec.session,pending.id,false);assert.equal((await journal.read(scope)).pending,null);
+});

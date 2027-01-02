@@ -19,7 +19,7 @@
   document.body.appendChild(host);
   const $ = (id) => document.getElementById(id);
   const shell = window.PCG_HUD_SHELL.bind(host);
-  window.PCG_UPDATE_UI.bind(host,{openPanel:()=>shell.toggle(true)}); const riskAccepted=()=>window.PCG_UPDATE_UI?.riskAccepted?.()!==false;
+  window.PCG_UPDATE_UI.bind(host,{openPanel:()=>shell.toggle(true)}); const riskAccepted=()=>window.PCG_UPDATE_UI?.riskAccepted?.()!==false&&window.PCG_KEEP_ALIVE?.taskAllowed?.()!==false;
   let autoTrack = !$('pc-road-browse-search') && UI.defaults.autoTrack, roadMode=autoTrack?'automatic':'idle';
   let candidateScope = UI.defaults.candidateScope,wishFallback='new';
   let candidateName = '', candidateTier = 'all',autoName='',autoTier='all';
@@ -84,6 +84,7 @@
     if (!reservation.active) return;
     const plan = reservation.evaluate(save, reservationOptions(), track);
     if(autoTrack&&!offlineHold&&!actions.busy&&!runner?.busy&&!runner?.critical&&!padding?.busy&&!padding?.returner.active&&reservation.advanceExpiredUninstalled(save,track))return;
+    if(reservation.record?.queueExact&&roadQueueRunning&&(reservation.record.paused||reservation.plan?.state==='holding'&&reservation.plan.reason?.startsWith('原闪点已过'))){roadQueueRunning=false;roadQueueNotice=reservation.record.paused||reservation.plan.reason;autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();roadPrefs.remember();return;}
     if (plan?.confirmed && !reservation.installed && autoTrack && !offlineHold && reservation.activate(save, plan.base, chooseTarget))
       fruitNotice('果效及路线已复核，已切换追踪' + track.name);
   }
@@ -238,6 +239,7 @@
   const tradeNoticePage=window.PCG_TRADE_PAGE?.create(); let tradeNoticeActive=false;
   function pulseTradeNotice(){const active=!!document.querySelector?.('#screen-trade.active');if(active||tradeNoticeActive){const snap=window.PCG_NATIVE_NAVIGATION?.tradeNotice?.();tradeNoticePage?.update(active?snap:null);}tradeNoticeActive=active;}
   function nurseryTrackReason() {
+    if(window.PCG_KEEP_ALIVE?.taskAllowed?.()===false)return '刷新后的任务已暂停，请在通用设置恢复本页任务';
     if (!riskAccepted()) return '请先确认版本使用风险'; if (!roadPrefs.ready) return roadPrefs.issue||'正在核实路闪账号设置';
     if (runner?.critical || runner?.busy || padding?.busy || padding?.returner.active) return '路闪正在准备进图或垫步交接';
     if (!autoTrack) return '';
@@ -345,7 +347,7 @@
       details: $('pc-show-details').checked, padding: paddingUI.settings(), browse: roadBrowser.snapshot,recentSearches:roadBrowser.recent,savedSearch:roadBrowser.savedQuery,reservation: reservation.record, cancelFollowVisible }),
     apply: value => {
       roadQueue=window.PCG_ROAD_DISPLAY_PLAN.cleanQueue(value.roadQueue,queryScope());roadQueueRunning=roadQueue.length>0&&value.roadQueueRunning===true;roadQueueNotice='';
-      roadBrowser.restore(value.browse,value.recentSearches,value.savedSearch); reservation.restore(value.reservation); cancelFollowVisible = value.cancelFollowVisible === true;
+      roadBrowser.restore(value.browse,value.recentSearches,value.savedSearch); reservation.restore(value.reservation&&roadQueue.some(e=>e.K===value.reservation.K&&e.id===value.reservation.id&&e.scope===value.reservation.scope)?{...value.reservation,queueExact:true}:value.reservation); cancelFollowVisible = value.cancelFollowVisible === true;
       roadMode=value.reservation?.fixedTarget?'fixed':value.roadMode||'idle';autoTrack=$('pc-auto-track').checked=value.autoTrack===true&&(!browseInput||roadMode!=='idle')&&!value.reservation?.paused;
       candidateScope = $('pc-road-scope').value = UI.normalizeScope(value.candidateScope);
       wishFallback=['new','any','skip'].includes(value.wishFallback)?value.wishFallback:'new';if($('pc-road-wish-fallback'))$('pc-road-wish-fallback').value=wishFallback;
@@ -570,16 +572,16 @@
           const request={id:head.id,K:head.K,tier:hit.tier,scope:head.scope,base,keys:head.keys};
           const plan=window.PCG_TARGET_BERRIES.rebuildReservation(request,save,{...reservationOptions(true),canSpend:(snapshot,key)=>head.keys.includes(key)&&!head.spent.includes(key)&&reservationOptions(true).canSpend(snapshot,key)});
           if(!plan?.track?.safe||!window.PCG_ROAD_DISPLAY_PLAN.acceptsManualChance(head.probability,plan.track.probability,true)||!['ready','waiting','confirmed'].includes(plan.state)){roadQueueRunning=false;roadQueueNotice='队首树果配方或额度待核对，不自动扩大；保留队列';roadPrefs.remember();}
-          else if(reservation.select({...request,oneTimeTrack:true,oneTimeFruit:true,fixedTarget:true,queueFruit:true,allowRandom:head.probability<1},save,base,false)){enableForSelection();roadQueueNotice='正在复核队首授权配方，逐项最多一颗';}
+          else if(reservation.select({...request,oneTimeTrack:true,oneTimeFruit:true,fixedTarget:true,queueFruit:true,queueExact:true,allowRandom:head.probability<1},save,base,false)){enableForSelection();roadQueueNotice='正在复核队首授权配方，逐项最多一颗';}
         }else if(hit){
           const source=buildRouting(save,base,head.K,engine,odds,hit.tier).species.find(x=>x.id===head.id),row=source&&window.PCG_ROAD_DISPLAY_PLAN.exactRow(enrich({...source,K:head.K}),base,head.probability<1);
           if(!row||!window.PCG_ROAD_DISPLAY_PLAN.acceptsManualChance(head.probability,row.probability)||row.captureOutcome?.state!=='catch'||row.captureOutcome?.dependency){
             const later=window.PCG_ROAD_DISPLAY_PLAN.futureQueueRow(save,head,base,hit.tier);
-            if(later&&reservation.select({id:head.id,K:head.K,tier:hit.tier,scope:head.scope,oneTimeTrack:true,fixedTarget:true,allowRandom:head.probability<1},save,base,false)){
+            if(later&&reservation.select({id:head.id,K:head.K,tier:hit.tier,scope:head.scope,oneTimeTrack:true,fixedTarget:true,queueExact:true,allowRandom:head.probability<1},save,base,false)){
               enableForSelection();roadQueueNotice='预计 '+new Date(later.at).toLocaleTimeString('zh-CN',{hour:'2-digit',minute:'2-digit'})+' 恢复条件；保留绝对 K，等待原生复核';
             }else{roadQueueRunning=false;roadQueueNotice='队首目标路线或投球已变化，请核对后重选';roadPrefs.remember();}
           }
-          else if(reservation.activateOrdinary(row,head.K,contextKey,hit.tier,save,base,chooseTarget,true,true,1,head.probability<1,track)){enableForSelection();roadQueueNotice='正在追踪队首';}
+          else if(reservation.activateOrdinary(row,head.K,contextKey,hit.tier,save,base,chooseTarget,true,true,1,head.probability<1,track,true)){enableForSelection();roadQueueNotice='正在追踪队首';}
         }else{roadQueueRunning=false;roadQueueNotice='未能核实队首闪点，请重新计算';roadPrefs.remember();}
         renderRoadQueue();
       }
@@ -616,7 +618,7 @@
         padding?.returner.observe(track, save); const outcome=window.PCG_CAPTURE_OUTCOME.roundResult(track,save,t=>window.PCG_NATIVE_NAVIGATION?.evidence?.(t)), result=outcome.text;
         $('pc-capture-last').textContent = '上轮 ' + track.name + '：' + result;
         journal.record('result', result, track, save);
-        if(outcome.stop||track.fixedTarget){if(outcome.stop&&roadQueueRunning){roadQueueRunning=false;roadQueueNotice='当前捕获结果待核实，队列已暂停';}if(reservation.active)reservation.paused(result);track.failure=result;autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();roadPrefs.remember();}else if ((track.restarted || !reservation.locked || reservation.record?.oneTimeTrack&&!reservation.record?.keys.length) && reservation.matches(track)) { reservation.complete(); roadBrowser.finish(track.K); }
+        if(outcome.stop||track.fixedTarget){if(roadQueueRunning){roadQueueRunning=false;roadQueueNotice='当前捕获结果待核实，队列已暂停';}if(reservation.active)reservation.paused(result);track.failure=result;autoTrack=$('pc-auto-track').checked=false;runner?.cancel();padding?.cancel();roadPrefs.remember();}else if ((track.restarted || !reservation.locked || reservation.record?.oneTimeTrack&&!reservation.record?.keys.length) && reservation.matches(track)) { reservation.complete(); roadBrowser.finish(track.K); }
       }
       if (autoTrack && roundEnded && !track.fixedTarget) { runner?.cancel(); track = null; hasChosenTarget = false; routingCache = null; }
       if ((autoTrack||!browseInput)&&!padding?.returner.active && !reservation.active && !hasChosenTarget && recoveryRows.length) {
@@ -757,5 +759,5 @@
       padding.cancel();paddingUI.stopLearning(); pace.reset();
     }
   });
-  window.PCG_PAGE_POLICY?.bind($('pc-page-mode'),$('pc-page-mode-note'),()=>{runner?.cancel();padding?.cancel();if(window.PCG_PAGE_POLICY.strict())paddingUI.stopLearning();updateUI();}); window.PCG_OFFLINE_TRANSITION_ALLOWED = () => !window.PCG_BOSS_PAD_ACTIVE && !actions.busy && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; window.addEventListener?.('pcg-boss-pad-hold',e=>{offlineHold=!!e.detail;if(offlineHold){padding?.meter?.interrupt?.('offline');runner?.cancel();padding?.cancel();paddingUI.stopLearning();pace.reset();}updateUI();});
+  window.PCG_PAGE_POLICY?.bind($('pc-page-mode'),$('pc-page-mode-note'),()=>{runner?.cancel();padding?.cancel();if(window.PCG_PAGE_POLICY.strict())paddingUI.stopLearning();updateUI();}); window.PCG_KEEP_ALIVE?.bind({get:$,onReady:()=>updateUI(),scope:()=>window.PCG_BERRIES.scope(readTargetBerry()),guard:kind=>!actions.busy&&!berryAuto.busy&&!targetBerryBusy&&!offlineHold&&!roadRecovery.blocked&&!runner?.critical&&!runner?.busy&&!padding?.busy&&!padding?.returner.active&&!nurseryTask.pending&&(!candyUI||candyUI.canOpen())&&(!natureUI||natureUI.canOpen())&&window.PCG_UPDATE_UI?.riskAccepted?.()!==false&&(!readTargetBerry()||!berryAuto.state(readTargetBerry()).pending)&&(kind!=='visible'||!window.PCG_PAGE_POLICY.strict())}); window.PCG_OFFLINE_TRANSITION_ALLOWED = () => window.PCG_KEEP_ALIVE?.taskAllowed?.()!==false && !window.PCG_BOSS_PAD_ACTIVE && !actions.busy && !berryAuto.busy && !targetBerryBusy && !runner?.critical && !runner?.busy && !padding?.busy && !padding?.returner.active; window.addEventListener?.('pcg-boss-pad-hold',e=>{offlineHold=!!e.detail;if(offlineHold){padding?.meter?.interrupt?.('offline');runner?.cancel();padding?.cancel();paddingUI.stopLearning();pace.reset();}updateUI();});
 })();

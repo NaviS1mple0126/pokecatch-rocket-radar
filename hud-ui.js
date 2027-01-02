@@ -311,6 +311,7 @@
           <label class="pc-general-toggle"><input id="pc-title-continue" type="checkbox" disabled> 自动继续游戏</label>
           <p id="pc-title-continue-note" role="status">仅点标题页的「继续」。有待核对的旧回执时不代点。</p>
         </section>
+        ${root.PCG_KEEP_ALIVE?.markup?.()||''}
         <section class="pc-setting-group" aria-labelledby="pc-general-help"><h3 class="pc-general-group" id="pc-general-help">排查与反馈</h3><details id="pc-compat-details"><summary>能力诊断</summary>
           <p id="pc-compat-build" role="status">等待兼容状态</p><ul id="pc-compat-list"></ul>
           <div class="pc-compat-actions"><button id="pc-compat-refresh" type="button">重新核验</button><button id="pc-compat-copy" type="button">复制脱敏摘要</button></div>

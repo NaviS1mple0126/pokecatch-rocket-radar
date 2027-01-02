@@ -131,6 +131,7 @@
         "trade-session.js",
         "operation-client.js",
         "trade-page.js",
+        "keep-alive.js",
         "hud-ui.js",
         "dex-overview.js",
         "capture-outcome.js",
@@ -210,6 +211,7 @@
         "today-harvest-native.js",
         "mon-tier-native.js",
         "native-dex-cache.js",
+        "keep-alive-native.js",
         "navigation-main.js"
       ],
       "world": "MAIN",

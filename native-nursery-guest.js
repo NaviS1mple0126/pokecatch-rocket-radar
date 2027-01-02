@@ -112,6 +112,23 @@ function act(kind,r,c,env){
    !eq(planned.eggUids,r.eggUids)||planned.hatched!==r.hatched||!eq(ids(L.guests),r.proof)||!eq(ids(L.supports),r.supportProof))return reject('训练方案、辅助位或蛋位已变化');
  const oldGuests=ids(L.guests),oldSupports=ids(L.supports),oldPC=s.mons.map(m=>m.uid),oldEggs=p.eggs.map(e=>e.uid),route=env.route(),road=x=>JSON.stringify([x.wildN,x.adv?.chapter,x.adv?.node,x.adv?.battle,x.adv?.tower,x.team,x.road]),oldRoad=road(s);
  if(!unique(oldPC)||!unique(oldEggs))return reject('存档个体身份待核实');
+ if(kind==='supportLoanReturn'){
+  const pair=env.cfg().feed?.supportAuto?.temporary,A=env.cfg().feed?.supportAuto,old=L.supports.find(x=>x.mon.uid===r.uid);
+  if(A?.autoPair!==true||pair?.enabled!==true||pair.home!==null||pair.borrow!==r.uid||pair.phase!=='borrowed'||!old||!eq(oldSupports,[...pair.baselineSupports,r.uid])||g.supportLeft(r.uid)!==0||g.supportHeld(r.uid)||g.storageFull()!==false||env.protected?.(r.uid)||old.mon.lent||s.team.includes(r.uid)||root.PCG_NATIVE_NURSERY_STRATEGY?.runtimeProof(env.ns)!==true)return reject('空辅助位归还授权或原生留置、电脑待核实');
+  const laid=p.laid,stock={...s.items},eggs=JSON.stringify(p.eggs),page=env.ns.App?.current;
+  try{const result=g.fromPension(r.uid),current=g.S,after=root.PCG_NURSERY_ETA.supportLayout(current.pension,env.ns.CONFIG.PENSION),ok=result&&!result.error&&result.mon?.uid===r.uid&&after&&eq(ids(after.guests),oldGuests)&&eq(ids(after.supports),pair.baselineSupports)&&setEq(current.mons.map(m=>m.uid),[...oldPC,r.uid])&&current.pension.laid===laid&&current.stats.hatched===r.hatched&&JSON.stringify(current.pension.eggs)===eggs&&Object.keys(stock).every(k=>(current.items[k]??0)>=stock[k])&&road(current)===oldRoad&&env.routeIntact(route)&&env.ns.App?.current===page&&env.receipt(current);if(ok)env.refresh();else env.revoke();return {available:true,called:true,ok:!!ok,uid:r.uid};}catch{env.revoke();return {available:true,called:true,ok:false};}
+ }
+ if(kind==='parentSwap'){
+  const old=r.replacement,incoming=s.mons.find(m=>m.uid===r.uid),out=L.guests.find(x=>x.mon.uid===old),pair=env.cfg().feed?.breeding?.temporaryParents;
+  if(r.role!=='parent'||pair?.enabled!==true||pair.auto!==true||![pair.home,pair.borrow].includes(old)||![pair.home,pair.borrow].includes(r.uid)||old===r.uid||oldGuests[pair.homeIndex]!==old||!incoming||!out||incoming.lent||out.mon.lent||s.team.includes(r.uid)||s.team.includes(old)||g.godOut(incoming)||env.protected?.(r.uid)||env.protected?.(old)||g.getMon(r.uid)!==incoming||root.PCG_NATIVE_NURSERY_STRATEGY?.runtimeProof(env.ns)!==true)return reject('临时亲代授权、原槽或原生接口待核实');
+  const group=env.ns.FORMS.single(incoming.id);if(group!==null&&(!Number.isSafeInteger(group)||[...L.guests,...L.supports].some(x=>x!==out&&env.ns.FORMS.single(x.mon.id)===group)))return reject('原生同族换位会移动其他成员');
+  const expected=oldGuests.map(u=>u===old?r.uid:u),pc=[...oldPC.filter(u=>u!==r.uid),old],laid=p.laid,stock={...s.items},eggProof=JSON.stringify(p.eggs),page=env.ns.App?.current;
+  try{
+   const result=g.swapPension(r.uid,old),current=g.S,after=root.PCG_NURSERY_ETA.supportLayout(current.pension,env.ns.CONFIG.PENSION);
+   const ok=result&&!result.error&&result.mon?.uid===r.uid&&result.out?.uid===old&&after&&eq(ids(after.guests),expected)&&eq(ids(after.supports),oldSupports)&&setEq(current.mons.map(x=>x.uid),pc)&&current.pension.laid===laid&&current.stats.hatched===r.hatched&&JSON.stringify(current.pension.eggs)===eggProof&&Object.keys(stock).every(k=>(current.items[k]??0)>=stock[k])&&road(current)===oldRoad&&env.routeIntact(route)&&env.ns.App?.current===page&&env.receipt(current);
+   if(ok)env.refresh();else env.revoke();return {available:true,called:true,ok:!!ok,uid:r.uid};
+  }catch{env.revoke();return {available:true,called:true,ok:false};}
+ }
  const support=r.role==='support',oldSupport=support&&kind==='remove'?L.supports.find(x=>x.mon.uid===r.uid):null;
  const mon=kind==='add'?s.mons.find(m=>m.uid===r.uid):(support?oldSupport:L.guests.find(x=>x.mon.uid===r.uid))?.mon;
  if(!mon||mon.lent||(support?(kind==='add'?!supportCandidate(env.ns,mon):!supportReplacement(env.ns,s.mons.find(m=>m.uid===r.replacement),oldSupport)):mon.id===g.DITTO)||s.team.includes(r.uid)||kind==='add'&&(!oldPC.includes(r.uid)||(support?!independentLayer(g,mon)&&L.supports.length>=L.supportSlots:L.guests.length>=L.slots)||g.getMon(r.uid)!==mon)||kind==='remove'&&(oldPC.includes(r.uid)||g.storageFull()!==false))return reject('该训练个体当前不可操作');
@@ -124,7 +141,7 @@ function act(kind,r,c,env){
   const addLayer=kind==='add'&&support&&independentLayer(g,mon);
   const expectedGuests=support?oldGuests:kind==='add'?[...oldGuests,r.uid]:oldGuests.filter(x=>x!==r.uid),expectedSupports=support&&!addLayer?(kind==='add'?[...oldSupports,r.uid]:oldSupports.filter(x=>x!==r.uid)):oldSupports,expectedPC=kind==='add'?oldPC.filter(x=>x!==r.uid):[...oldPC,r.uid];
   const ok=!!result&&!result.error&&!result.out&&result.mon?.uid===r.uid&&after&&after.layer?.mon.uid===(addLayer?r.uid:L.layer?.mon.uid)&&eq(ids(after.guests),expectedGuests)&&eq(ids(after.supports),expectedSupports)&&setEq(current.mons.map(x=>x.uid),expectedPC)&&
-   current.stats.hatched===r.hatched&&eq(current.pension.eggs.map(e=>e.uid),oldEggs)&&env.scope(current)===r.scope&&road(current)===oldRoad&&env.routeIntact(route)&&env.receipt(current);
+   current.stats.hatched===r.hatched&&eq(current.pension.eggs.map(e=>e.uid),oldEggs)&&(r.reason!=='support-hold'||current.pension.laid===r.eggIndex)&&env.scope(current)===r.scope&&road(current)===oldRoad&&env.routeIntact(route)&&env.receipt(current);
   if(ok){if(kind==='remove'&&r.reason==='retire')env.retire(r.uid);env.refresh();}else env.revoke();
   return {available:true,called:true,ok:!!ok,uid:r.uid};
  }catch{env.revoke();return {available:true,called:true,ok:false};}

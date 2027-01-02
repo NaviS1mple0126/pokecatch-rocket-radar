@@ -84,7 +84,7 @@ function refs(ns){
  const g=ns.Game,z=ns.LegendZones,a=ns.Adventure,sc=ns.Screens?.adventure;
  return [g,z,a,sc,ns.App,ns.STORY,ns.CONFIG,ns.TabLock,ns.SaveWire,sc?.goZone,a?.startZone,g?.save,g?.getMon,g?.owns,g?.can,g?.healTeam,g?.enterRegion,g?.eventTeam,g?.zoneTeam,z?.get,z?.state,z?.foe,ns.App?.show,ns.TabLock?.mine,ns.SaveWire?.unpack];
 }
-const targetFns=ns=>[ns.Adventure?.startZone,ns.Adventure?.leaveZone,ns.Adventure?.tryCapture,ns.Adventure?.catchProb,ns.Adventure?.catchCtx,ns.Game?.fixedRoll,ns.Game?.sandbox,ns.Game?.hasRoom,ns.Game?.zoneTeam,ns.Game?.getMon,ns.Game?.can,ns.Game?.owns,ns.Game?.isDup,ns.Game?.overRoom,ns.Game?.save,ns.LegendZones?.state,ns.LegendZones?.foe,ns.LegendZones?.eliteOpen,ns.LegendZones?.chromaStage,ns.LegendZones?.chromaFoe,ns.MegaRaid?.today,ns.MegaRaid?.weekKey,ns.MegaRaid?.bosses,ns.MegaRaid?.open,ns.MegaRaid?.nextStep,ns.MegaRaid?.capDone,ns.MegaRaid?.odds,ns.MegaRaid?.chosen,ns.MegaRaid?.picked,ns.TabLock?.mine,ns.SaveWire?.unpack];
+const targetFns=ns=>[ns.Adventure?.startZone,ns.Adventure?.leaveZone,ns.Adventure?.tryCapture,ns.Adventure?.catchProb,ns.Adventure?.catchCtx,ns.Adventure?.buildChapter,ns.DAYTIME?.indoorNode,ns.STORY?.regionUnlocked,ns.Game?.enterRegion,ns.Game?.fixedRoll,ns.Game?.sandbox,ns.Game?.hasRoom,ns.Game?.zoneTeam,ns.Game?.getMon,ns.Game?.can,ns.Game?.owns,ns.Game?.isDup,ns.Game?.overRoom,ns.Game?.save,ns.LegendZones?.state,ns.LegendZones?.foe,ns.LegendZones?.eliteOpen,ns.LegendZones?.chromaStage,ns.LegendZones?.chromaFoe,ns.MegaRaid?.today,ns.MegaRaid?.weekKey,ns.MegaRaid?.bosses,ns.MegaRaid?.open,ns.MegaRaid?.nextStep,ns.MegaRaid?.capDone,ns.MegaRaid?.odds,ns.MegaRaid?.chosen,ns.MegaRaid?.picked,ns.Raids?.formOf,ns.Raids?.pityReady,ns.Raids?.lentOf,ns.WorldBoss?.state,ns.WorldBoss?.catchable,ns.WorldBoss?.shinyId,ns.WorldBoss?.newTry,ns.WorldBoss?.markCaught,ns.TabLock?.mine,ns.SaveWire?.unpack];
 function targetReady(ns){try{const p=targetProofs.get(ns);return !!p&&targetFns(ns).every((f,i)=>f===p[i]);}catch{return false;}}
 function runtime(ns,p,verifiedSha){
  try{const ok=!!p&&src(ns.Screens.adventure.goZone)===p.go&&src(ns.Adventure.startZone)===p.zone&&refs(ns).every(x=>x!=null);
@@ -158,6 +158,26 @@ function worldChromaPhase(ns,s){
   return {id:493,foe,tick:s.lastTick,forms:false,worldChroma:true,edition:f.n,secondFall:f.s2,
     types:f.types??null,recordEdition:m?.ed??null,tries:m?.tries??0,won:m?.won??null};
  }catch{return null;}
+}
+// 到目标前一 K 后，如原生返回章节已生成可能占用首领球的节点，只停靠同区已解锁的纯室内安全章节。
+// 不接管玩家主动选择的遭遇，不写 paused、K 或存档，不伪造隐藏状态。
+function parkBossK(env,ns,g,k,throws){
+ const s=g.S,a=s?.adv,page=ns.App.current,unsafe=n=>n?.type==='static'||!!n?.roamer;
+ if(!Array.isArray(a?.nodes)||!a.nodes.slice(a.node).some(unsafe))return {ok:true,reason:''};
+ if(!env.verified()||!targetReady(ns)||!rotomReady(ns)||!env.ready()||env.busy()||!padPage(page)||a.battle||a.pending||a.reward||a.event||a.zone||a.tower||a.league)return {ok:true,reason:'；返回章节含定点/游走遭遇，请手动离开以保留下一球'};
+ const region=ns.STORY.regionOf(a.chapter)?.key;
+ const roamingPossible=(ns.CONFIG.ROAMING?.GROUPS||[]).some(x=>x.regions?.includes(region)&&x.ids?.some(id=>!s.roam?.caught?.includes(id)));
+ const candidate=ns.STORY.chaptersOf(region).filter(ch=>ch!==a.chapter&&ch<=a.unlocked&&ns.STORY.regionOf(ch)?.open===true&&!ns.STORY.CHAPTERS[ch]?.league).find(ch=>{
+  const steps=ns.STORY.CHAPTERS[ch]?.steps||[];
+  return steps.some(x=>x.kind==='route')&&steps.every(x=>x.kind==='route'?x.wild<=0||!roamingPossible||ns.DAYTIME.indoorNode({...x,ch})===true:['heal','trainer','gym'].includes(x.kind));
+ });
+ if(!Number.isSafeInteger(candidate))return {ok:true,reason:'；当前地区没有已核实的安全停靠点，请手动离开定点/游走遭遇'};
+ try{
+  try{if(page==='adventure')ns.Screens.adventure.goChapter(candidate);else if(ns.Adventure.setChapter(candidate)!==true)return {ok:false,reason:'；原生安全停靠未确认，不重复进入'};}catch{/* 原生可能已保存；只验回执，不重发。 */}
+  const project=q=>q?.adv?.chapter===candidate&&(q.bossN??0)===k&&q.stats?.throws===throws&&!q.adv.event&&!q.adv.zone&&!q.adv.battle&&Array.isArray(q.adv.nodes)&&!q.adv.nodes.some(unsafe)?[candidate,k,throws,q.adv.nodes.map(n=>[n.type,n.id??null,n.roamer??null])]:null;
+  if(g.S!==s||ns.App.current!==page||!project(g.S)||!root.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(ns,g.S,env.scope,project))return {ok:false,reason:'；原生安全停靠回执未知，不重复进入'};
+  return {ok:true,reason:'；已原地停靠同区当前无定点/游走章节，请勿再进入其他首领遭遇'};
+ }catch{return {ok:false,reason:'；原生安全停靠异常，不重复进入'};}
 }
 // 洛托姆及其固定形态只在原生时段、天气、前置图鉴和一次性遭遇条件满足时使用。每次重进前核对真实静态节点及首领投球回执。
 function createRotomPad(env){
@@ -243,6 +263,7 @@ function createRotomPad(env){
    if(v.a.pending||v.a.reward||env.busy()||protectedWild(v)||!p.stopping&&v.a.battle?.kind==='static'&&!finished(v,p))return result('armed','等待当前洛托姆原生结算，不重复执行',v.k,p.target);
    if(!safeChapter(v,p.back))return stop('uncertain','安全返回章节已变化，请手动核对',v);
    const next=enter(v,p.back,false);if(!next)return stop('uncertain','洛托姆退出回执待核实，不重复返回',v);
+   if(!p.stopping&&v.k===p.target-1){const parked=parkBossK(env,next.ns,next.g,next.k,next.throws);return stop(parked.ok?'reached':'uncertain','已到目标前一 K，原生返回'+parked.reason,next);}
    return stop(p.stopping?'stopped':v.k>=p.target?'missed':at?'reached':done?'ended':v.k>p.start?'ended':'unusable',
     p.stopping?'已停止洛托姆垫刀':v.k>=p.target?'已错过指定 K，停止垫刀':at?'已到目标前一 K，原生返回':done?'洛托姆已捕获，核对下一处垫刀来源':'洛托姆出现条件已变化，已返回普通章节',next);
   }
@@ -266,40 +287,59 @@ function createTargetCapture(env){
  const verified=v=>!!v&&env.verified()&&targetReady(v.ns)&&env.ready()&&v.ns.TabLock.mine()===true&&v.ns.TabLock.lost===false&&v.g.inSandbox()===false&&v.g.saveFailed===false;
  const out=(phase,reason,v,target=grant?.target)=>status={available:true,phase,reason,K:v?.k??null,target};
  const end=(phase,reason,v)=>{const target=grant?.target;grant=null;return out(phase,reason,v,target);};
- const sameZone=(v,p)=>v.a.zone?.id===p.id&&v.a.zone.foe===p.foe&&(p.chroma?v.a.zone.elite===5&&v.a.zone.chroma===2&&!v.a.zone.mcap:p.mega?v.a.zone.elite===1&&v.a.zone.mcap===true&&!v.a.zone.chroma:!v.a.zone.elite&&!v.a.zone.chroma&&!v.a.zone.mcap)&&!v.a.zone.riddle;
+ const sameZone=(v,p)=>p.raid?v.a.event?.raid===true&&!v.a.event.fete&&v.a.event.reg===p.raid.region&&v.a.event.date===p.raid.date&&v.a.event.id===p.id:v.a.zone?.id===p.id&&v.a.zone.foe===p.foe&&(p.chroma?v.a.zone.elite===5&&v.a.zone.chroma===2&&!v.a.zone.mcap:p.mega?v.a.zone.elite===1&&v.a.zone.mcap===true&&!v.a.zone.chroma:!v.a.zone.elite&&!v.a.zone.chroma&&!v.a.zone.mcap)&&!v.a.zone.riddle;
  const uidSet=(s,foe,chroma)=>s.mons?.filter(m=>m.id===foe&&!!m.shiny===!!chroma).map(m=>m.uid).sort()||[];
- const projection=(s,foe,chroma,mega)=>[(s.bossN??0),s.stats?.throws,s.adv?.chapter,s.adv?.zone??null,uidSet(s,foe,chroma),chroma?s.elite?.[foe]?.cx??null:mega?s.elite?.[foe]?.mc??null:null,mega?s.megaRaid:null,s.eventTeams,s.items];
- const persisted=(v,foe,chroma,mega)=>root.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(v.ns,v.s,env.scope,s=>projection(s,foe,chroma,mega));
+ const projection=(s,foe,chroma,mega)=>[(s.bossN??0),s.stats?.throws,s.adv?.chapter,s.adv?.zone??null,uidSet(s,foe,chroma),chroma?s.elite?.[foe]?.cx??null:mega?s.elite?.[foe]?.mc??null:null,mega?s.megaRaid:null,s.eventTeams,s.items,s.team,s.road,(foe===493||s.adv?.zone?.id===493)?s.wb:null];
+ const persisted=(v,foe,chroma,mega,raid)=>root.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(v.ns,v.s,env.scope,s=>raid?[projection(s,foe,chroma,mega),s.adv?.event??null,s.raids?.done,s.raids?.doneBoss,s.raids?.pity]:projection(s,foe,chroma,mega));
+ function armRaid(r,c){
+  const v=state(c),from=r.source;
+  if(!verified(v)||!padReady(v.ns)||r.consent!==true||root.document?.getElementById('pc-boss-k-auto-target')?.checked!==true||env.hidden()||env.busy()||!padPage(v.ns.App.current)||v.s.link||v.a.paused||v.a.pending||v.a.reward||v.a.event||v.a.zone||v.a.tower||v.a.league||
+    r.scope!==env.scope(v.s)||r.revision!==env.revision()||!int(r.targetK)||r.targetK!==v.k+1)return out('idle','团闪目标或原生状态未核实',v,r.targetK);
+  const {ns,g,s,a}=v,R=ns.Raids,region=from.region,date=from.date,id=from.id,foe=from.foe,team=s.eventTeams?.['raid:'+region],b=a.battle;
+  if(typeof region!=='string'||!int(id)||!int(foe)||from.key!=='raid:'+region+':'+date+':'+id||!Array.isArray(team)||!team.length||new Set(team).size!==team.length||team.length>6||s.teamAway?.['raid:'+region]?.length||s.raids?.pick?.[region]?.length||!team.every(u=>typeof u==='string'&&!/^[fct]:/.test(u)&&s.mons.some(m=>m.uid===u&&!m.lent))||!g.hasRoom()||!a.capture?.on||g.isDup({id:foe,shiny:true,level:ns.CONFIG.MAX_LEVEL},region)||g.overRoom({id:foe,shiny:true,level:ns.CONFIG.MAX_LEVEL},region)||b&&(!['wild','trainer'].includes(b.kind)||b.roam||b.megaRaid||b.event||b.raid||b.horde||b.enemies?.some(x=>x.shiny||x.nocatch||x.spirit||g.isLegend(x.id))))return out('idle','团闪目标、背包空间或已保存自有队伍未核实',v,r.targetK);
+  try{
+   const snapshot=()=>JSON.stringify([s.eventTeams,s.teamAway,s.items,s.mons,s.raids,s.bossN,s.stats.throws]);
+   const initial=snapshot(),copy=JSON.parse(JSON.stringify(s));
+   const proof=g.sandbox(copy,()=>date===R.dateKey()&&R.ready()===true&&R.bossOn(region,date)===id&&R.formOf(id,region,date)===foe&&!R.done(region,date,id)&&R.block(region)==null&&Array.isArray(R.lentOf(region))&&R.lentOf(region).length===0&&(R.picked(region)||[]).every(x=>typeof x.key==='string'&&!/^f[-:]/.test(x.key))?{prob:R.pityReady(region,date)===true?1:ns.CONFIG.RAID.CATCH}:null);
+   if(!proof||snapshot()!==initial||g.S!==s||JSON.stringify(copy.eventTeams)!==JSON.stringify(s.eventTeams)||!Number.isFinite(proof.prob)||proof.prob<=0||proof.prob>1||![0,1,2,3].every(i=>g.fixedRoll('bosscatch',r.targetK,i)<Math.pow(proof.prob,.25)))return out('idle','团闪原生条件、固定 K 或助战权限未通过核验',v,r.targetK);
+   const page=ns.App.current,p={id,foe,chroma:true,mega:false,raid:{region,date},scope:r.scope,revision:r.revision,target:r.targetK,start:v.k,throws:v.throws,save:s,back:a.chapter,before:uidSet(s,foe,true),team:JSON.stringify(team),groups:JSON.stringify(s.eventTeams),items:JSON.stringify(s.items),away:JSON.stringify(s.teamAway??null),normalTeam:JSON.stringify(s.team),expires:Date.now()+10*60000};
+   const started=ns.Adventure.startRaid(region),next=state({save:g.S,adv:g.S?.adv});
+   if(started!==true||!next||next.s!==s||next.k!==p.start||next.throws!==p.throws||JSON.stringify(next.s.eventTeams)!==p.groups||JSON.stringify(next.s.items)!==p.items||JSON.stringify(next.s.teamAway??null)!==p.away||JSON.stringify(next.s.team)!==p.normalTeam||!sameZone(next,p)||!Array.isArray(next.s.raids?.allyFrom)||next.s.raids.allyFrom.some(x=>typeof x.key!=='string'||/^f[-:]/.test(x.key))||ns.App.current!==page||!persisted(next,foe,true,false,p.raid))return out('uncertain','原生团闪出发回执待核实，不重复出发',next||v,r.targetK);
+   grant=p;return out('target-armed','已原地进入指定每日团闪，等待一次原生投球',next);
+  }catch{return out('uncertain','原生团闪出发异常，不重复出发',v,r.targetK);}
+ }
  function arm(r,c){
-  const v=state(c),src=r.source,chroma=src?.chroma===true,mega=src?.megaZone===true;
+  const v=state(c),src=r.source,chroma=src?.chroma===true,mega=src?.megaZone===true,world=src?.id===493;
   if(grant)return status;
+  if(typeof src?.key==='string'&&src.key.startsWith('raid:'))return armRaid(r,c);
   if(!verified(v)||r.consent!==true||root.document?.getElementById('pc-boss-k-auto-target')?.checked!==true||env.hidden()||env.busy()||!padPage(v.ns.App.current)||v.s.link||v.a.paused||v.a.pending||v.a.reward||v.a.event||v.a.zone||v.a.tower||v.a.league||
-   r.scope!==env.scope(v.s)||r.revision!==env.revision()||!int(r.targetK)||r.targetK!==v.k+1||!int(src?.id)||!int(src?.foe)||src.key!=='zone:'+src.id+':'+src.foe+':'+Number(chroma))return out('idle','当前指定目标或原生环境尚未核实，不自动出发',v,r.targetK);
-  const {ns,g,s,a}=v,z=ns.LegendZones.get(src.id),b=a.battle,enemy={id:src.foe,level:chroma||mega?ns.CONFIG.MAX_LEVEL:z?.level,shiny:chroma};
-  if(!z||z.id!==src.id||z.id===493||z.wb||!!z.mega!==mega||z.mch||z.roam||z.forms||z.cond?.kind==='riddle'||z.region!==ns.STORY.regionOf(a.chapter)?.key||z.chromaOf||(mega?(ns.MegaRaid.today()!==true||!ns.MegaRaid.bosses().includes(src.id)||ns.MegaRaid.open(src.id)!==true||ns.MegaRaid.nextStep(src.id)!==(chroma?6:7)||ns.MegaRaid.capDone(src.id)!==chroma||ns.MegaRaid.chosen()!==src.id||stable(s.megaRaid?.pick)!==stable({w:ns.MegaRaid.weekKey(),id:src.id})||ns.LegendZones.eliteFoe(z)!==src.foe||chroma&&ns.LegendZones.chromaStage(src.id,src.foe)!==2):chroma?ns.LegendZones.eliteOpen(z)!==true||ns.LegendZones.chromaStage(src.id,src.foe)!==2||ns.LegendZones.chromaFoe(z)!==src.foe:ns.LegendZones.state(z)!=='open'||ns.LegendZones.foe(z)!==src.foe||g.owns(src.foe)!==false)||!g.hasRoom()||!a.capture?.on||g.isDup(enemy,z.region)||g.overRoom(enemy,z.region)||
+   r.scope!==env.scope(v.s)||r.revision!==env.revision()||!int(r.targetK)||r.targetK!==v.k+1||!int(src?.id)||!int(src?.foe)||src.key!==(world?'world:'+src.edition+(chroma?':shiny:'+src.foe:''):'zone:'+src.id+':'+src.foe+':'+Number(chroma)))return out('idle','当前指定目标或原生环境尚未核实，不自动出发',v,r.targetK);
+  const {ns,g,s,a}=v,z=ns.LegendZones.get(src.id),b=a.battle,w=world?ns.WorldBoss.state():null,enemy={id:src.foe,level:chroma||mega?ns.CONFIG.MAX_LEVEL:z?.level,shiny:chroma};
+  if(!z||z.id!==src.id||!!z.wb!==world||!!z.mega!==mega||z.mch||z.roam&&!chroma||z.forms||z.cond?.kind==='riddle'||z.region!==ns.STORY.regionOf(a.chapter)?.key&&ns.STORY.regionUnlocked(z.region,a)!==true||z.chromaOf||(world?(!w||w.n!==src.edition||w.phase!=='capture'||!Number.isFinite(w.captureEnd)||w.captureEnd<=g.time()||mega||(chroma?!w.second?.fallAt||ns.WorldBoss.shinyId(w)!==src.foe||ns.LegendZones.eliteOpen(z)!==true||ns.LegendZones.chromaStage(src.id,src.foe)!==2:ns.WorldBoss.catchable(w)!==true||src.foe!==493||ns.LegendZones.state(z)!=='open')):mega?(ns.MegaRaid.today()!==true||!ns.MegaRaid.bosses().includes(src.id)||ns.MegaRaid.open(src.id)!==true||ns.MegaRaid.nextStep(src.id)!==(chroma?6:7)||ns.MegaRaid.capDone(src.id)!==chroma||ns.MegaRaid.chosen()!==src.id||stable(s.megaRaid?.pick)!==stable({w:ns.MegaRaid.weekKey(),id:src.id})||ns.LegendZones.eliteFoe(z)!==src.foe||chroma&&ns.LegendZones.chromaStage(src.id,src.foe)!==2):chroma?ns.LegendZones.eliteOpen(z)!==true||ns.LegendZones.chromaStage(src.id,src.foe)!==2||ns.LegendZones.chromaFoe(z)!==src.foe:ns.LegendZones.state(z)!=='open'||ns.LegendZones.foe(z)!==src.foe||g.owns(src.foe)!==false)||!g.hasRoom()||!a.capture?.on||g.isDup(enemy,z.region)||g.overRoom(enemy,z.region)||
    b&&(!['wild','trainer'].includes(b.kind)||b.roam||b.megaRaid||b.event||b.raid||b.horde||b.enemies?.some(x=>x.shiny||x.nocatch||x.spirit||g.isLegend(x.id))))return out('idle','目标形态、原生捕获空间或当前遭遇不满足，未自动出发',v,r.targetK);
   const team=s.eventTeams?.['zone:'+src.id];
   if(!Array.isArray(team)||!team.length||team.length>6||new Set(team).size!==team.length||s.teamAway?.['zone:'+src.id]?.length||!team.every(uid=>typeof uid==='string'&&!/^[fct]:/.test(uid)&&s.mons.some(m=>m.uid===uid&&!m.lent&&g.getMon(uid)===m&&g.can(m,'zone',src.id)===null)))return out('idle','没有已核实的原生自有队伍，不代编队或借队',v,r.targetK);
   try{
    const copy=JSON.parse(JSON.stringify(s));copy.adv={...copy.adv,zone:{id:src.id,foe:src.foe,level:z.level},battle:null,event:null,league:null,tower:null};copy.buffs={};if(copy.legTries)delete copy.legTries[src.foe];
-   const prob=chroma||mega?ns.CONFIG.ELITE.CHROMA.CATCH:g.sandbox(copy,()=>ns.Adventure.catchProb(ns.Adventure.catchCtx(enemy)));
+   const prob=chroma||mega?ns.CONFIG.ELITE.CHROMA.CATCH:world?ns.CONFIG.WORLDBOSS.CATCH:g.sandbox(copy,()=>ns.Adventure.catchProb(ns.Adventure.catchCtx(enemy)));
    const draws=[0,1,2,3].map(i=>g.fixedRoll('bosscatch',r.targetK,i));
    if(g.S!==s||!Number.isFinite(prob)||prob<=0||prob>1||!draws.every(x=>Number.isFinite(x)&&x>=0&&x<Math.pow(prob,.25)))return out('idle','当前固定 K 不能在无捕获果条件下保证命中，请手动挑战',v,r.targetK);
-   const page=ns.App.current,p={id:src.id,foe:src.foe,chroma,mega,scope:r.scope,revision:r.revision,target:r.targetK,start:v.k,throws:v.throws,save:s,back:a.chapter,before:uidSet(s,src.foe,chroma),team:JSON.stringify(team),groups:JSON.stringify(s.eventTeams),items:JSON.stringify(s.items),away:JSON.stringify(s.teamAway??null),megaBefore:stable(s.megaRaid??null),attempts:a.zone?.tries||0,expires:Date.now()+10*60000};
+   const shield=s=>{const {tryEd,fight,...rest}=s.wb||{};return stable(rest);};
+   const page=ns.App.current,p={id:src.id,foe:src.foe,chroma,mega,world:world?{edition:src.edition,shield:shield(s)}:null,scope:r.scope,revision:r.revision,target:r.targetK,start:v.k,throws:v.throws,save:s,back:a.chapter,before:uidSet(s,src.foe,chroma),team:JSON.stringify(team),groups:JSON.stringify(s.eventTeams),items:JSON.stringify(s.items),away:JSON.stringify(s.teamAway??null),roster:JSON.stringify([s.team,s.road]),megaBefore:stable(s.megaRaid??null),attempts:a.zone?.tries||0,expires:Date.now()+10*60000};
    const started=ns.Adventure.startZone(src.id,chroma?6:mega?7:undefined),next=state({save:g.S,adv:g.S?.adv});
-   if(started!==true||!next||next.s!==s||next.k!==p.start||next.throws!==p.throws||JSON.stringify(next.s.eventTeams)!==p.groups||JSON.stringify(next.s.items)!==p.items||JSON.stringify(next.s.teamAway??null)!==p.away||stable(next.s.megaRaid??null)!==p.megaBefore||!sameZone(next,p)||ns.App.current!==page||!persisted(next,p.foe,p.chroma,p.mega)||next.a.nodes?.filter(n=>n.type==='static'&&n.zone===p.id&&n.id===p.foe&&(p.chroma?n.shiny===true&&n.elite===5&&n.chroma===2:!n.shiny&&!n.chroma&&(p.mega?n.elite===1:!n.elite))).length!==1||next.a.nodes?.some(n=>n.type==='static'?(n.zone!==p.id||n.id!==p.foe):n.type!=='wild'||n.way!==true||n.roamer||n.megaRaid||n.event))return out('uncertain','原生目标出发回执待核实，不重复出发',next||v,r.targetK);
+   if(started!==true||!next||next.s!==s||next.k!==p.start||next.throws!==p.throws||JSON.stringify(next.s.eventTeams)!==p.groups||JSON.stringify(next.s.items)!==p.items||JSON.stringify(next.s.teamAway??null)!==p.away||JSON.stringify([next.s.team,next.s.road])!==p.roster||stable(next.s.megaRaid??null)!==p.megaBefore||p.world&&shield(next.s)!==p.world.shield||!sameZone(next,p)||ns.App.current!==page||!persisted(next,p.foe,p.chroma,p.mega,p.raid)||next.a.nodes?.filter(n=>n.type==='static'&&n.zone===p.id&&n.id===p.foe&&(p.chroma?n.shiny===true&&n.elite===5&&n.chroma===2:!n.shiny&&!n.chroma&&(p.mega?n.elite===1:!n.elite))).length!==1||next.a.nodes?.some(n=>n.type==='static'?(n.zone!==p.id||n.id!==p.foe):n.type!=='wild'||n.way!==true||n.roamer||n.megaRaid||n.event))return out('uncertain','原生目标出发回执待核实，不重复出发',next||v,r.targetK);
    grant=p;return out('target-armed','已原地进入指定神兽，等待一次原生投球',next);
   }catch{return out('uncertain','原生目标出发异常，不重复出发',v,r.targetK);}
  }
  function poll(r,c){
   const v=state(c),p=grant;if(!p)return status;
-  if(!verified(v)||v.s!==p.save||env.scope(v.s)!==p.scope||env.revision()!==p.revision||v.k<p.start||v.throws-p.throws<v.k-p.start||v.a.battle?.roam||v.a.battle?.megaRaid||v.a.battle?.event)return end('uncertain','指定目标账号、K 或投球依据变化，不重复出发',v);
-  const caught=uidSet(v.s,p.foe,p.chroma).some(uid=>!p.before.includes(uid));
-  if(!sameZone(v,p)){const ok=v.k===p.target&&caught&&persisted(v,p.foe,p.chroma,p.mega);return end(ok?'target-caught':'uncertain',ok?'指定神兽入包已核实':'原生目标区域变化或入包回执未核实，不重发',v);}
-  if(v.k>=p.target||(r.command==='bossPadTargetCancel'||r.command==='bossPadCancel')||env.hidden()||Date.now()>p.expires||(p.chroma||p.mega)&&(v.a.zone?.tries||0)>p.attempts+3||!v.g.hasRoom()||!v.a.capture?.on||JSON.stringify(v.s.eventTeams?.['zone:'+p.id])!==p.team){
+  if(!verified(v)||v.s!==p.save||env.scope(v.s)!==p.scope||env.revision()!==p.revision||v.k<p.start||v.throws-p.throws<v.k-p.start||v.a.battle?.roam||v.a.battle?.megaRaid||v.a.battle?.event&&!p.raid)return end('uncertain','指定目标账号、K 或投球依据变化，不重复出发',v);
+  const caught=uidSet(v.s,p.foe,p.chroma).some(uid=>!p.before.includes(uid))&&(!p.raid||v.ns.Raids.done(p.raid.region,p.raid.date,p.id)===true)&&(!p.world||(p.chroma?v.s.elite?.[p.foe]?.cx?.ed===p.world.edition:v.s.wb?.caught===p.world.edition));
+  if(!sameZone(v,p)){const ok=v.k===p.target&&caught&&v.a.chapter===p.back&&(!p.roster||JSON.stringify([v.s.team,v.s.road])===p.roster)&&(!p.normalTeam||JSON.stringify(v.s.team)===p.normalTeam)&&persisted(v,p.foe,p.chroma,p.mega,p.raid);return end(ok?'target-caught':'uncertain',ok?'指定神兽入包已核实':'原生目标区域变化或入包回执未核实，不重发',v);}
+  if(v.k>=p.target||(r.command==='bossPadTargetCancel'||r.command==='bossPadCancel')||env.hidden()||Date.now()>p.expires||(p.chroma||p.mega)&&(v.a.zone?.tries||0)>p.attempts+3||!v.g.hasRoom()||!v.a.capture?.on||JSON.stringify(v.s.eventTeams?.[p.raid?'raid:'+p.raid.region:'zone:'+p.id])!==p.team){
    if(v.a.pending||v.a.reward||env.busy())return out('target-armed','等待原生结算，暂不执行额外动作',v);
-   try{const k=v.k,throws=v.throws;v.ns.Adventure.leaveZone();const next=state({save:v.g.S,adv:v.g.S?.adv});
-    if(!next||next.a.zone||next.k!==k||next.throws!==throws||next.a.chapter!==p.back||!persisted(next,p.foe,p.chroma,p.mega))return end('uncertain','原生退出回执未核实，不重复退出',next||v);
+   try{const k=v.k,throws=v.throws;if(p.raid)v.ns.Adventure.leaveEvent();else v.ns.Adventure.leaveZone();const next=state({save:v.g.S,adv:v.g.S?.adv});
+    if(!next||next.a.zone||next.a.event||next.k!==k||next.throws!==throws||next.a.chapter!==p.back||p.roster&&JSON.stringify([next.s.team,next.s.road])!==p.roster||p.normalTeam&&JSON.stringify(next.s.team)!==p.normalTeam||!persisted(next,p.foe,p.chroma,p.mega,p.raid))return end('uncertain','原生退出回执未核实，不重复退出',next||v);
     return end(k===p.target&&caught?'target-caught':k>=p.target?'target-missed':'stopped',k===p.target&&caught?'指定神兽入包已核实，原生退出':'已停止本次指定目标，不重复投球',next);
    }catch{return end('uncertain','原生退出异常，不重复退出',v);}
   }
@@ -324,7 +364,9 @@ function createPadStop(env){
   try{
    v.ns.Adventure.leaveEvent();
    const ok=!!snapshot(v.g.S,k,throws,back)&&root.PCG_NATIVE_EXECUTION_COMPAT.localReceipt(v.ns,v.g.S,env.scope,s=>snapshot(s,k,throws,back));
-   return end(ok?phase:'uncertain',ok?reason:'原生离开回执待核实，不重复提交',k);
+   if(!ok)return end('uncertain','原生离开回执待核实，不重复提交',k);
+   if(phase==='reached'){const parked=parkBossK(env,v.ns,v.g,k,throws);return end(parked.ok?phase:'uncertain',reason+parked.reason,k);}
+   return end(phase,reason,k);
   }catch{return end('uncertain','原生离开异常，不重复提交',k);}
  }
  function startRaid(r,c){
@@ -347,7 +389,7 @@ function createPadStop(env){
   }catch{return end('uncertain','原生团闪出发异常，不重发',k);}
  }
  function handle(r,c){
-  if(r.command==='bossPadCheck'){const ns=env.namespace(),verified=!!env.verified();return {available:true,verified,rotom:verified&&rotomReady(ns),raid:verified&&padReady(ns),target:verified&&targetReady(ns),targetElite:verified&&targetReady(ns),targetMega:verified&&targetReady(ns)};}
+  if(r.command==='bossPadCheck'){const ns=env.namespace(),verified=!!env.verified();return {available:true,verified,rotom:verified&&rotomReady(ns),raid:verified&&padReady(ns),target:verified&&targetReady(ns),targetElite:verified&&targetReady(ns),targetMega:verified&&targetReady(ns),targetRaid:verified&&targetReady(ns)&&padReady(ns),targetWorld:verified&&targetReady(ns)};}
   if(r.command==='bossPadTargetArm')return grant||rotomPad.active()?reply():targetCapture.arm(r,c);
   if(r.command==='bossPadTargetPoll'||r.command==='bossPadTargetCancel'||targetCapture.active())return targetCapture.poll(r,c);
   if(rotomPad.active()){if(r.command==='bossPadArm')return reply();status=rotomPad.poll(r,c);return status;}

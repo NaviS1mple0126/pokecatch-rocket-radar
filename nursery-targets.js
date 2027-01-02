@@ -15,9 +15,9 @@
       species.add(t.id);for(const u of t.parents)used.add(u);
       targets.push({id:t.id,quantity:t.quantity,parents:t.parents.slice(),allowNormal:t.allowNormal,...(t.task!==undefined?{task:t.task}:{})});
     }
-    const temp=value.temporaryParents,temporaryParents=temp&&typeof temp.enabled==='boolean'&&temp.home!==temp.borrow&&used.has(temp.home)&&used.has(temp.borrow)?{enabled:temp.enabled,home:temp.home,borrow:temp.borrow}:null;
+    const temp=value.temporaryParents,temporaryParents=temp&&typeof temp.enabled==='boolean'&&temp.home!==temp.borrow&&used.has(temp.home)&&used.has(temp.borrow)?{enabled:temp.enabled,home:temp.home,borrow:temp.borrow,...(temp.auto===true&&int(temp.k)&&int(temp.homeIndex)&&temp.homeIndex<4&&['planned','borrowed'].includes(temp.phase)?{auto:true,k:temp.k,homeIndex:temp.homeIndex,phase:temp.phase}:{})}:null;
     const order=value.wishAuto===true&&Array.isArray(value.wishOrder)?[...new Set(value.wishOrder.filter(x=>species.has(x)))]:[];
-    return {trainingParents:value.trainingParents,targets,...(value.wishAuto===true?{wishAuto:true,wishOrder:order}:{}),...(temporaryParents?{temporaryParents}:{}),...(value.spiky&&typeof value.spiky.enabled==='boolean'&&uid(value.spiky.uid)&&typeof value.spiky.shiny==='boolean'?{spiky:{enabled:value.spiky.enabled,uid:value.spiky.uid,shiny:value.spiky.shiny,bridge:value.spiky.bridge===true}}:{})};
+    return {trainingParents:value.trainingParents,targets,...(value.wishAuto===true?{wishAuto:true,wishOrder:order}:{}),...(value.autoParents===true?{autoParents:true}:{}),...(int(value.autoParentLastK)?{autoParentLastK:value.autoParentLastK}:{}),...(temporaryParents?{temporaryParents}:{}),...(value.spiky&&typeof value.spiky.enabled==='boolean'&&uid(value.spiky.uid)&&typeof value.spiky.shiny==='boolean'?{spiky:{enabled:value.spiky.enabled,uid:value.spiky.uid,shiny:value.spiky.shiny,bridge:value.spiky.bridge===true}}:{})};
   }
   function validConfig(value,parents){
     if(value===undefined)return true;

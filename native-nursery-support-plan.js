@@ -59,20 +59,40 @@ function plan(ns,cfg,view,options={}){
       return wait('当前祈愿组合保留，不自动改变辅助');
     }
     if(supports.some(r=>key(r.mon)==='spare'))return wait('目前辅助会自动消耗果子，不自动变动该组合');
-    const temp=A.temporary;
+    const temp=A.temporary,autoMode=A.autoPair===true,spiky=cfg.feed?.breeding?.spiky,sp=view.breeding?.spiky?.find(x=>x.uid===spiky?.uid);
+    if(autoMode&&!temp&&spiky?.enabled===true&&(spiky.shiny?sp?.shinyOwned:sp?.normalOwned)!==true)return wait('优先完成已授权刺耳目标，不启动其它临时辅助配对');
+    if(autoMode&&!A.eggAware)return wait('自动临时辅助仅在明确开启蛋序协同时运行');
+    if(autoMode&&temp&&temp.auto!==true)return wait('请先结束手工临时配对，再使用自动选优');
+    if(autoMode&&temp?.auto===true&&temp.enabled){
+      const position=before.supports[temp.homeIndex],pcHome=pcIndex.get(temp.home),pcBorrow=pcIndex.get(temp.borrow),empty=temp.home===null,status=(phase)=>({ok:true,kind:'pair-status',phase,home:temp.home,borrow:temp.borrow,eggIndex:p.laid,homeIndex:temp.homeIndex,before,stockUids,reason:phase==='borrowed'?'已原生核实借用个体在位，先保存归还状态':'原位已恢复或尚未借用且K变化，结束旧临时授权'});
+      if(empty){
+        const closed=equal(before.supports,temp.baselineSupports),loaned=equal(before.supports,[...temp.baselineSupports,temp.borrow]);
+        if(loaned&&!pcBorrow&&temp.phase==='planned')return status('borrowed');
+        if(closed&&pcBorrow&&(temp.phase==='borrowed'||p.laid!==temp.k))return status('complete');
+        if(!closed&&!loaned)return wait('自动临时辅助空位布局已变化，保留归还方案');
+      }else{
+        if(position===temp.borrow&&pcHome&&!pcBorrow&&temp.phase==='planned')return status('borrowed');
+        if(position===temp.home&&pcBorrow&&!pcHome&&(temp.phase==='borrowed'||p.laid!==temp.k))return status('complete');
+        if(position!==temp.home&&position!==temp.borrow)return wait('自动临时辅助原位已变化，保留归还状态，等待玩家核对');
+      }
+    }
+    if(autoMode&&!temp&&int(A.autoLastK,0,Number.MAX_SAFE_INTEGER)&&p.laid<=A.autoLastK)return wait('本K的临时辅助方案已结束，不重复借用');
     let returning=null;
     if(temp){
       const original=supports.find(r=>r.mon.uid===temp.home),loan=supports.find(r=>r.mon.uid===temp.borrow);
       if(!temp.enabled)return wait('临时辅助已关闭，保留原配对供手动核对／重新授权');
-      if(!A.eggAware||!uid(temp.home)||!uid(temp.borrow)||temp.home===temp.borrow||original&&loan||!original&&!loan)return wait('临时辅助原位与借用对象待核对');
-      if(loan){
+      if(!A.eggAware||temp.home!==null&&!uid(temp.home)||!uid(temp.borrow)||temp.home===temp.borrow||original&&loan||!original&&!loan&&temp.home!==null)return wait('临时辅助原位与借用对象待核对');
+      if(loan&&temp.home===null){
+        if(locked.has(temp.borrow)||g.storageFull()!==false)return wait('临时辅助仍留置或电脑无空位，等待归还');
+        returning={home:null,loan};
+      }else if(loan){
         const home=pcIndex.get(temp.home);
         if(!home||locked.has(temp.borrow)||protectedUids.has(temp.home)||parents.has(temp.home)||training.has(temp.home)||home.lent||teamSet.has(temp.home)||g.godOut(home)||options.protected(home.uid)||!safe.has(key(home))||g.supportBlock(home,loan)!=null)return wait('临时辅助仍留置，或原辅助当前不能归还');
         const k=group(home);if(k!==null&&(!int(k,1,1000000)||p.mons.some(r=>r!==loan&&group(r.mon)===k)))return wait('原生同族归还会移动其他成员');
         returning={home,loan};
       }else if(!pcIndex.has(temp.borrow))return wait('指定借用辅助暂不可用');
     }
-    const restore=()=>({ok:true,kind:'action',action:'swap',mode:mode||'breed',reason:'临时辅助已完成，归还原辅助',candidateUid:returning.home.uid,replaceUid:returning.loan.mon.uid,before,after:roster(guests,supports.map(r=>r===returning.loan?{mon:returning.home,sup:true}:r)),locks,stockUids});
+    const restore=()=>({ok:true,kind:'action',action:returning.home?'swap':'remove',mode:mode||'breed',reason:'临时辅助已完成，归还原位',candidateUid:returning.home?.uid??returning.loan.mon.uid,replaceUid:returning.home?returning.loan.mon.uid:null,before,after:roster(guests,returning.home?supports.map(r=>r===returning.loan?{mon:returning.home,sup:true}:r):supports.filter(r=>r!==returning.loan)),locks,stockUids});
     const availableParents=cfg.parents.filter(x=>!x.retireOnly&&!x.manualDitto&&!x.autoDitto).map(x=>x.uid);
     const desiredParents=new Set(availableParents);
     if(cfg.feed?.breeding?.trainingParents===true)for(const q of cfg.queue){
@@ -90,7 +110,7 @@ function plan(ns,cfg,view,options={}){
     }))return wait('定向目标尚未完成，暂时满蛋槽或等待亲代；现有辅助留位，训练照常');
     if(cfg.mode==='breed'&&!wantsBreed)return wait('孵化器已满；辅助不会加速已经在槽的蛋');
     if(reservedDitto&&p.eggs.length<eggCap)return wait('为现有已授权百变怪保留辅助位置');
-    let targets=[],breedingLayers=[],room=Infinity,nextEgg=null;
+    let targets=[],breedingLayers=[],room=Infinity,nextEgg=null,conditionalParent=null;
     if(mode==='train'){
       // 实际训练中的明确目标优先；空位才参考原生已核实可入驻的候补。不是经验到账时间预测。
       const active=new Map(guests.map(r=>[r.mon.uid,r.mon])),rows=new Map((view.candidates||[]).map(m=>[m.uid,m]));
@@ -110,9 +130,13 @@ function plan(ns,cfg,view,options={}){
       if(!Array.isArray(native)||!equal(native.map(r=>r.mon.uid),view.layerUids)||native.some(r=>!guests.includes(r)||!desiredParents.has(r.mon.uid)))
         return wait('现有可产蛋亲代不全在明确授权名单内');
       breedingLayers=native.map(r=>r.mon);
-      if(!breedingLayers.length)return wait('等待已授权的繁育亲代入驻');
-      if((p.bx??0)!==0||!int(view.eggWindowMs,60001,Number.MAX_SAFE_INTEGER))return wait('已有果效或临近产蛋，保留当前辅助以免改变蛋序');
       const b=view.breeding,goals=cfg.feed?.breeding?.targets||[];
+      if(!breedingLayers.length&&temp?.enabled===true&&A.eggAware===true&&goals.length===1&&goals[0].parents.length===1&&!cfg.feed?.breeding?.spiky?.enabled){
+        const u=goals[0].parents[0],m=pcIndex.get(u),op=b?.opportunities?.find(x=>x.uid===u);
+        if(m&&desiredParents.has(u)&&view.candidates?.some(x=>x.uid===u&&x.canAdd===true)&&op?.conditional===true&&op?.deterministic===true&&!m.lent&&!teamSet.has(u)&&!options.protected(u)){breedingLayers=[m];conditionalParent=u;}
+      }
+      if(!breedingLayers.length)return wait('等待已授权的繁育亲代入驻');
+      if((p.bx??0)!==0||!int(view.eggWindowMs,conditionalParent?0:60001,Number.MAX_SAFE_INTEGER))return wait('已有果效或临近产蛋，保留当前辅助以免改变蛋序');
       for(const m of breedingLayers){
         const op=b?.opportunities?.find(x=>x.uid===m.uid);
         if(!op?.capacity?.known||!int(op.capacity.remaining,1,100000))return wait('原生繁育家族容量待核实');
@@ -127,7 +151,7 @@ function plan(ns,cfg,view,options={}){
       if(A.eggAware===true){
         // 开启定向蛋序协同后，只有实际在位、已授权的唯一亲代及具体下一蛋结果才允许自动改善。
         const m=breedingLayers[0],op=b?.opportunities?.find(o=>o.uid===m?.uid),goal=goals.find(t=>t.parents?.includes(m?.uid));
-        if(!goals.length||breedingLayers.length!==1||!goal||b?.source!=='native-local'||b.actualParentKnown!==true||b.actualParentUid!==m.uid||
+        if(!goals.length||breedingLayers.length!==1||!goal||b?.source!=='native-local'||(conditionalParent!==m.uid&&(b.actualParentKnown!==true||b.actualParentUid!==m.uid))||
           !int(p.laid,0,Number.MAX_SAFE_INTEGER-2)||b.eggIndex!==p.laid||b.boostQueued!==0||op?.eggId!==goal.id||op.deterministic!==true||
           typeof op.eventTwin!=='boolean'||!int(op.eventShinyCount,0,2)||op.eventShinyCount>1+Number(op.eventTwin)||
           !Array.isArray(C.ONE_ONLY)||!Array.isArray(C.SHINY_LOCK)||!['fixedRoll','eggRate','regOf'].every(k=>typeof g[k]==='function'))
@@ -186,33 +210,36 @@ function plan(ns,cfg,view,options={}){
       return unavailable('当前定向蛋序结果与原生复核不一致');
     if(returning){
       if(!beforeEvent)return wait('下一蛋尚未核实，原辅助留待归还');
-      const revised=score(supports.map(r=>r===returning.loan?{mon:returning.home,sup:true}:r)),next=event(revised);
+      const revised=score(returning.home?supports.map(r=>r===returning.loan?{mon:returning.home,sup:true}:r):supports.filter(r=>r!==returning.loan)),next=event(revised);
       if(!next||beforeEvent.twin!==next.twin||beforeEvent.shiny.some((v,i)=>v&&!next.shiny[i])||beforeEvent.withBerry.some((v,i)=>v&&!next.withBerry[i]))return wait('当前蛋仍依赖临时辅助，继续监测并等待原生安全归还');
       return restore();
     }
-    if(temp&&!nextEgg)return wait('临时辅助仅用于已核实的定向下一蛋');
+    if((temp||autoMode)&&!nextEgg)return wait('临时辅助仅用于已核实的定向下一蛋');
     const candidates=stockRows.filter(m=>objective.has(key(m))&&!protectedUids.has(m.uid)&&!parents.has(m.uid)&&!training.has(m.uid)&&!m.lent&&!teamSet.has(m.uid)&&!g.godOut(m)&&!options.protected(m.uid));
     let best=null;
     for(const mon of candidates){
       // 当前首阶段只开放已实测的强化辅助（比克提尼类）给现有授权异色百变怪，避免泛用复制等改变未来原生机制。
       if(nextEgg&&key(mon)!=='lift'||temp&&mon.uid!==temp.borrow)continue;
-      const outs=[...(supports.length<supportSlots-Number(reservedDitto)?[null]:[]),...supports.filter(r=>!locked.has(r.mon.uid))];
+      const heldHomes=(temp?.enabled===true||autoMode)&&nextEgg&&cfg.feed?.breeding?.targets?.length===1&&cfg.feed.breeding.targets[0].parents.length===1?supports.filter(r=>(!temp||r.mon.uid===temp.home)&&locks.find(x=>x.uid===r.mon.uid)?.reason==='原生留置中'):[];
+      const outs=[...(supports.length<supportSlots-Number(reservedDitto)?[null]:[]),...supports.filter(r=>!locked.has(r.mon.uid)||heldHomes.includes(r))];
       for(const old of outs){
-        if(temp&&old?.mon.uid!==temp.home||g.supportBlock(mon,old)!=null)continue;
+        if(temp&&(old?.mon.uid??null)!==temp.home)continue;
+        const blocked=g.supportBlock(mon,old),waitMs=heldHomes.includes(old)?g.supportLeft(old.mon.uid):0;
+        if(blocked!=null&&!(waitMs>0&&blocked===g.supportHeld(old.mon.uid)))continue;
         const k=group(mon);
         if(k!==null&&(!int(k,1,1000000)||p.mons.some(r=>r!==old&&group(r.mon)===k)))continue;
         const afterRows=old?supports.map(r=>r===old?{mon,sup:true}:r):[...supports,{mon,sup:true}];
         const next=score(afterRows),primary=cmp(next.primary,base.primary);
         if(mode==='breed'&&next.twin>base.twin&&room<2)continue;
-        if(primary<=0)continue;
+        if(primary<=0&&!((temp?.enabled===true||autoMode)&&nextEgg))continue;
         const nextEvent=nextEgg?event(next):null;
         if(nextEgg){
           // 不为期望概率换位；同一次双胎结构、原有闪/用果机会均保留，目标无果闪蛋必须严格增加。
-          if(!nextEvent||next.shinyMultiplier<=base.shinyMultiplier||next.twin<base.twin||next.hatchMinutes>base.hatchMinutes||nextEvent.twin!==beforeEvent.twin||nextEvent.count<=beforeEvent.count||nextEvent.count>room||
+          if(!nextEvent||next.shinyMultiplier<=base.shinyMultiplier||(!temp&&!autoMode&&(next.twin<base.twin||next.hatchMinutes>base.hatchMinutes))||nextEvent.twin!==beforeEvent.twin||nextEvent.count<=beforeEvent.count||nextEvent.count>room||
             beforeEvent.shiny.some((v,i)=>v&&!nextEvent.shiny[i])||beforeEvent.withBerry.some((v,i)=>v&&!nextEvent.withBerry[i]))continue;
         }
         // 无目标改善一律不换；同目标分数只优先空位，再按稳定身份。
-        const choice={mon,old,afterRows,next,nextEvent};
+        const choice={mon,old,afterRows,next,nextEvent,waitMs};
         if(!best)best=choice;
         else{
           const delta=nextEgg?cmp([nextEvent.count,...next.primary],[best.nextEvent.count,...best.next.primary]):cmp(next.primary,best.next.primary);
@@ -223,8 +250,13 @@ function plan(ns,cfg,view,options={}){
     }
     if(!best)return {...wait(nextEgg?'K='+nextEgg.k+' 无可核实的无果增闪收益，保留现有辅助':'当前已无原生严格更优的安全辅助'),benefit:{before:base,after:base,...(beforeEvent?{event:{before:beforeEvent,after:beforeEvent}}:{})},score:{before:[...base.primary,0],after:[...base.primary,0]}};
     const next=best.next;
+    if(autoMode&&!temp)return {ok:true,kind:'pair-proposal',candidateUid:best.mon.uid,replaceUid:best.old?.mon.uid??null,eggIndex:nextEgg.k,homeIndex:best.old?before.supports.indexOf(best.old.mon.uid):before.supports.length,before,stockUids,reason:'已找到同K非消费临时辅助，需先保存精确归还配对',benefit:{event:{before:beforeEvent,after:best.nextEvent}}};
+    if(best.waitMs>0){
+      if(conditionalParent||best.waitMs+60000>=view.eggWindowMs)return {ok:true,kind:'hold',mode:'breed',reason:'指定辅助原生留置中，暂保留这一颗无果闪 K='+nextEgg.k,parentUid:nextEgg.mon.uid,parentSeated:!conditionalParent,eggIndex:nextEgg.k,before,stockUids,waitMs:best.waitMs,benefit:{event:{before:beforeEvent,after:best.nextEvent}}};
+      return {...wait('指定辅助留置中，可在下一蛋之前更换'),waitMs:best.waitMs};
+    }
     return {ok:true,kind:'action',action:best.old?'swap':'add',mode,reason:nextEgg?'K='+nextEgg.k+' 目标无果闪蛋 '+beforeEvent.count+' → '+best.nextEvent.count+'（双胎序列不变）':mode==='train'?'提高当前或候补训练经验加成':'提升未来繁育机会或新蛋孵化速度',
-      candidateUid:best.mon.uid,replaceUid:best.old?.mon.uid??null,before,after:roster(guests,best.afterRows),locks,stockUids,
+      ...(conditionalParent?{awaitParentUid:conditionalParent}:{}),candidateUid:best.mon.uid,replaceUid:best.old?.mon.uid??null,before,after:roster(guests,best.afterRows),locks,stockUids,
       score:{before:[...base.primary,0],after:[...next.primary,0]},benefit:{before:base,after:next,...(beforeEvent?{event:{before:beforeEvent,after:best.nextEvent}}:{})}};
   }catch{return unavailable('原生辅助效果或名单待核实');}
 }

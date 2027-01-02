@@ -106,7 +106,7 @@
     if(a.battle&&special(a.nodes[a.node]))return null;
     const start=a.node+(activeWild?1:0);let remaining=gap;
     for(let i=start;i<a.nodes.length;i++){
-      let n=a.nodes[i];if(!n)return null;if(n.type==='item'&&n.phenom&&!n.event&&!n.way&&!n.special&&!n.megaRaid&&!n.static&&!n.roam)continue;if(special(n))return null;
+      let n=a.nodes[i];if(!n)return null;if(n.type==='item'&&n.phenom&&!n.event&&!n.way&&!n.special&&!n.megaRaid&&!n.static&&!n.roam)continue;if(special(n)&&!(n.type==='wild'&&n.phenom&&n.phenomenon&&!n.event&&!n.way&&!n.special&&!n.megaRaid&&!n.static&&!n.roam))return null;
       if(n.type!=='wild'){if(!['heal','item','loot','chest','berry','candy','trainer','gym'].includes(n.type))return null;continue;}
       if(remaining-->0)continue;
       if(Number.isSafeInteger(n.routeId)){const identity=a.routeIdentities?.[n.routeId];if(!identity)return null;n={...n,...identity};}
@@ -115,9 +115,9 @@
       const same=(x,y)=>JSON.stringify(canonical(x))===JSON.stringify(canonical(y));
       const matches=[...new Set(engine.nodes(ch))].filter(r=>r.name===n.name&&r.bg===n.bg&&same(r.areas,n.areas)&&same(r.species,n.species)&&same(r.lv,n.lv)&&same(r.habitat,n.habitat)&&same(r.climate,n.climate)&&!!r.explicitIndoor===!!n.indoor);
       if(matches.length!==1)return null;
-      const p=engine.predict(matches[0],ch,K);
+      const p=n.phenom?engine.predictPhenomenon?.(matches[0],ch,K,n.phenomenon):engine.predict(matches[0],ch,K);
       if(!p)return null;
-      return {chId:ch,index:i,routeName:matches[0].name,weather:engine.weather?.(matches[0],ch)??null,phase:engine.phase,candidates:(p.candidates||[{id:p.id,probability:1}]).filter(c=>!c.veiled&&c.probability>0),level:p.level};
+      return {chId:ch,index:i,routeName:matches[0].name,weather:engine.weather?.(matches[0],ch)??null,phase:engine.phase,phenomenon:n.phenom===true,candidates:(p.candidates||[{id:p.id,probability:1}]).filter(c=>!c.veiled&&c.probability>0),level:p.level};
     }
     return null;
   }
@@ -126,7 +126,7 @@
     const species=[...result.species];
     for(const c of n.candidates){
       const info=root.PC_DATA[c.id]||root.PC_DATA[root.PCG_ENCOUNTERS.baseOf(c.id)];
-      const route={id:c.id,name:info?.n||'#'+c.id,rate:info?.r||0,chId:n.chId,j:K-base,entryK:base,probability:c.probability,level:n.level,natural:true,normal:true,precise:false,stageCandidates:n.candidates};
+      const route={id:c.id,name:info?.n||'#'+c.id,rate:info?.r||0,chId:n.chId,j:K-base,entryK:base,probability:c.probability,level:n.level,phenomenon:n.phenomenon===true,natural:true,normal:true,precise:false,stageCandidates:n.candidates};
       const at=species.findIndex(r=>r.id===c.id), old=species[at], routes=[...(old?.routes||[]),route], row={...old,...route,routes,entries:[base],safe:true,window:{start:base,end:base}};
       if(at<0)species.push(row);else species[at]=row;
     }

@@ -46,7 +46,7 @@ function boot({ empty = false, realCapture = false, clock = false, storage, setu
   }
   const document = { getElementById: id => elements.get(id), createElement: () => element('host'), body: { appendChild: el => elements.set(el.id, el) } };
   const blocked = () => { throw new Error('禁止写游戏数据'); };
-  const ctx = load({ setTimeout, clearTimeout, document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener:listen,removeEventListener:unlisten,setInterval: fn => timers.push(fn), localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
+  const ctx = load({ setTimeout, clearTimeout, document, Date: clock ? class extends Date { static now() { return now; } } : Date, addEventListener:listen,removeEventListener:unlisten,setInterval: fn => {const id=timers.length;timers.push(fn);return id;}, clearInterval: id=>{timers[id]=()=>{};}, localStorage: { setItem: blocked }, sessionStorage: { setItem: blocked } });
   document.defaultView=ctx;
   if (storage) ctx.chrome = { runtime: require('./operation-port-fixture.cjs').runtime(storage), storage: { local: legacyAuto ? {...storage,get:async key=>{
     const result=await storage.get(key);

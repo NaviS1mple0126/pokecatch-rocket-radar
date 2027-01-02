@@ -425,7 +425,15 @@ async function bossForecast(args={}){
    add('zone:'+row.id+':'+row.foe+':'+Number(row.chroma),row.chroma?'精英异色':row.megaZone?'Mega团':'普通神兽',p,{id:row.id,foe:row.foe,chroma:row.chroma,megaZone:row.megaZone,region:row.region});
  }}catch{/* 具体目标独立核验失败，保留已核实类别 */}
  try{await T.Raids.sync?.();if(T.Raids.ready?.()===true&&T.Raids.unlocked?.()===true){const date=T.Raids.dateKey(),regs=T.Raids.regions?.()||[];for(const value of regs){const reg=typeof value==='string'?value:value?.key;if(!reg)continue;const id=T.Raids.bossOn(reg,date);if(!Number.isSafeInteger(id)||id<=0||T.Raids.done(reg,date,id))continue;add('raid:'+reg+':'+date+':'+id,'每日团闪',T.Raids.pityReady(reg,date)===true?1:c.RAID.CATCH,{id,foe:T.Raids.formOf(id,reg,date)||id,region:reg,date,pity:T.Raids.pity(reg,date),pityLimit:c.RAID.PITY});}}}catch{}
- try{const w=T.WorldBoss.state();if(T.WorldBoss.catchable(w)===true)add('world:'+w.n,'阿尔宙斯',c.WORLDBOSS.CATCH,{id:493,foe:493,edition:w.n});}catch{}
+ // 普通游走只能等待自然遭遇：不调用会重新随机生成位置的 Roaming.update/here。
+ try{const snapshot=JSON.parse(currentSave),originalRoam=snapshot?.roam,masterBall=Number.isSafeInteger(snapshot?.items?.['master-ball'])&&snapshot.items['master-ball']>0;for(const z of T.LegendZones.ROAM_ZONES||[]){const id=z.id,at=originalRoam?.at?.[id],cap=s.adv?.capture||{};
+   if(T.LegendZones.state(z)!=='done'&&T.Roaming.free(id)===true&&cap.on!==false&&g.hasRoom()&&(!['new','missing'].includes(cap.target)||!g.ownsHere(id)||g.fitsFamily({id},z.region))){
+    const spot=Number.isSafeInteger(at?.ch)&&at.until>g.time()&&at.ch<=s.adv?.unlocked&&T.STORY.regionOf(at.ch)?.key===z.region?{chapter:at.ch,chapterName:T.STORY.CHAPTERS[at.ch]?.name||null,until:at.until}:{};
+    add('roam:'+id,'游走神兽（自然遭遇）',masterBall?1:roam,{id,foe:id,region:z.region,roaming:true,masterBall,...spot});
+   }
+   const foe=T.LegendZones.chromaFoe(z);if(Number.isSafeInteger(foe)&&foe>0&&T.LegendZones.eliteOpen(z)===true&&T.LegendZones.chromaStage(id,foe)===2&&!options.some(o=>o.key==='zone:'+id+':'+foe+':1'))add('zone:'+id+':'+foe+':1','游走神兽异色挑战',c.ELITE.CHROMA.CATCH,{id,foe,chroma:true,region:z.region});
+ }}catch{}
+ try{const w=T.WorldBoss.state();if(T.WorldBoss.catchable(w)===true)add('world:'+w.n,'阿尔宙斯',c.WORLDBOSS.CATCH,{id:493,foe:493,edition:w.n});if(w.phase==='capture'&&w.second?.fallAt&&T.LegendZones.eliteOpen(T.LegendZones.get(493))===true&&T.LegendZones.chromaStage(493)===2){const foe=T.WorldBoss.shinyId(w);if(Number.isSafeInteger(foe)&&foe>0)add('world:'+w.n+':shiny:'+foe,'阿尔宙斯异色',c.ELITE.CHROMA.CATCH,{id:493,foe,chroma:true,edition:w.n});}}catch{}
  try{const a=s.adv,z=a?.zone;if(z&&!z.won&&!z.riddle&&!z.mch&&(!z.elite||z.chroma===2||z.mcap===true)&&g.DEX[z.foe||z.id]){
   const foe=z.foe||z.id,mega=isMegaZone(z.id),world=z.id===493;
   const p=mega?T.MegaRaid.odds(z.id,!!z.chroma):world?c.WORLDBOSS.CATCH:z.chroma?c.ELITE.CHROMA.CATCH:T.Adventure.catchProb(T.Adventure.catchCtx({id:foe,level:z.level,shiny:false}));
