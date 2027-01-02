@@ -67,10 +67,10 @@ async function exercise(mode){
  must(sourceTrack.K===target.K&&sourceTrack.id===target.id&&sourceTrack.sourceReplanPending===true&&!sourceTrack.failure,'重规划改变原目标');
  return {mode,prearm,restarts,stepCount,target:{id:target.id,K:target.K},page:T.App.current,visibleUnfocusedLearning:true,nativeSpeed,prefsRestored:true,sourceReplan:{from:beforeSwitch.adv.chapter,to:destination,K:sourceTrack.K,reads,noOldRouteCommit:true}};
 }
-const file=process.argv[2],raw=fs.readFileSync(file);
+const file=process.argv[2],raw=fs.readFileSync(file),randomSeed=Number(process.argv[5]||20270102);
 for(const cacheMode of (process.argv[4]?[process.argv[4]]:['public-miss','hit']))for(const mode of (process.argv[3]?[process.argv[3]]:['giant','speed'])){
- const lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:true});
+ const lab=openHistoricalGame(file,fixture(),{originalBusiness:true,fullModules:true,clockFixture:true,randomSeed});
  const bridge=attach(lab,raw,{holdout:false,cacheMode,modules,probeExpression:'(()=>{const n=PCG_NATIVE_NAVIGATION,v=n.read(true);return {phase:n.compatStatus()?.phase,rate:v?.adv?.roadRate,padding:v?.adv?.paddingRuleVerified}})()',ready:r=>r?.phase==='complete'&&r.rate?.capture&&r.padding===true});
  lab.startAsync('('+exercise.toString()+')('+JSON.stringify(mode)+')');const result=lab.finishAsync();
- console.log(JSON.stringify({sha:lab.sha,cacheMode,bridge,...result}));
+ console.log(JSON.stringify({sha:lab.sha,cacheMode,randomSeed,bridge,...result}));
 }

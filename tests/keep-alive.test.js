@@ -62,7 +62,7 @@ function clientFixture(initial={}){
  const root={document:{hidden:false,readyState:'complete',getElementById:id=>id==='app'?{}:null,querySelector:()=>null},
   navigator:{onLine:true},location:{origin:'https://example.invalid',reload(){reloads++;}},fetch:async()=>{heads++;return {ok:true};},
   sessionStorage:{getItem:k=>session.get(k),setItem:(k,v)=>session.set(k,v),removeItem:k=>session.delete(k)},
-  addEventListener:(name,fn)=>events.set(name,fn),setInterval:fn=>{timers.set(++serial,fn);return serial;},clearInterval:id=>timers.delete(id),setTimeout,
+  chrome:{storage:{onChanged:{addListener:fn=>events.set('storageChanged',fn)}}},addEventListener:(name,fn)=>events.set(name,fn),setInterval:fn=>{timers.set(++serial,fn);return serial;},clearInterval:id=>timers.delete(id),setTimeout,
   PCG_NATIVE_NAVIGATION:{keep:(command)=>{if(command==='keepStatus')return {ready:true,scope:'A',owner:true,cloud:'error',page:'adventure',risky:false,battle:false,paused:false};commands.push(command);return {ok:true};}}};
  const storage={get:async k=>k===null?structuredClone(data):{[k]:structuredClone(data[k])},set:async o=>Object.assign(data,structuredClone(o))};
  vm.runInNewContext(fs.readFileSync(require.resolve('../keep-alive.js'),'utf8'),{window:root,Date:class extends Date{static now(){return clock;}}});
@@ -83,7 +83,7 @@ test('往返缓存清理唯一保活计时器，恢复真实持久配置且不�
  const h=clientFixture({resume:false,reconnect:true});await h.flush();
  assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),false);assert.equal(h.timers.size,1);
  await h.tick();
- h.events.get('pagehide')({persisted:true});assert.equal(h.timers.size,0);
+ h.events.get('pagehide')({persisted:true});assert.equal(h.timers.size,0);assert.equal(h.elements.get('pc-keep-reconnect').disabled,true);h.elements.get('pc-keep-resume-now').onclick();assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),false);
  await h.tick(20000);assert.deepEqual(h.commands,[]);
  h.data['pcg.keepAlive.v1']=K.normalize({resume:false,reconnect:false});
  h.events.get('pageshow')({persisted:true});h.events.get('pageshow')({persisted:true});await h.flush();
@@ -97,4 +97,23 @@ test('往返缓存清理唯一保活计时器，恢复真实持久配置且不�
  h.elements.get('pc-keep-resume-now').onclick();assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),true);
  h.events.get('pagehide')({persisted:true});assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),false);h.events.get('pageshow')({persisted:true});assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),false,'尚未读取当前持久配置，不能提前提交任务');await h.flush();
  assert.equal(h.timers.size,1);assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),true,'同一缓存页保留明确点击的恢复，不重读成新页面');
+});
+
+test('历史返回旧表单值不覆盖持久授权，缓存加载期间旧跨标签事件重新读取而不打开任务',async()=>{
+ const h=clientFixture({resume:false,reconnect:false});await h.flush();
+ h.events.get('pageshow')({persisted:false});
+ // 浏览器可能在 pageshow 后恢复历史表单状态，这不是用户 onchange。
+ h.elements.get('pc-keep-reconnect').checked=true;
+ await new Promise(r=>setTimeout(r,10));
+ assert.equal(h.elements.get('pc-keep-reconnect').checked,false);
+ assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),false);
+ h.events.get('pagehide')({persisted:true});h.events.get('pageshow')({persisted:true});
+ // 旧页面冻结期间排队的 storage 事件不得覆盖本轮权威读取。
+ h.events.get('storageChanged')({'pcg.keepAlive.v1':{newValue:K.normalize({resume:true,reconnect:true})}},'local');
+ assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),false);
+ await h.flush();
+ assert.equal(h.elements.get('pc-keep-reconnect').checked,false);
+ assert.equal(h.elements.get('pc-keep-resume').checked,false);
+ assert.equal(h.root.PCG_KEEP_ALIVE.taskAllowed(),false);
+ assert.equal(h.timers.size,1);
 });

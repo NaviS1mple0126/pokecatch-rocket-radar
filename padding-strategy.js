@@ -22,10 +22,11 @@
       chapter: mode === 'giant' ? 83 : Number.isInteger(value.chapter) ? value.chapter : -1,
       cutoff: ['opening', 'grass', 'items'].includes(value.cutoff) ? value.cutoff : mode === 'custom' ? 'grass' : 'opening' };
   }
-  function available(save, engine, ch, excluded = new Set()) {
+  function choiceBlocked(save,ch,policy='opening'){return save.adv?.paddingChoiceBlocked?.[policy]?.includes(ch)===true;}
+  function available(save, engine, ch, excluded = new Set(),policy='opening') {
     const d = root.PC_ENCOUNTER_DATA, def = d.chapters[ch];
     if (!Number.isInteger(ch) || ch < 0 || !def || def.league || excluded.has(ch) ||
-      ch > (save.adv?.unlocked ?? save.adv?.chapter ?? -1)) return false;
+      ch > (save.adv?.unlocked ?? save.adv?.chapter ?? -1)||choiceBlocked(save,ch,policy)) return false;
     if (save.link?.to && def.region !== (save.link.side === 'to' ? save.link.to : save.link.from)) return false;
     // 只在速度模式/指定重开时选稳定普通章节，收益模式可留在已经正常进入的图。
     if (d.megaRules.some(rule => rule.ch === ch)) return false;
@@ -37,7 +38,7 @@
   function ranked(save, engine, excluded, policy, layouts = new Map()) {
     const rows = [];
     for (let ch = 0; ch <= Math.min(save.adv.unlocked ?? save.adv.chapter, root.PC_ENCOUNTER_DATA.chapters.length - 1); ch++) {
-      if (!available(save, engine, ch, excluded)) continue;
+      if (!available(save, engine, ch, excluded,policy)) continue;
       const route = engine.nodes(ch), nodes = layouts.get(ch)?.nodes || route.map(n => n.type ? n : { ...n, type: 'wild' });
       const part = segment(nodes, policy);
       if (!part.count) continue;
@@ -88,7 +89,7 @@
     }
     function clear() { revision++; history = {}; interrupted.clear(); samples.clear(); cycle = null; testing = false; persist(); }
     function fastest(save, engine, excluded, remaining, margin, policy, preferred=null) {
-      const id = [save.adv.unlocked, save.adv.chapter, policy, ...excluded.keys()].join('|');
+      const id = [save.adv.unlocked, save.adv.chapter, policy, (save.adv.paddingChoiceBlocked?.[policy]||[]).join(','), ...excluded.keys()].join('|');
       if (!ranking || rankKey !== id) { ranking = ranked(save, engine, excluded, policy, layouts); rankKey = id; }
       const live = ranking.filter(ch => !excluded.has(ch));
       const rate = ch => Number(history[ch + ':' + policy]) || 0;
@@ -185,5 +186,5 @@
       reset: (preserveTest=false) => { cycle = null; pool = null; ranking = null; if(!preserveTest)testing = false; },
       get cycling() { return !!cycle; } };
   }
-  root.PCG_PADDING_STRATEGY = { defaults, maxRouteWild, normalize, available, candidates, ordinary, segment, create };
+  root.PCG_PADDING_STRATEGY = { choiceBlocked, defaults, maxRouteWild, normalize, available, candidates, ordinary, segment, create };
 })(typeof window !== 'undefined' ? window : globalThis);

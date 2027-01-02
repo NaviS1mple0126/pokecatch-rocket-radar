@@ -673,7 +673,7 @@ function roadFamilyStock(ns,save){
    for(const key of ids){const id=Number(key),head=g.famRoot(id);if(!Number.isSafeInteger(id)||id<1||!Number.isSafeInteger(head)||head<1)return null;roots[id]=head;}
    roadFamilyRoots.set(g,{refs,roots});
   }
-  const groups=Object.create(null),byRegion=Object.create(null);
+  const groups=Object.create(null),byRegion=Object.create(null),recentWild=Object.create(null);
   for(const r of regions){
    if(!r?.key)continue;const group=g.groupOf(r.key);
    if(!['all','from','to'].includes(group))return null;
@@ -686,15 +686,15 @@ function roadFamilyStock(ns,save){
     uids.add(m.uid);const head=roots[m.id];if(!indexed.has(head))indexed.set(head,[]);indexed.get(head).push(m);
    }
    if(groups[group]===null)continue;
-   const counts=Object.create(null);
+   const counts=Object.create(null),recent=Object.create(null);
    for(const [head,members] of indexed){
     const places=g.famPlaces(head),free=g.famFree(head,members),cap=g.famFree(head,[]);
     if(!Array.isArray(places)||!Number.isSafeInteger(free)||free<0||!Number.isSafeInteger(cap)||cap<1||free!==Math.max(0,cap-members.length)){counts[head]=null;continue;}
-    counts[head]={owned:members.length,remaining:free};
+    counts[head]={owned:members.length,remaining:free};for(const m of members)if(Number.isSafeInteger(m.wk)&&m.wk>=0&&m.wk<save.wildN)recent[head]=Math.max(recent[head]??-1,m.wk);
    }
-   groups[group]=counts;
+   groups[group]=counts;recentWild[group]=recent;
   }
-  return g.S===save?{roots,byRegion,groups}:null;
+  return g.S===save?{roots,byRegion,groups,recentWild}:null;
  }catch{return null;}
 }
 // 已审查原包 SHA-256: a1d85fb417e219a91033558c1585adf8fa86c87c79a43aa329e50549142d033f
@@ -710,6 +710,53 @@ const reviewedRoadDaily={"roadRate":{"rng":{"save":"get S(){return O}","rng":"(s
 const reviewedRoad642={"roadRate":{"rng":{"save":"get S(){return P}","rng":"(s,d,M=0)=>ec(`${Vl()}|${s}|${d}|${M}`)","next":"function Kl(){return Number.isFinite(P.wildN)||(P.wildN=Math.max(0,Math.floor(+P.stats?.battles||0))),P.wildN++}","rate":"s=>Math.min(1,n.SHINY_RATE*(Es(s)?2:1))","done":"Es","base":0.00048828125},"stage":{"rule":"ordinary-family-stage-v1","step":"ti","stepBody":"()=>Oo()?qa():[]","tick":"jr","tickBody":"()=>Oo()?Si():[]"},"capture":{"prob":"function In(R){const Y=$.DEX[R.mon.id],xt=O().battle?.rate??(Y.legendary||Y.mythical?n.LEGENDARY_CAPTURE_RATE:null),Ot=(xt!=null?xt/255:Y.captureRate*n.CAPTURE_BONUS/255)+Un(R.mon),Ct=$.buffMult(\"capture\");return Math.min(n.CAPTURE_MAX*Ct,Ot*Ct)}","ctx":"function is(R){return{mon:R,level:R.level}}","act":"function Vs(R,Y=!1,xt=null){const Ot=po();if(!Y&&O().capture.on&&($.isDup(R,Ot)||$.overRoom(R,Ot))){const ds=$.receive({uid:R.uid,id:R.id,level:R.level,xp:0,shiny:R.shiny},{home:Ot,room:!0,rise:Io(),caught:!0});return $.S.stats.caught++,$.tally(\"caught\",ds.mon.reg),{type:\"capture\",ball:null,shakes:3,success:!0,prob:1,isNew:!1,inTeam:!1,enemy:{id:R.id,level:R.level,shiny:R.shiny,uid:R.uid},candy:ds.dup}}if(!Y&&!qs(R))return null;if(!$.hasRoom())return{type:\"captureSkip\",reason:e(\"Le PC est plein !\"),shiny:R.shiny};const Ct=is(R),Ya=xt?.ball||Qs(Ct);$.S.stats.throws++;const Sa=xt?.prob??In(Ct),bn=Math.pow(Sa,.25);let Gn=0;const ns=R.wk!=null&&!xt?ue(R.wk,\"wildcatch\"):Y||O().battle?.kind===\"static\"?ue($.S.bossN=(+$.S.bossN||0)+1,\"bosscatch\"):_t;for(;Gn<4&&ns()<bn;)Gn++;const Os=Gn===4,ws={type:\"capture\",ball:Ya,shakes:Math.min(3,Gn),success:Os,enemy:{id:R.id,level:R.level,shiny:R.shiny,uid:R.uid},prob:Sa};if(Os){const ds=O().nodes[O().node],ln={uid:R.uid,id:R.id,level:R.level,xp:0,caughtAt:Date.now(),where:ds?.where||ds?.name,shiny:R.shiny};Number.isInteger(R.wk)&&(ln.wk=R.wk);const Hn=$.receive(ln,{home:Ot,rise:Io(),caught:!0});ws.isNew=!!Hn.isNew,Hn.dup&&(ws.candy=Hn.dup),ws.inTeam=$.S.team.includes(ln.uid),ws.where=ln.where,ws.ch=O().chapter,$.S.stats.caught++,$.tally(\"caught\",ln.reg);const ps=O().battle;ln.shiny&&ps?.kind===\"wild\"&&!ps.roam&&!ps.megaRaid&&$.S.stats.shinyMet>($.S.stats.shinyGot||0)&&($.S.stats.shinyGot=($.S.stats.shinyGot||0)+1),(ln.shiny||$.isLegend(ln.id))&&a.Cloud?.rush()}return ws}","buff":"(s,d=Ma())=>{const M=P.buffs?.[s];return M&&M.until>d&&n.BUFF_BERRIES[M.key]?M:null}","mult":"s=>{const d=Za(s);return d?n.BUFF_BERRIES[d.key].mult:1}"}},"roadStage":{"rule":"ordinary-family-stage-v1","step":"ti","stepBody":"()=>Oo()?qa():[]","tick":"jr","tickBody":"()=>Oo()?Si():[]"},"roadHabitat":{"key":"b","keyBody":"R=>R?.habitat?R.habitat:R?.areas?.length?`${R.name}|${R.areas.join(\"+\")}`:R?.species?.length?`${R.name}|species`:null","zone":"me","zoneBody":"function me(R,Y=O().chapter,xt=!1,Ot=null,Ct=!1,Ya=!1){const Sa=ce(R),bn=!Sa&&R?.special&&R.pool&&R.pool.filter(ln=>!ln.when||ln.when.some(Hn=>we(R).has(Hn)));let Gn=Sa?Ye(Sa,R,Y,Ot):bn?.length?bn.map(ln=>({...ln,when:void 0})):R&&W(R)||(R&&R.areas?L(R.areas,Y,R.lv):[]),ns=[];Gn.some(ln=>ln.w>0)?(!Sa&&!bn?.length&&(Gn=H(Gn,R,Y)),ns=xt?Gn.filter(ln=>ln.off):[],Gn=Gn.filter(ln=>!ln.off)):Gn=Z(Y),Ya&&(Gn=Pe(Gn,Y));const Os=Gn.reduce((ln,Hn)=>ln+Hn.w,0)||1,ws={};for(const ln of Gn){const Hn=ws[ln.id]||(ws[ln.id]={id:ln.id,w:0,min:ln.min,max:ln.max,when:ln.when});ln.when||(Hn.when=void 0),Hn.w+=ln.w,Hn.min=Math.min(Hn.min,ln.min),Hn.max=Math.max(Hn.max,ln.max)}if(Ct&&!R?.event)for(const ln of Object.values(ws)){const Hn=Lt(ln.id,ln.max,Y),ps=Ya?st(Hn):be(Hn,!0);if(ps.length<2)continue;const k=ln.w;for(const{id:Ee,p:St}of ps){const Vt=ws[Ee]||(ws[Ee]={id:Ee,w:0,min:ln.min,max:ln.max,when:ln.when,evolved:!0});Ee===ln.id?Vt.w-=k*(1-St):(Vt.w+=k*St,Vt.min=Math.min(Vt.min,ln.min),Vt.max=Math.max(Vt.max,ln.max))}}const ds=Object.values(ws).filter(ln=>ln.w>1e-9).map(ln=>({...ln,id:a.FORMS?.vivillonHere?.(ln.id)??ln.id,pct:ln.w/Os,on:!0,boost:Ya&&gt(ln.id)>1})).sort((ln,Hn)=>Hn.pct-ln.pct);for(const ln of ns){const Hn=ln.wOn/(Os+ln.wOn),ps=Ct&&!R?.event?be(Lt(ln.id,ln.max,Y),!0):[{id:ln.id,p:1}];for(const k of ps)!ws[k.id]&&!ds.some(Ee=>Ee.id===k.id)&&ds.push({id:k.id,min:ln.min,max:ln.max,when:ln.when,on:!1,pct:Hn*k.p,evolved:k.id!==ln.id||void 0})}return ds}"},"roadRngRead":{"save":"get S(){return P}","rng":"(s,d,M=0)=>ec(`${Vl()}|${s}|${d}|${M}`)","next":"function Kl(){return Number.isFinite(P.wildN)||(P.wildN=Math.max(0,Math.floor(+P.stats?.battles||0))),P.wildN++}","rate":"s=>Math.min(1,n.SHINY_RATE*(Es(s)?2:1))","done":"Es","base":0.00048828125}};
 const reviewedRoad642Hotfix={"roadRate":{"rng":{"save":"get S(){return P}","rng":"(s,c,M=0)=>tc(`${Ul()}|${s}|${c}|${M}`)","next":"function ac(){return Number.isFinite(P.wildN)||(P.wildN=Math.max(0,Math.floor(+P.stats?.battles||0))),P.wildN++}","rate":"s=>Math.min(1,n.SHINY_RATE*(Ds(s)?2:1))","done":"Ds","base":0.00048828125},"stage":{"rule":"ordinary-family-stage-v1","step":"vi","stepBody":"()=>Lo()?za():[]","tick":"Pr","tickBody":"()=>Lo()?Ri():[]"},"capture":{"prob":"function _n(R){const X=$.DEX[R.mon.id],xt=A().battle?.rate??(X.legendary||X.mythical?n.LEGENDARY_CAPTURE_RATE:null),At=(xt!=null?xt/255:X.captureRate*n.CAPTURE_BONUS/255)+Hn(R.mon),It=$.buffMult(\"capture\");return Math.min(n.CAPTURE_MAX*It,At*It)}","ctx":"function fs(R){return{mon:R,level:R.level}}","act":"function Vs(R,X=!1,xt=null){const At=fo();if(!X&&A().capture.on&&($.isDup(R,At)||$.overRoom(R,At))){const gs=$.receive({uid:R.uid,id:R.id,level:R.level,xp:0,shiny:R.shiny},{home:At,room:!0,rise:Co(),caught:!0});return $.S.stats.caught++,$.tally(\"caught\",gs.mon.reg),{type:\"capture\",ball:null,shakes:3,success:!0,prob:1,isNew:!1,inTeam:!1,enemy:{id:R.id,level:R.level,shiny:R.shiny,uid:R.uid},candy:gs.dup}}if(!X&&!_s(R))return null;if(!$.hasRoom())return{type:\"captureSkip\",reason:e(\"Le PC est plein !\"),shiny:R.shiny};const It=fs(R),Za=xt?.ball||Js(It);$.S.stats.throws++;const Ia=xt?.prob??_n(It),xn=Math.pow(Ia,.25);let Wn=0;const cs=R.wk!=null&&!xt?ce(R.wk,\"wildcatch\"):X||A().battle?.kind===\"static\"?ce($.S.bossN=(+$.S.bossN||0)+1,\"bosscatch\"):qt;for(;Wn<4&&cs()<xn;)Wn++;const Ts=Wn===4,Rs={type:\"capture\",ball:Za,shakes:Math.min(3,Wn),success:Ts,enemy:{id:R.id,level:R.level,shiny:R.shiny,uid:R.uid},prob:Ia};if(Ts){const gs=A().nodes[A().node],hn={uid:R.uid,id:R.id,level:R.level,xp:0,caughtAt:Date.now(),where:gs?.where||gs?.name,shiny:R.shiny};Number.isInteger(R.wk)&&(hn.wk=R.wk);const Kn=$.receive(hn,{home:At,rise:Co(),caught:!0});Rs.isNew=!!Kn.isNew,Kn.dup&&(Rs.candy=Kn.dup),Rs.inTeam=$.S.team.includes(hn.uid),Rs.where=hn.where,Rs.ch=A().chapter,$.S.stats.caught++,$.tally(\"caught\",hn.reg);const ks=A().battle;hn.shiny&&ks?.kind===\"wild\"&&!ks.roam&&!ks.megaRaid&&$.S.stats.shinyMet>($.S.stats.shinyGot||0)&&($.S.stats.shinyGot=($.S.stats.shinyGot||0)+1),(hn.shiny||$.isLegend(hn.id))&&a.Cloud?.rush()}return Rs}","buff":"(s,c=Ea())=>{const M=P.buffs?.[s];return M&&M.until>c&&n.BUFF_BERRIES[M.key]?M:null}","mult":"s=>{const c=an(s);return c?n.BUFF_BERRIES[c.key].mult:1}"}},"roadStage":{"rule":"ordinary-family-stage-v1","step":"vi","stepBody":"()=>Lo()?za():[]","tick":"Pr","tickBody":"()=>Lo()?Ri():[]"},"roadHabitat":{"key":"w","keyBody":"R=>R?.habitat?R.habitat:R?.areas?.length?`${R.name}|${R.areas.join(\"+\")}`:R?.species?.length?`${R.name}|species`:null","zone":"ie","zoneBody":"function ie(R,X=A().chapter,xt=!1,At=null,It=!1,Za=!1){const Ia=pe(R),xn=!Ia&&R?.special&&R.pool&&R.pool.filter(hn=>!hn.when||hn.when.some(Kn=>de(R).has(Kn)));let Wn=Ia?_e(Ia,R,X,At):xn?.length?xn.map(hn=>({...hn,when:void 0})):R&&W(R)||(R&&R.areas?L(R.areas,X,R.lv):[]),cs=[];Wn.some(hn=>hn.w>0)?(!Ia&&!xn?.length&&(Wn=ae(Wn,R,X)),cs=xt?Wn.filter(hn=>hn.off):[],Wn=Wn.filter(hn=>!hn.off)):Wn=Y(X),Za&&(Wn=Ce(Wn,X));const Ts=Wn.reduce((hn,Kn)=>hn+Kn.w,0)||1,Rs={};for(const hn of Wn){const Kn=Rs[hn.id]||(Rs[hn.id]={id:hn.id,w:0,min:hn.min,max:hn.max,when:hn.when});hn.when||(Kn.when=void 0),Kn.w+=hn.w,Kn.min=Math.min(Kn.min,hn.min),Kn.max=Math.max(Kn.max,hn.max)}if(It&&!R?.event)for(const hn of Object.values(Rs)){const Kn=Ct(hn.id,hn.max,X),ks=Za?Je(Kn):ke(Kn,!0);if(ks.length<2)continue;const k=hn.w;for(const{id:Se,p:$t}of ks){const Wt=Rs[Se]||(Rs[Se]={id:Se,w:0,min:hn.min,max:hn.max,when:hn.when,evolved:!0});Se===hn.id?Wt.w-=k*(1-$t):(Wt.w+=k*$t,Wt.min=Math.min(Wt.min,hn.min),Wt.max=Math.max(Wt.max,hn.max))}}const gs=Object.values(Rs).filter(hn=>hn.w>1e-9).map(hn=>({...hn,id:a.FORMS?.vivillonHere?.(hn.id)??hn.id,pct:hn.w/Ts,on:!0,boost:Za&&kt(hn.id)>1})).sort((hn,Kn)=>Kn.pct-hn.pct);for(const hn of cs){const Kn=hn.wOn/(Ts+hn.wOn),ks=It&&!R?.event?ke(Ct(hn.id,hn.max,X),!0):[{id:hn.id,p:1}];for(const k of ks)!Rs[k.id]&&!gs.some(Se=>Se.id===k.id)&&gs.push({id:k.id,min:hn.min,max:hn.max,when:hn.when,on:!1,pct:Kn*k.p,evolved:k.id!==hn.id||void 0})}return gs}"},"roadRngRead":{"save":"get S(){return P}","rng":"(s,c,M=0)=>tc(`${Ul()}|${s}|${c}|${M}`)","next":"function ac(){return Number.isFinite(P.wildN)||(P.wildN=Math.max(0,Math.floor(+P.stats?.battles||0))),P.wildN++}","rate":"s=>Math.min(1,n.SHINY_RATE*(Ds(s)?2:1))","done":"Ds","base":0.00048828125}};
 function reviewedRoad(build){const p=build==='a1d85fb417'?reviewedRoadProof:build==='279cf4dacc'?reviewedRoad640:build==='95b6422fe0'?reviewedRoad640Hotfix:build==='b24eef4629'?reviewedRoadDaily:build==='5af94fde34'?reviewedRoad642:build==='f69a4c4cb9'?reviewedRoad642Hotfix:null;return p?JSON.parse(JSON.stringify(p)):null;}
+  // 原生 buildChapter 会在未领取礼物/可兑换化石处插入等待玩家选择的 gift 格。
+  // 只读静态步骤并按真实领取状态与刷法截点排除目标地图，不代领、不调用原生兑换。
+  const paddingChoiceCache=new WeakMap();
+  function roadPaddingChoiceBlocked(ns,save){
+    if(ns.Game?.S!==save||!Array.isArray(ns.STORY?.CHAPTERS))return null;
+    const blocked={opening:[],grass:[],items:[]},gifts=save.adv?.gifts,badges=save.adv?.badges;
+    const tradeKnown=!!shape(src(ns.Game.keyHeld),'@k=>@count(@k)+(@s.link?.stash?.items?.[@k]||0)',{whole:true});
+    const tradeWaiting=keys=>{try{return !tradeKnown||!keys||keys.some(key=>{const n=ns.Game.keyHeld(key);return !Number.isFinite(n)||n<0||n>0;});}catch{return true;}};
+    for(let ch=0;ch<ns.STORY.CHAPTERS.length;ch++){
+      const chapter=field(ns.STORY.CHAPTERS,String(ch)),steps=field(chapter,'steps');if(!Array.isArray(steps))continue;
+      let gate=paddingChoiceCache.get(steps);
+      if(!gate){
+        let first=Infinity,last=-1,items=-1;const choices=[];
+        for(let i=0;i<steps.length;i++){
+          const step=field(steps,String(i)),kind=field(step,'kind');
+          if(kind==='route'&&field(step,'wild')>0){first=Math.min(first,i);last=i;}
+          if(kind==='find'||field(step,'item'))items=i;
+          if(kind==='gift'){
+            let key=field(field(step,'gift'),'key');
+            if(typeof key!=='string'){
+              const descriptor=Object.getOwnPropertyDescriptor(step,'gift'),alts=field(step,'byStarter');
+              if(descriptor?.get&&!descriptor.set&&shape(src(descriptor.get),'()=>{const @v=@map[@ns.STORY.starterOf(@game,@starter)];return @v&&@key in @v?@v[@key]:@base[@key]}',{whole:true})&&alts){
+                const keys=[...new Set(Object.keys(alts).filter(k=>/^\d+$/.test(k)).map(k=>field(field(field(alts,k),'gift'),'key')))];
+                if(keys.length===1&&typeof keys[0]==='string')key=keys[0];
+              }
+            }
+            choices.push({i,kind,key,badge:field(step,'badge')});
+          }else if(kind==='trade'){
+            const offers=field(step,'offers'),keys=Array.isArray(offers)&&offers.every(r=>Array.isArray(r)&&typeof field(r,'0')==='string')?offers.map(r=>field(r,'0')):null;
+            choices.push({i,kind,keys});
+          }
+        }
+        gate={first,last,items:Math.max(items,last),choices};paddingChoiceCache.set(steps,gate);
+      }
+      if(!gate.choices.length)continue;
+      for(const choice of gate.choices){
+        const waiting=choice.kind==='gift'?
+          (!choice.badge||!Array.isArray(badges)||badges.includes(choice.badge))&&(!choice.key||!gifts||!field(gifts,choice.key)):
+          tradeWaiting(choice.keys);
+        if(!waiting)continue;
+        if(choice.i<gate.first&&gate.last>=0&&!blocked.opening.includes(ch))blocked.opening.push(ch);
+        if(choice.i<gate.last&&!blocked.grass.includes(ch))blocked.grass.push(ch);
+        if(choice.i<gate.items&&!blocked.items.includes(ch))blocked.items.push(ch);
+      }
+    }
+    return blocked;
+  }
   // 只投影当前真实野怪现象格；不预测重开后的随机现象位置，不调用原生战斗或修改节点。
   function roadPhenomenon(namespace,node,build,verified){
     if(build!=='f69a4c4cb9'||!verified||node?.type!=='wild'||typeof node.phenom!=='string'||!namespace.CONFIG?.PHENOMENA?.KINDS)return null;
@@ -776,6 +823,6 @@ function reviewedRoad(build){const p=build==='a1d85fb417'?reviewedRoadProof:buil
       return {available:true,catalog:{scope:save.trainer.since+':'+save.trainer.id+'|'+(save.link?save.link.from+'>'+save.link.to+':'+save.link.side:'all'),meta,catalogVerified:!!sources,hot:[...new Set(scores.map(x=>x.fam))].slice(0,30)}};
     }catch{return {available:false};}
   }
-const api=Object.freeze({roadPhenomenon,roadSourceCatalog,roadWishCatalog,roadFamilyStock,reviewedRoad,taste,tasteFeed,tasteFeedObserved,tasteFeedRefs,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,habitatSource,createHabitatReader,stageSource,baselineStage,boundStage,readStage,roadRng,roadRngRuntime,roadRateSource,roadRateRead,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
+const api=Object.freeze({roadPaddingChoiceBlocked,roadPhenomenon,roadSourceCatalog,roadWishCatalog,roadFamilyStock,reviewedRoad,taste,tasteFeed,tasteFeedObserved,tasteFeedRefs,family,egg,eggOutcome,eggOutcomeRuntime,eggOutcomeRead,habitatSource,createHabitatReader,stageSource,baselineStage,boundStage,readStage,roadRng,roadRngRuntime,roadRateSource,roadRateRead,evolutionProbe});root.PCG_NATIVE_PREDICTION_CONTRACT=api;
 if(typeof module!=='undefined'&&module.exports)module.exports=api;
 })(typeof globalThis==='undefined'?this:globalThis);

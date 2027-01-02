@@ -433,8 +433,41 @@
       b.actualParentKnown===true&&int(b.eggIndex)&&b.eggIndex===primary.eggIndex&&b.boostQueued===0;
   }
 
+  function nursePlan(cfg,s,primary,now){
+    const n=cfg.feed?.nurse,p=s?.nurse,l=n?.loan;
+    if(!n||!n.enabled&&!l||!p?.opened||!cfg.collectEggs&&!l||['resolve','stop'].includes(primary.kind)||guard(cfg,s,now)||!s.guestReady||!s.switchSafe||!Array.isArray(s.layerUids)||!s.layerUids.length||!Array.isArray(p.variants)||!Array.isArray(p.nurses)||!Array.isArray(p.available)||!int(p.laid))return null;
+    const v=p.variants.find(x=>x.shiny===n.shiny),guests=s.residents.map(m=>m.uid),seated=p.nurses.some(x=>x.uid===n.uid&&x.shiny===n.shiny),opts=cfg.feed?.breeding;
+    if(!v||typeof v.found!=='boolean'||!int(v.n)||v.need!==25||!eggRows(s.eggs))return null;
+    const directed=opts?.spiky?.enabled===true||opts?.targets?.length>0||!!opts?.temporaryParents||!!cfg.feed?.supportAuto?.temporary;
+    const defer=reason=>wait(reason),save=(policy)=>({...wait('先保存护士精确原槽及归还证据'),nurseChange:policy});
+    const action=(kind,u,reason,replacement=null)=>({kind,uid:u,reason,mode:'train',...(kind==='parentSwap'?{role:'parent',replacement}:{}),scope:s.scope,observedAt:s.observedAt,residentUids:guests,supportUids:[...s.supportUids],hatched:s.hatched,eggUids:s.eggs.map(e=>e.uid),twinUid:null,eggIndex:p.laid});
+    const available=u=>s.candidates.find(m=>m.uid===u&&m.canAdd===true&&m.eligible===true&&m.groupKnown===true);
+    if(l){
+      const borrowed=l.home===null?[...l.guests,n.uid]:l.guests.map(u=>u===l.home?n.uid:u),original=JSON.stringify(guests)===JSON.stringify(l.guests),present=JSON.stringify(guests)===JSON.stringify(borrowed)&&seated;
+      if(original&&l.phase==='borrowed'||original&&(!n.enabled||!cfg.collectEggs||v.found||directed||p.laid!==l.k||JSON.stringify(s.layerUids)!==JSON.stringify(l.layers)))return save({...n,loan:undefined});
+      if(present&&l.phase==='planned')return save({...n,loan:{...l,phase:'borrowed'}});
+      if(!original&&!present)return defer('护士原槽变化，停止新增操作，保留原始归还记录');
+      if(present){
+        if(!n.enabled||v.found||directed||!cfg.collectEggs){
+          if(s.eggWindowMs<=60000||!int(s.eggWindowMs)||JSON.stringify(s.layerUids.filter(u=>u!==n.uid))!==JSON.stringify(l.layers))return defer('等待当前蛋安全窗口后归还护士');
+          return l.home===null?s.pcSpaceKnown===true&&s.pcFree>0?action('remove',n.uid,'nurse-return'):defer('等待电脑空位归还护士'):available(l.home)?action('parentSwap',l.home,'nurse-return',n.uid):defer('护士原训练成员不可用，保留归还记录');
+        }
+        // 第25次孵化会立即解除原生护士禁产，预留归还窗口，避免其意外加入下一颗的亲代池。
+        if(v.n===24&&primary.kind==='collect'&&(!int(s.eggWindowMs)||s.eggWindowMs<=60000))return defer('第25次孵化后护士可能重新成为亲代，等待至少60秒安全归还窗口；满槽时请核对当前蛋');
+        // 保留原槽；原已授权喂果/孵化照常，护士不会新增消耗或产蛋次数。
+        return ['feed','wait','collect'].includes(primary.kind)?primary:defer('护士累计 '+v.n+'/25，等待已授权孵化；锁定原槽以归还');
+      }
+      if(s.eggWindowMs<=60000||!int(s.eggWindowMs)||p.laid!==l.k||!available(n.uid)||!p.available.some(x=>x.uid===n.uid&&x.shiny===n.shiny&&x.waiting)||directed)return defer('等待当前蛋/护士资格核实');
+      return l.home===null?action('add',n.uid,'nurse-in'):action('parentSwap',n.uid,'nurse-in',l.home);
+    }
+    if(n.enabled&&!v.found&&seated&&(['remove','parentSwap'].includes(primary.kind)&&(primary.uid===n.uid||primary.replacement===n.uid)||s.supportAuto?.kind==='action'&&(s.supportAuto.replaceUid===n.uid||s.supportAuto.action==='remove'&&s.supportAuto.candidateUid===n.uid)))return defer('原驻护士累计 '+v.n+'/25，保留当前成员');
+    if(!n.enabled||v.found||seated||p.nurses.some(x=>x.shiny===n.shiny)||directed||!int(s.eggWindowMs)||s.eggWindowMs<=60000||!available(n.uid)||!p.available.some(x=>x.uid===n.uid&&x.shiny===n.shiny&&x.waiting)||cfg.parents.some(x=>x.uid===n.uid)||cfg.queue.some(x=>x.uid===n.uid))return null;
+    const old=guests.length<s.cap?null:s.residents.slice().reverse().find(m=>!s.layerUids.includes(m.uid)&&!cfg.parents.some(x=>x.uid===m.uid)&&cfg.queue.some(q=>q.uid===m.uid&&!q.retireOnly))?.uid;
+    if(old===undefined)return null;
+    return save({...n,loan:{home:old,index:old===null?guests.length:guests.indexOf(old),guests,layers:[...s.layerUids],k:p.laid,phase:'planned'}});
+  }
   function plan(cfg,s,now=Date.now()){
-    const primary=primaryPlan(cfg,s,now),a=s?.supportAuto,policy=cfg?.feed?.supportAuto;if(primary.parentPair)return primary;
+    const primary=primaryPlan(cfg,s,now),a=s?.supportAuto,policy=cfg?.feed?.supportAuto;const nurse=nursePlan(cfg,s,primary,now);if(nurse)return nurse;if(primary.parentPair)return primary;
     const canSaveBerry=preferFreeEgg(cfg,s,primary),event=a?.benefit?.event,proof=primary.feedProof?.event;
     const free=canSaveBerry&&!!proof&&a?.mode==='breed'&&event?.before?.k===primary.eggIndex&&event?.after?.k===primary.eggIndex&&
       event.before.eggId===proof?.id&&event.after.eggId===proof?.id&&event.before.twin===proof?.twin&&event.after.twin===proof?.twin&&
@@ -460,6 +493,10 @@
       !rowsOk(before.residents,4)||!rowsOk(after.residents,4)||!rowsOk(after.candidates,128)||!array(intent.residentUids,4)||
       !same(before.residents.map(x=>x.uid),intent.residentUids)||after.snapshotComplete!==true||after.sourceReady!==true||after.activeTab!==true||after.online!==true)return stop('无法复核操作结果');
     const next=after.residents.map(x=>x.uid),old=intent.residentUids;
+    if(['nurse-in','nurse-return'].includes(intent.reason)){
+      const expected=intent.kind==='parentSwap'?old.map(u=>u===intent.replacement?intent.uid:u):intent.kind==='add'?[...old,intent.uid]:old.filter(u=>u!==intent.uid);
+      return JSON.stringify(next)===JSON.stringify(expected)&&JSON.stringify(before.supportUids)===JSON.stringify(after.supportUids)&&after.nurse?.laid===intent.eggIndex&&after.hatched===intent.hatched&&eggRows(after.eggs)&&JSON.stringify(after.eggs.map(e=>e.uid))===JSON.stringify(intent.eggUids)&&(intent.kind==='remove'?after.candidates.some(m=>m.uid===intent.uid):!after.candidates.some(m=>m.uid===intent.uid))&&(intent.kind!=='parentSwap'||after.candidates.some(m=>m.uid===intent.replacement))?{kind:'verified'}:stop('护士原槽回执待核实');
+    }
     if(intent.kind==='feed')return F.verify(intent,before,after,now);
     if(intent.kind==='supportLoanReturn'){
       const pc=[...(after.supportAuto?.stockUids||[]),...after.candidates.map(m=>m.uid)];

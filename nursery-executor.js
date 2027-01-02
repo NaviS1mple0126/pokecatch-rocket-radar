@@ -115,7 +115,7 @@
       phase='off';release();notice('托管已暂停');return saved;
     }
     function snapshot(ownLock=false){
-      const s=read([...new Set([...(pending?.stage==='sent'&&['supportAuto','supportLoanReturn'].includes(pending.intent.kind)?[pending.intent.uid,pending.intent.replacement].filter(Boolean):[]),...cfg.queue.map(q=>q.uid),...cfg.parents.map(q=>q.uid)])].slice(0,128),cfg.collectEggs===true||cfg.feed?.breeding?.spiky?.enabled===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||!!cfg.feed.breeding||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock,held);
+      const s=read([...new Set([...(pending?.stage==='sent'&&['supportAuto','supportLoanReturn'].includes(pending.intent.kind)?[pending.intent.uid,pending.intent.replacement].filter(Boolean):[]),...[cfg.feed?.nurse?.uid,cfg.feed?.nurse?.loan?.home].filter(Boolean),...cfg.queue.map(q=>q.uid),...cfg.parents.map(q=>q.uid)])].slice(0,128),cfg.collectEggs===true||cfg.feed?.breeding?.spiky?.enabled===true||['resolve','collect'].includes(pending?.intent.kind),F.active(cfg.feed)||!!cfg.feed.breeding||pending?.intent.kind==='feed');if(!s)return null;const g=guard(ownLock,held);
       return {...s,operationIdle:g?.operationIdle===true,trackingIdle:g?.trackingIdle===true,offlineIdle:g?.offlineIdle===true,userIdle:clock()-lastUser>=1000};
     }
     const freshView=(s,at=clock())=>Number.isSafeInteger(s?.observedAt)&&s.observedAt>=0&&s.observedAt<=at&&at-s.observedAt<=1500;
@@ -320,7 +320,7 @@
       if(grant.readOnly){if(initial.executionReady===true)return renew();notice('等待本轮培育操作凭证');return;}
       const idleReason=C.passiveReason(cfg,initial);if(idleReason){notice(idleReason);return;}
       if((!safeView(initial,C.eggKind(cfg,initial),checkedAt)&&!safeView(initial,null,checkedAt))||!initial.operationIdle||!initial.trackingIdle||!initial.offlineIdle||!initial.userIdle){notice('后台监测中，等待安全操作时机');return;}
-      const proposal=C.plan(cfg,initial,checkedAt);if(proposal.kind==='wait'&&proposal.parentPair){parentPairChange?.(proposal.parentPair,initial);notice(proposal.reason);return;}if(cfg.feed.supportAuto?.enabled===true&&initial.supportAuto?.reason)supportReason=initial.supportAuto.reason;
+      const proposal=C.plan(cfg,initial,checkedAt);if(proposal.kind==='wait'&&(proposal.parentPair||proposal.nurseChange)){parentPairChange?.(proposal.parentPair||{nurse:proposal.nurseChange},initial);notice(proposal.reason);return;}if(cfg.feed.supportAuto?.enabled===true&&initial.supportAuto?.reason)supportReason=initial.supportAuto.reason;
       if(proposal.kind==='stop')return stop(proposal.reason);if(proposal.kind==='wait')return notice(proposal.reason);
       stage(proposal,initial);
     }

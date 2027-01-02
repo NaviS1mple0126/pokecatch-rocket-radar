@@ -198,3 +198,13 @@ test('有证据的暂停、离线和玩家接管作废本轮，只标记类别�
   assert.equal(m.stats(1,'opening').perMinute,null);assert.match(m.describe(1,'opening'),/暂停1轮、离线\/回前台1轮、玩家接管1轮/);
   m.clear();assert.doesNotMatch(m.describe(1,'opening'),/未计/);
 });
+
+test('原生礼物入口只排除会阻断当前刷法的图，领完后候选缓存立即重算',()=>{
+ const h=harness(),S=h.ctx.PCG_PADDING_STRATEGY,engine={nodes:ch=>[0,1,2].includes(ch)?[{type:'wild'}]:[]};
+ const old=h.row(1,{adv:{...h.base.adv,paddingChoiceBlocked:{opening:[1],grass:[1,2],items:[1,2]}}});
+ assert.equal(S.available(old,engine,1),false);assert.equal(S.available(old,engine,2),true);
+ assert.equal(S.available(old,engine,2,new Set(),'grass'),false);
+ assert.equal(h.meter.fastest(old,engine,new Set(),1000,30,'opening').chapter,2);
+ const next=h.row(1,{adv:{...h.base.adv,paddingChoiceBlocked:{opening:[],grass:[2],items:[2]}}});
+ assert.equal(h.meter.fastest(next,engine,new Set(),1000,30,'opening').chapter,1);
+});

@@ -8,7 +8,7 @@
  const labels={resume:'刷新网页后接着做',reconnect:'断线重连',reload:'断线自动刷新',update:'游戏更新自动重载',results:'自动确认获得和结算',retry:'加载失败自动重试',visible:'最小化保持在线（原生进度页）',audio:'静音保活',active:'反挂机活跃（关闭游戏原生休眠）'};
  const descriptions={resume:'关闭后刷新会暂停插件自动任务，点击恢复本页任务后继续；插件主动安全刷新仍可延续。',reload:'断线满3分钟，30分钟最多3次，当前战斗、糖果工厂、塔、联盟等不刷新。',results:'仅单按钮的已核实获得/结算提示；不确认消费、选项、换档、交易。',visible:'真实隐藏时仅使用原生进度页，返回仍在进度页时才尝试切回。浏览器仍可能冻结后台页面。',audio:'浏览器允许时使用低音量音频，可能增加耗电；关闭立即停止。',active:'使用游戏原生休眠设置“关闭”，不模拟鼠标；关闭时仅恢复同账号、同构建且仍由插件接管的原设置；玩家新设置优先。'};
  const normalize=s=>Object.fromEntries(Object.entries(defaults).map(([k,v])=>[k,typeof s?.[k]==='boolean'?s[k]:v]));
- const markup=()=>'<section class="pc-setting-group"><h3 class="pc-general-group">保活与接续</h3>'+Object.keys(labels).map(k=>'<label class="pc-general-toggle"><input type="checkbox" id="pc-keep-'+k+'" disabled> '+labels[k]+'</label>'+(descriptions[k]?'<p>'+descriptions[k]+'</p>':'')).join('')+'<button type="button" id="pc-keep-resume-now" hidden>恢复本页任务</button><p id="pc-keep-note" role="status">正在读取保活设置</p></section>';
+ const markup=()=>'<section class="pc-setting-group"><h3 class="pc-general-group">保活与接续</h3>'+Object.keys(labels).map(k=>'<label class="pc-general-toggle"><input type="checkbox" autocomplete="off" id="pc-keep-'+k+'" disabled> '+labels[k]+'</label>'+(descriptions[k]?'<p>'+descriptions[k]+'</p>':'')).join('')+'<button type="button" id="pc-keep-resume-now" hidden>恢复本页任务</button><p id="pc-keep-note" role="status">正在读取保活设置</p></section>';
  function reloadWindow(store,now){try{
    let list=JSON.parse(store.getItem(LEDGER)||'[]');if(!Array.isArray(list)||!list.every(r=>Array.isArray(r)&&Number.isFinite(r[0])&&now>=r[0]))return null;
    list=list.filter(r=>now-r[0]<30*MIN);
@@ -36,7 +36,7 @@
  function bind({get,guard,scope,onReady,storage=root.chrome?.storage?.local}){
   const d=root.document,native=()=>root.PCG_NATIVE_NAVIGATION,now=()=>Date.now(),box=k=>get('pc-keep-'+k),note=get('pc-keep-note');
   if(!note||!storage?.get){allowed=true;taskReady=true;return null;}
-  let cfg={...defaults},loaded=false,dead=false,networkSince=null,nextTry=0,tries=0,bootSince=null,checking=false,lastDialog=null,lastDialogAt=0,seen=new WeakSet(),audio=null,lastScope=null,awayPending=false,sleepWorking=false,sleepScanAt=0,loadEpoch=0;
+  let cfg={...defaults},loaded=false,dead=false,networkSince=null,nextTry=0,tries=0,bootSince=null,checking=false,lastDialog=null,lastDialogAt=0,seen=new WeakSet(),audio=null,lastScope=null,awayPending=false,sleepWorking=false,sleepScanAt=0,loadEpoch=0,loadingPersisted=false;
   const display=t=>{if(note.textContent!==t)note.textContent=t;};
   const status=()=>native()?.keep?.('keepStatus')||null;
   const act=(command,state,extra={})=>native()?.keep?.(command,{scope:state.scope,...extra});
@@ -80,7 +80,7 @@
     }else if(!maintenance&&old)display('旧休眠回执待核实，保留当前原生设置');
    }catch{display('休眠设置回执待核实，未重复操作');}finally{sleepWorking=false;}
   }
-  function render(){for(const k of Object.keys(labels)){box(k).checked=cfg[k];box(k).disabled=!loaded;}get('pc-keep-resume-now').hidden=allowed;}
+  function render(){for(const k of Object.keys(labels)){box(k).checked=cfg[k];box(k).disabled=!loaded;}get('pc-keep-resume-now').hidden=allowed;get('pc-keep-resume-now').disabled=!loaded;}
   for(const k of Object.keys(labels))box(k).onchange=async()=>{
    if(!loaded)return;const next={...cfg,[k]:box(k).checked===true};
    try{await storage.set({[KEY]:next});const saved=(await storage.get(KEY))[KEY];if(JSON.stringify(normalize(saved))!==JSON.stringify(next))throw Error('未确认');cfg=next;
@@ -89,9 +89,9 @@
     if(k==='resume'&&cfg.resume)allowed=true;
    }catch{display('设置保存待核实');}render();
   };
-  get('pc-keep-resume-now').onclick=()=>{allowed=true;render();display('已允许当前页任务继续；仍以原回执核验为准');};
-  root.chrome?.storage?.onChanged?.addListener?.((changes,area)=>{if(dead||area!=='local'||!changes[KEY])return;cfg=normalize(changes[KEY].newValue);if(!cfg.audio)stopAudio();if(cfg.resume)allowed=true;render();if(!cfg.active)void sleepAction(false,true);});
-  function load(persisted=false){const epoch=++loadEpoch;void storage.get(KEY).then(data=>{if(dead||epoch!==loadEpoch)return;cfg=normalize(data?.[KEY]);if(persisted)allowed=allowed||cfg.resume;else{let self=0;try{self=Number(root.sessionStorage.getItem(SELF));root.sessionStorage.removeItem(SELF);}catch{}allowed=cfg.resume||self>0&&now()-self<5*MIN;}loaded=true;taskReady=true;render();if(persisted){if(!cfg.active)void sleepAction(false,true);onReady?.();}}).catch(()=>{if(dead||epoch!==loadEpoch)return;display('保活设置读取失败，正在重试');root.setTimeout(()=>{if(!dead&&epoch===loadEpoch)load(persisted);},2000);});}load();
+  get('pc-keep-resume-now').onclick=()=>{if(!loaded)return;allowed=true;render();display('已允许当前页任务继续；仍以原回执核验为准');};
+  root.chrome?.storage?.onChanged?.addListener?.((changes,area)=>{if(dead||area!=='local'||!changes[KEY])return;if(!loaded){load(loadingPersisted);return;}cfg=normalize(changes[KEY].newValue);if(!cfg.audio)stopAudio();if(cfg.resume)allowed=true;render();if(!cfg.active)void sleepAction(false,true);});
+  function load(persisted=false){loadingPersisted=persisted;const epoch=++loadEpoch;void storage.get(KEY).then(data=>{if(dead||epoch!==loadEpoch)return;cfg=normalize(data?.[KEY]);if(persisted)allowed=allowed||cfg.resume;else{let self=0;try{self=Number(root.sessionStorage.getItem(SELF));root.sessionStorage.removeItem(SELF);}catch{}allowed=cfg.resume||self>0&&now()-self<5*MIN;}loaded=true;taskReady=true;render();if(persisted){if(!cfg.active)void sleepAction(false,true);onReady?.();}}).catch(()=>{if(dead||epoch!==loadEpoch)return;display('保活设置读取失败，正在重试');root.setTimeout(()=>{if(!dead&&epoch===loadEpoch)load(persisted);},2000);});}load();
   async function tick(){
    if(dead||!loaded||checking||!awayPending&&!Object.keys(cfg).some(k=>!['resume','audio'].includes(k)&&cfg[k]))return;checking=true;
    try{
@@ -125,8 +125,11 @@
    }catch{display('保活等待安全条件，未重复提交');}finally{checking=false;}
   }
   let timer=root.setInterval(tick,1000);
-  root.addEventListener('pagehide',()=>{dead=true;loaded=false;taskReady=false;loadEpoch++;root.clearInterval(timer);stopAudio();});
-  root.addEventListener('pageshow',e=>{if(e.persisted&&dead){dead=false;load(true);timer=root.setInterval(tick,1000);}});
+  root.addEventListener('pagehide',()=>{dead=true;loaded=false;taskReady=false;loadEpoch++;render();root.clearInterval(timer);stopAudio();});
+  root.addEventListener('pageshow',e=>{if(e.persisted&&dead){dead=false;load(true);timer=root.setInterval(tick,1000);}
+   // 浏览器可能在 pageshow 后恢复旧表单值；下一任务按已读回的扩展配置重新渲染。
+   root.setTimeout(()=>{if(!dead&&loaded)render();},0);
+  });
   return {tick};
  }
  const api={normalize,markup,reloadTicket,reloadAvailable,validSleep,sleepKey,dialog,bind,taskAllowed:()=>taskReady&&allowed};root.PCG_KEEP_ALIVE=api;if(typeof module==='object'&&module.exports)module.exports=api;

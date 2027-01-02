@@ -409,6 +409,16 @@ async function bossForecast(args={}){
  add('daily','每日团闪',c.RAID.CATCH,{base:true});add('mega','Mega团',c.ELITE.CHROMA.CATCH,{base:true});add('world','阿尔宙斯',c.WORLDBOSS.CATCH,{base:true});add('elite','精英异色',c.ELITE.CHROMA.CATCH,{base:true});add('normal','普通神兽',baseNormal,{base:true});add('roam','游走神兽',roam,{base:true,masterBall:g.itemCount('master-ball')>0});add('rotom','洛托姆静态',baseRotom,{base:true,chapter:r?.chapter,id:479,once:'rotom-tv',...(r?rotomAvailability(r):{})});
  for(const item of rotom){const x=item.step;if(x.id===479||rotom.filter(o=>o.step.id===x.id).length!==1)continue;add('rotom:'+x.once,'固定遭遇',Math.min(c.CAPTURE_MAX*buff,x.rate/255*buff),{id:x.id,foe:x.id,chapter:item.chapter,once:x.once,...rotomAvailability(item)});}
  if(options.length<6)throw Error('原生捕获率待核实');
+ // 额外神兽仅作手选只读垫刀规划：真实概率、保底增量和活动截止，绝不授予自动出发。
+ const padRisk=(id,foe,chroma,mega,p,world=null)=>{try{
+   const z=T.LegendZones.get(id),tries=mega?(chroma?s.elite?.[id]?.cx?.tries:s.elite?.[id]?.mc?.tries):!chroma&&!world?s.legTries?.[foe]:0,pity=mega?c.MEGA_RAID?.PITY:!chroma&&!world&&(g.DEX[foe]?.legendary||g.DEX[foe]?.mythical)?c.LEGEND_PITY:null;
+   const growth=pity?Math.max(0,pity.STEP*(mega?1:buff)):0,from=pity?.FROM??0,cap=mega||chroma||world?1:Math.min(1,c.CAPTURE_MAX*buff),count=Number.isSafeInteger(tries)&&tries>=0?tries:0;
+   const stage=chroma?6:mega?7:0,team=s.eventTeams?.['zone:'+id],history=(T.LegendZones.histOf?.(id,stage)||[]).map(x=>x.t).filter(x=>Number.isFinite(x)&&x>0),end=world?.captureEnd??(mega?T.MegaRaid.weekEnds?.():null);
+   const selected=!(mega&&T.MegaRaid.chosen()!==id),open=!!z&&T.STORY.regionUnlocked(z.region,s.adv)===true;
+   const ownTeam=Array.isArray(team)&&team.length>0&&team.length<=6&&new Set(team).size===team.length&&team.every(uid=>typeof uid==='string'&&!/^[fct]:/.test(uid)&&s.mons.some(m=>m.uid===uid&&!m.lent&&g.can(m,'zone',id)===null))&&!s.teamAway?.['zone:'+id]?.length;
+   const ready=selected&&open&&ownTeam&&g.hasRoom()&&s.adv?.capture?.on!==false&&!s.link;
+   return {kind:world?'world':mega?'mega':chroma?'elite':'normal',p,tries:count,from,growth,cap,stage,ready,historyMs:history.length?Math.min(...history):null,end:Number.isFinite(end)?end:null,reason:!open?'原生地区未开放':!selected?'不是已选择的本周 Mega':!ownTeam?'未保存合格自有队伍':!ready?'原生条件待核对':''};
+ }catch{return null;}};
  const categories=options.filter(o=>o.base);
  // 只使用当前可核实的真实目标；不可用或未同步的活动不伪造具体捕获率。
  try{for(const row of catchableList()){
@@ -422,7 +432,7 @@ async function bossForecast(args={}){
      copy.adv={...copy.adv,zone:{id:row.id,foe:row.foe,level:z.level},battle:null,event:null,league:null,tower:null};
      p=g.sandbox(copy,()=>T.Adventure.catchProb(T.Adventure.catchCtx({id:row.foe,level:z.level,shiny:false})));
    }
-   add('zone:'+row.id+':'+row.foe+':'+Number(row.chroma),row.chroma?'精英异色':row.megaZone?'Mega团':'普通神兽',p,{id:row.id,foe:row.foe,chroma:row.chroma,megaZone:row.megaZone,region:row.region});
+   add('zone:'+row.id+':'+row.foe+':'+Number(row.chroma),row.chroma?'精英异色':row.megaZone?'Mega团':'普通神兽',p,{id:row.id,foe:row.foe,chroma:row.chroma,megaZone:row.megaZone,region:row.region,padRisk:padRisk(row.id,row.foe,row.chroma,row.megaZone,p)});
  }}catch{/* 具体目标独立核验失败，保留已核实类别 */}
  try{await T.Raids.sync?.();if(T.Raids.ready?.()===true&&T.Raids.unlocked?.()===true){const date=T.Raids.dateKey(),regs=T.Raids.regions?.()||[];for(const value of regs){const reg=typeof value==='string'?value:value?.key;if(!reg)continue;const id=T.Raids.bossOn(reg,date);if(!Number.isSafeInteger(id)||id<=0||T.Raids.done(reg,date,id))continue;add('raid:'+reg+':'+date+':'+id,'每日团闪',T.Raids.pityReady(reg,date)===true?1:c.RAID.CATCH,{id,foe:T.Raids.formOf(id,reg,date)||id,region:reg,date,pity:T.Raids.pity(reg,date),pityLimit:c.RAID.PITY});}}}catch{}
  // 普通游走只能等待自然遭遇：不调用会重新随机生成位置的 Roaming.update/here。
@@ -431,9 +441,9 @@ async function bossForecast(args={}){
     const spot=Number.isSafeInteger(at?.ch)&&at.until>g.time()&&at.ch<=s.adv?.unlocked&&T.STORY.regionOf(at.ch)?.key===z.region?{chapter:at.ch,chapterName:T.STORY.CHAPTERS[at.ch]?.name||null,until:at.until}:{};
     add('roam:'+id,'游走神兽（自然遭遇）',masterBall?1:roam,{id,foe:id,region:z.region,roaming:true,masterBall,...spot});
    }
-   const foe=T.LegendZones.chromaFoe(z);if(Number.isSafeInteger(foe)&&foe>0&&T.LegendZones.eliteOpen(z)===true&&T.LegendZones.chromaStage(id,foe)===2&&!options.some(o=>o.key==='zone:'+id+':'+foe+':1'))add('zone:'+id+':'+foe+':1','游走神兽异色挑战',c.ELITE.CHROMA.CATCH,{id,foe,chroma:true,region:z.region});
+   const foe=T.LegendZones.chromaFoe(z);if(Number.isSafeInteger(foe)&&foe>0&&T.LegendZones.eliteOpen(z)===true&&T.LegendZones.chromaStage(id,foe)===2&&!options.some(o=>o.key==='zone:'+id+':'+foe+':1'))add('zone:'+id+':'+foe+':1','游走神兽异色挑战',c.ELITE.CHROMA.CATCH,{id,foe,chroma:true,region:z.region,padRisk:padRisk(id,foe,true,false,c.ELITE.CHROMA.CATCH)});
  }}catch{}
- try{const w=T.WorldBoss.state();if(T.WorldBoss.catchable(w)===true)add('world:'+w.n,'阿尔宙斯',c.WORLDBOSS.CATCH,{id:493,foe:493,edition:w.n});if(w.phase==='capture'&&w.second?.fallAt&&T.LegendZones.eliteOpen(T.LegendZones.get(493))===true&&T.LegendZones.chromaStage(493)===2){const foe=T.WorldBoss.shinyId(w);if(Number.isSafeInteger(foe)&&foe>0)add('world:'+w.n+':shiny:'+foe,'阿尔宙斯异色',c.ELITE.CHROMA.CATCH,{id:493,foe,chroma:true,edition:w.n});}}catch{}
+ try{const w=T.WorldBoss.state();if(T.WorldBoss.catchable(w)===true)add('world:'+w.n,'阿尔宙斯',c.WORLDBOSS.CATCH,{id:493,foe:493,edition:w.n,padRisk:padRisk(493,493,false,false,c.WORLDBOSS.CATCH,w)});if(w.phase==='capture'&&w.second?.fallAt&&T.LegendZones.eliteOpen(T.LegendZones.get(493))===true&&T.LegendZones.chromaStage(493)===2){const foe=T.WorldBoss.shinyId(w);if(Number.isSafeInteger(foe)&&foe>0)add('world:'+w.n+':shiny:'+foe,'阿尔宙斯异色',c.ELITE.CHROMA.CATCH,{id:493,foe,chroma:true,edition:w.n,padRisk:padRisk(493,foe,true,false,c.ELITE.CHROMA.CATCH,w)});}}catch{}
  try{const a=s.adv,z=a?.zone;if(z&&!z.won&&!z.riddle&&!z.mch&&(!z.elite||z.chroma===2||z.mcap===true)&&g.DEX[z.foe||z.id]){
   const foe=z.foe||z.id,mega=isMegaZone(z.id),world=z.id===493;
   const p=mega?T.MegaRaid.odds(z.id,!!z.chroma):world?c.WORLDBOSS.CATCH:z.chroma?c.ELITE.CHROMA.CATCH:T.Adventure.catchProb(T.Adventure.catchCtx({id:foe,level:z.level,shiny:false}));

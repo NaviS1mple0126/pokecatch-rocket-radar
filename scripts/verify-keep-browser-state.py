@@ -29,7 +29,7 @@ window.wallNow=Date.now.bind(Date);window.clock=+(sessionStorage.getItem('fixtur
 window.log=(x)=>{const r=JSON.parse(sessionStorage.getItem('fixtureTrace')||'[]');r.push(x);sessionStorage.setItem('fixtureTrace',JSON.stringify(r))};
 window.trace=()=>JSON.parse(sessionStorage.getItem('fixtureTrace')||'[]');
 log({type:'load',clock});
-const prefs={get:async k=>{const data=JSON.parse(localStorage.getItem('fixturePrefs')||'{}');return k===null?data:{[k]:data[k]}},set:async v=>{const data=JSON.parse(localStorage.getItem('fixturePrefs')||'{}');localStorage.setItem('fixturePrefs',JSON.stringify({...data,...v}))}};
+const prefs={get:async k=>{if(window.bfcacheReadDelay&&k==='pcg.keepAlive.v1')await new Promise(r=>setTimeout(r,window.bfcacheReadDelay));const data=JSON.parse(localStorage.getItem('fixturePrefs')||'{}');return k===null?data:{[k]:data[k]}},set:async v=>{const data=JSON.parse(localStorage.getItem('fixturePrefs')||'{}');localStorage.setItem('fixturePrefs',JSON.stringify({...data,...v}))}};
 window.prefs=prefs;
 // 此夹具仅把同源真实 storage 事件转换为扩展API同形事件；实际MV3使用 chrome.storage.onChanged。
 window.chrome=window.chrome||{};window.chrome.storage={onChanged:{addListener(fn){window.addEventListener('storage',e=>{if(e.key==='fixturePrefs'){
@@ -45,7 +45,7 @@ window.PCG_NATIVE_EXECUTION_COMPAT={localReceipt:()=>true};
 const n=PCG_KEEP_NATIVE.create({namespace:()=>ns,context:()=>ns.Game.S?{save:ns.Game.S}:null,scope:()=> 'A',ready:()=>true,busy:()=>!synthetic.guard,build:()=>synthetic.build});
 window.PCG_NATIVE_NAVIGATION={keep:(command,fields)=>n.action({command,...fields})};
 document.getElementById('settings').innerHTML=PCG_KEEP_ALIVE.markup();
-window.controller=PCG_KEEP_ALIVE.bind({get:id=>document.getElementById(id),guard:()=>synthetic.guard,scope:()=>ns.Game.S?'A':null,storage:prefs});
+window.keepRestoreReady=0;window.controller=PCG_KEEP_ALIVE.bind({get:id=>document.getElementById(id),onReady:()=>{keepRestoreReady++;},guard:()=>synthetic.guard,scope:()=>ns.Game.S?'A':null,storage:prefs});
 window.step=async n=>{clock+=n;sessionStorage.setItem('fixtureClock',String(clock));await controller.tick();};
 window.mark=type=>trace().filter(x=>x.type===type).length;
 window.ticks=[];setInterval(()=>ticks.push(performance.now()),250);
@@ -84,15 +84,28 @@ try:
     browser=pw.chromium.launch(executable_path=args.chrome,headless=not args.headed,ignore_default_args=['--disable-background-timer-throttling','--disable-backgrounding-occluded-windows','--disable-renderer-backgrounding','--mute-audio','--disable-back-forward-cache'],args=['--no-sandbox'])
     bfcache=None
     if args.bfcache:
-        bc=browser.new_context();bp=bc.new_page();bp.goto(url+'?bfcache=1');ready(bp);toggle(bp,'resume',False);toggle(bp,'reconnect',True)
-        bp.evaluate("window.bfcacheEvents=[];addEventListener('pagehide',e=>bfcacheEvents.push(['hide',e.persisted]));addEventListener('pageshow',e=>bfcacheEvents.push(['show',e.persisted]));")
+        # 关闭 resume 影响下一次页面加载，而不是无条件撤销当前页已经许可的任务。
+        # 先保存偏好，再加载待缓存页面；真实返回时仍必须保持从启动即暂停的授权。
+        bc=browser.new_context();bp=bc.new_page();bp.goto(url+'?setup=1');ready(bp);toggle(bp,'resume',False);toggle(bp,'reconnect',True)
+        bp.goto(url+'?bfcache=1');ready(bp)
+        before=bp.evaluate("({allowed:PCG_KEEP_ALIVE.taskAllowed(),reconnect:document.getElementById('pc-keep-reconnect').checked,prefs:JSON.parse(localStorage.fixturePrefs)['pcg.keepAlive.v1']})")
+        assert before['allowed'] is False and before['reconnect'] is True, before
+        bp.evaluate("""window.bfcacheEvents=[];window.bfcacheReadDelay=200;
+            const observed=(name,e)=>bfcacheEvents.push({name,persisted:e.persisted,allowed:PCG_KEEP_ALIVE.taskAllowed(),disabled:document.getElementById('pc-keep-reconnect').disabled,ready:keepRestoreReady});
+            addEventListener('pagehide',e=>observed('hide',e));addEventListener('pageshow',e=>observed('show',e));""")
         bp.goto(url+'?bfcache=2');ready(bp);toggle(bp,'reconnect',False)
-        bp.go_back(wait_until='commit');ready(bp)
-        bp.wait_for_timeout(500)
-        bfcache={'events':bp.evaluate('window.bfcacheEvents||[]'),'pageSameObject':bp.evaluate('Array.isArray(window.bfcacheEvents)'),'resumeTaskAllowed':bp.evaluate('PCG_KEEP_ALIVE.taskAllowed()'),'reconnectChecked':bp.locator('#pc-keep-reconnect').is_checked()}
-        bfcache['actualRestored']=bfcache['pageSameObject'] and ['show',True] in bfcache['events']
-        if bfcache['actualRestored']:
-            assert bfcache['resumeTaskAllowed'] is False and bfcache['reconnectChecked'] is False
+        changed=bp.evaluate("JSON.parse(localStorage.fixturePrefs)['pcg.keepAlive.v1']")
+        bp.go_back(wait_until='commit')
+        bp.wait_for_url(url+'?bfcache=1');bp.wait_for_function("window.controller && (!Array.isArray(window.bfcacheEvents)||bfcacheEvents.some(e=>e.name==='show'))")
+        restored=bp.evaluate("Array.isArray(window.bfcacheEvents) && bfcacheEvents.some(e=>e.name==='show' && e.persisted)")
+        if restored:bp.wait_for_function("keepRestoreReady>0")
+        ready(bp);bp.wait_for_timeout(300)
+        bfcache={'before':before,'changed':changed,'events':bp.evaluate('window.bfcacheEvents||[]'),'pageSameObject':bp.evaluate('Array.isArray(window.bfcacheEvents)'),'resumeTaskAllowed':bp.evaluate('PCG_KEEP_ALIVE.taskAllowed()'),'reconnectChecked':bp.locator('#pc-keep-reconnect').is_checked(),'stored':bp.evaluate("JSON.parse(localStorage.fixturePrefs)['pcg.keepAlive.v1']"),'readComplete':bp.evaluate('keepRestoreReady'),'actualRestored':restored}
+        print(json.dumps({'bfcacheObservation':bfcache},ensure_ascii=False),flush=True)
+        assert bfcache['resumeTaskAllowed'] is False and bfcache['reconnectChecked'] is False, bfcache
+        if restored:
+            assert all(e['allowed'] is False and e['disabled'] is True and e['ready']==0 for e in bfcache['events'] if e['persisted']), bfcache
+            assert bfcache['stored']['resume'] is False and bfcache['stored']['reconnect'] is False, bfcache
         bc.close()
     wall_reconnect=None
     if args.wall_reconnect:
@@ -229,6 +242,8 @@ try:
     result['strictVisibilityPassed']=all(result['visibilityChecks'].values())
     print(json.dumps(result,ensure_ascii=False),flush=True)
     browser.close()
+    if args.require_hidden and args.bfcache and not bfcache['actualRestored']:
+        raise AssertionError('真实历史缓存恢复未发生，保活与接续验收未通过')
     if args.require_hidden and not result['strictVisibilityPassed']:
         raise AssertionError('真实可见性验收未通过：'+str(result['visibilityChecks']))
 finally:

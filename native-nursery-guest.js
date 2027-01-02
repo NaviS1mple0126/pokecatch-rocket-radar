@@ -101,6 +101,37 @@ function supportReplacement(ns,m,old){
  if(independentLayer(ns.Game,m))return old?.mon.id===ns.Game.DITTO&&!ns.Game.penLay()&&!ns.Game.supportHeld(old.mon.uid);
  try{return !!old?.sup&&old.mon?.id===ns.Game.DITTO&&m?.id===ns.Game.DITTO&&m.uid!==old.mon.uid&&ns.Game.supportKey(m.id)==='eggs'&&!ns.Game.supportHeld(old.mon.uid)&&ns.Game.supportBlock(m,old)==null;}catch{return false;}
 }
+function nurseSnapshot(ns,selected){
+ try{
+  const g=ns.Game,M=ns.Mega,s=g.S,p=s.pension,base=m=>ns.FORMS.baseOf(m.id);
+  if(M?.NURSE!==531||M.NURSE_EGGS!==25||typeof M.open!=='function'||typeof M.nurseCount!=='function'||typeof M.nurseWaits!=='function'||typeof M.found!=='function'||typeof g.regionDone!=='function'||!Number.isSafeInteger(p.laid))return null;
+  // Mega.found/nurseWaits 会按需初始化 mega.g/s。未初始化账号只读已有库存，不能在预览中创建存档字段。
+  const opened=M.open()===true&&g.regionDone('kalos')===true,variants=[false,true].map(shiny=>{const q=M.nurseCount(shiny),map=s.mega?.[shiny?'s':'g'],valid=map===undefined||map!==null&&typeof map==='object'&&!Array.isArray(map),found=valid?(map===undefined?false:M.found('audinite',shiny)):null;return Number.isSafeInteger(q?.n)&&q.n>=0&&q.n<=25&&q.need===25&&typeof found==='boolean'?{shiny,n:q.n,need:q.need,found}:null;});
+  if(variants.some(x=>!x))return null;
+  const rows=g.pension().mons.map(x=>x.mon),nurses=rows.filter(m=>base(m)===531).map(m=>({uid:m.uid,shiny:m.shiny===true}));
+  const available=[...selected].map(u=>g.getMon(u)).filter(m=>m&&s.mons.includes(m)&&base(m)===531).map(m=>({uid:m.uid,shiny:m.shiny===true,waiting:opened&&!variants[+!!m.shiny].found&&g.penGuests().length>0&&(s.mega?.[m.shiny?'s':'g']===undefined||M.nurseWaits(m)===true)}));
+  if(!unique(nurses.map(m=>m.uid))||!unique(available.map(m=>m.uid)))return null;
+  return {opened,laid:p.laid,variants,nurses,available};
+ }catch{return null;}
+}
+function nurseAct(kind,r,c,env,L,oldGuests,oldSupports,oldPC,route,oldRoad,road){
+ const reject=reason=>({available:true,called:false,retryable:true,reason});
+ const g=env.ns.Game,s=c.save,p=s.pension,policy=env.cfg().feed?.nurse,loan=policy?.loan,direction=r.reason==='nurse-in';
+ if(!loan||!policy.uid||r.eggIndex!==p.laid||root.PCG_NATIVE_NURSERY_STRATEGY?.runtimeProof(env.ns)!==true)return reject('护士原生授权待核实');
+ const outgoing=kind==='parentSwap'?r.replacement:kind==='remove'?r.uid:null,incoming=kind==='remove'?null:r.uid;
+ const old=outgoing&&L.guests.find(x=>x.mon.uid===outgoing),mon=incoming&&s.mons.find(x=>x.uid===incoming),before=nurseSnapshot(env.ns,new Set([policy.uid])),layer=layers(env.ns,s);
+ if(!before?.opened||!Array.isArray(layer)||!layer.length||outgoing&&!old||incoming&&(!mon||mon.lent||g.getMon(incoming)!==mon||g.godOut(mon))||[incoming,outgoing].filter(Boolean).some(u=>s.team.includes(u)||env.protected?.(u)))return reject('护士/原槽当前不可操作');
+ if(direction&&(!policy.enabled||incoming!==policy.uid||!before.available.some(x=>x.uid===incoming&&x.shiny===policy.shiny&&x.waiting)||before.variants[+policy.shiny].found||layer.includes(outgoing)))return reject('原生护士条件或产蛋亲代变化');
+ if(!direction&&(outgoing!==policy.uid||incoming&&(typeof g.canLay!=='function'||g.canLay(mon)!==false)))return reject('归还原训练成员会改变产蛋亲代，保留原槽记录');
+ if(mon){const group=env.ns.FORMS.single(mon.id);if(group!==null&&(!Number.isSafeInteger(group)||[...L.guests,...L.supports].some(x=>x!==old&&env.ns.FORMS.single(x.mon.id)===group)))return reject('同族替换会影响其它成员');}
+ if(kind==='remove'&&g.storageFull()!==false)return reject('等待电脑空位归还护士');
+ const expected=kind==='parentSwap'?oldGuests.map(u=>u===outgoing?incoming:u):kind==='add'?[...oldGuests,incoming]:oldGuests.filter(u=>u!==outgoing),pc=[...oldPC.filter(u=>u!==incoming),...(outgoing?[outgoing]:[])],egg=JSON.stringify(p.eggs),stock=JSON.stringify(s.items),page=env.ns.App?.current;
+ try{
+  const result=kind==='parentSwap'?g.swapPension(incoming,outgoing):kind==='add'?g.toPension(incoming):g.fromPension(outgoing),current=g.S,after=root.PCG_NURSERY_ETA.supportLayout(current.pension,env.ns.CONFIG.PENSION),n=nurseSnapshot(env.ns,new Set([policy.uid]));
+  const ok=result&&!result.error&&result.mon?.uid===r.uid&&(kind==='parentSwap'?result.out?.uid===outgoing:!result.out)&&after&&eq(ids(after.guests),expected)&&eq(ids(after.supports),oldSupports)&&setEq(current.mons.map(x=>x.uid),pc)&&current.pension.laid===r.eggIndex&&current.stats.hatched===r.hatched&&JSON.stringify(current.pension.eggs)===egg&&JSON.stringify(current.items)===stock&&eq(n?.variants,before.variants)&&eq(layers(env.ns,current),direction?layer:loan.layers)&&road(current)===oldRoad&&env.routeIntact(route)&&env.ns.App?.current===page&&env.receipt(current);
+  if(ok)env.refresh();else env.revoke();return {available:true,called:true,ok:!!ok,uid:r.uid};
+ }catch{env.revoke();return {available:true,called:true,ok:false};}
+}
 function act(kind,r,c,env){
  const reject=reason=>({available:true,called:false,retryable:true,reason});
  const g=env.ns.Game,s=c.save,p=s.pension,L=root.PCG_NURSERY_ETA.supportLayout(p,env.ns.CONFIG.PENSION);
@@ -112,6 +143,7 @@ function act(kind,r,c,env){
    !eq(planned.eggUids,r.eggUids)||planned.hatched!==r.hatched||!eq(ids(L.guests),r.proof)||!eq(ids(L.supports),r.supportProof))return reject('训练方案、辅助位或蛋位已变化');
  const oldGuests=ids(L.guests),oldSupports=ids(L.supports),oldPC=s.mons.map(m=>m.uid),oldEggs=p.eggs.map(e=>e.uid),route=env.route(),road=x=>JSON.stringify([x.wildN,x.adv?.chapter,x.adv?.node,x.adv?.battle,x.adv?.tower,x.team,x.road]),oldRoad=road(s);
  if(!unique(oldPC)||!unique(oldEggs))return reject('存档个体身份待核实');
+ if(['nurse-in','nurse-return'].includes(r.reason))return nurseAct(kind,r,c,env,L,oldGuests,oldSupports,oldPC,route,oldRoad,road);
  if(kind==='supportLoanReturn'){
   const pair=env.cfg().feed?.supportAuto?.temporary,A=env.cfg().feed?.supportAuto,old=L.supports.find(x=>x.mon.uid===r.uid);
   if(A?.autoPair!==true||pair?.enabled!==true||pair.home!==null||pair.borrow!==r.uid||pair.phase!=='borrowed'||!old||!eq(oldSupports,[...pair.baselineSupports,r.uid])||g.supportLeft(r.uid)!==0||g.supportHeld(r.uid)||g.storageFull()!==false||env.protected?.(r.uid)||old.mon.lent||s.team.includes(r.uid)||root.PCG_NATIVE_NURSERY_STRATEGY?.runtimeProof(env.ns)!==true)return reject('空辅助位归还授权或原生留置、电脑待核实');
@@ -265,5 +297,5 @@ function supportRead({allowed,demand,resolve,proof,old,missing,references}){
  const p=proof();if(!p||!old||missing)return null;
  try{const refs=references();return old.every((f,i)=>f===refs[i])?p:null;}catch{return null;}
 }
-root.PCG_NATIVE_NURSERY_GUEST=Object.freeze({sourceProof,compatibleSource,supportRead,wishRuntime,runtime,act,forecast,layers,supportCandidate,supportReplacement,spikyState,spikyCollect});
+root.PCG_NATIVE_NURSERY_GUEST=Object.freeze({sourceProof,compatibleSource,supportRead,wishRuntime,runtime,act,forecast,layers,supportCandidate,supportReplacement,spikyState,spikyCollect,nurseSnapshot});
 })(typeof window!=='undefined'?window:globalThis);
