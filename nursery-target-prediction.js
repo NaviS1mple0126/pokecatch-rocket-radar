@@ -376,7 +376,7 @@ const build354=reviewed354.slice(0,10);
 const profileHas=(version,cap)=>version===build354&&Object.hasOwn(currentNeeds,cap)||refs.includes(version)&&Object.hasOwn(needs,cap)||Object.hasOwn(extraProfiles[version]?.needs||{},cap);
 const exactProfile=version=>version===build354||refs.includes(version)||Object.hasOwn(extraProfiles,version);
 // 仅共享从已核实原始字节得到的静态结论；运行对象、账户、失败状态及授权留在各自 bind。
-const staticJobs=new Map(),rulesRevision='static-r3';
+const staticJobs=new Map(),rulesRevision='static-r4';
 async function inspect(bytes,build,onPartial,strict=false,expectedSha=null,onDigest=null){
  if(!/^[a-f0-9]{10}$/.test(build)||!bytes?.byteLength||bytes.byteLength>MAX)return {};
  // 固定输入，避免计算摘要后调用者改变原 Uint8Array。
@@ -403,45 +403,49 @@ async function inspect(bytes,build,onPartial,strict=false,expectedSha=null,onDig
 }
 async function inspectSource(bytes,sha,hash,onPartial){
  const source=new TextDecoder('utf-8',{fatal:true}).decode(bytes),enc=new TextEncoder();
- // 独立读取先于写入规则处理，用于首屏显示。静态证据不会启动原生执行。
- const early={};const legend=root.PCG_NATIVE_LEGEND_DEPART?.sourceProof(source,sha);if(legend)early.legendDepart=legend;const berry=root.PCG_BERRY_NATIVE?.sourceProof(source,sha);if(berry)early.berryRenew=berry;
- const owned=root.PCG_NATIVE_CAPABILITIES?.ownedProof(source);if(owned)early.ownedRoster=owned;
- const xp=root.PCG_NATIVE_CAPABILITIES?.xpProof(source);if(xp)early.xpRead=xp;
- const candy640=root.PCG_NATIVE_CAPABILITIES?.candy640Proof?.(source,sha);if(candy640&&owned&&xp){early.candy640=candy640;early.candy=sha.slice(0,10);early.candyUse=early.candy;early.growth=early.candy;}
- const nature640=root.PCG_NATIVE_CAPABILITIES?.nature640Proof?.(source,sha);if(nature640&&owned){early.nature640=nature640;early.nature='nature-640-local-v1';}
- const purchase640=root.PCG_NATIVE_EXECUTION_COMPAT?.purchase640Proof?.(source,sha);if(purchase640&&nature640&&owned){early.naturePurchaseLocal=purchase640;early.naturePurchase640=true;}
- const eggOutcome=root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source);if(eggOutcome)early.eggOutcome=eggOutcome;if(Object.keys(early).length)onPartial(early);
- const modernNursery=eggOutcome?.supportRate&&await root.PCG_NATIVE_NURSERY_GUEST?.compatibleSource?.(source,sha,hash);
- if(modernNursery){if(modernNursery.guest)early.nurseryGuest=modernNursery.guest;if(modernNursery.read&&modernNursery.wish){early.nurserySupportRead=modernNursery.read;early.nurseryWishRuntime=modernNursery.wish;}if(modernNursery.collect)early.nurseryExecute='nursery-collect-640-v1';}
- const roadRng=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source,true);if(roadRng)early.roadRngRead=roadRng;
- early.roadRate=root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRateSource?.(source)||false;
- const stageContract=root.PCG_NATIVE_PREDICTION_CONTRACT?.stageSource;
- if(stageContract)early.roadStage=stageContract(source,true)||false;
- const nativeHabitat=root.PCG_NATIVE_PREDICTION_CONTRACT?.habitatSource;if(nativeHabitat)early.roadHabitat=await nativeHabitat(source,hash)||false;
- if(Object.keys(early).length)onPartial(early);
- // 选亲/产蛋与结果合同独立核实后，未来表无需等待交易、垫步或整包写合同。
- const readEgg=root.PCG_NATIVE_PREDICTION_CONTRACT?.egg?.(source);
- if(eggOutcome&&readEgg){early.eggRead=readEgg;onPartial(early);}
+ // 独立读取先于写入规则处理；探测器失败不撤销其他已经核实的能力。
+ const probe=fn=>{try{return fn();}catch{return null;}};
+ const early={};let baseProfiles={};
+ const merged=()=>{const result={...baseProfiles,...early};if(baseProfiles.padding){result.padding=baseProfiles.padding;if(baseProfiles.paddingPath)result.paddingPath=baseProfiles.paddingPath;}if(result.trade)delete result.tradeRead;if(result.egg)result.eggRead=result.egg;return result;};
+ const publishAll=()=>onPartial({...(!early.eggRead&&baseProfiles.egg?{egg:baseProfiles.egg,eggRead:baseProfiles.egg}:{}),...(!early.tradeRead&&baseProfiles.trade?{trade:baseProfiles.trade}:{}),...early});
+ const legend=probe(()=>root.PCG_NATIVE_LEGEND_DEPART?.sourceProof(source,sha));if(legend)early.legendDepart=legend;const berry=probe(()=>root.PCG_BERRY_NATIVE?.sourceProof(source,sha));if(berry)early.berryRenew=berry;
+ const owned=probe(()=>root.PCG_NATIVE_CAPABILITIES?.ownedProof(source));if(owned)early.ownedRoster=owned;
+ const xp=probe(()=>root.PCG_NATIVE_CAPABILITIES?.xpProof(source));if(xp)early.xpRead=xp;
+ const candy640=probe(()=>root.PCG_NATIVE_CAPABILITIES?.candy640Proof?.(source,sha));if(candy640&&owned&&xp){early.candy640=candy640;early.candy=sha.slice(0,10);early.candyUse=early.candy;early.growth=early.candy;}
+ const nature640=probe(()=>root.PCG_NATIVE_CAPABILITIES?.nature640Proof?.(source,sha));if(nature640&&owned){early.nature640=nature640;early.nature='nature-640-local-v1';}
+ const purchase640=probe(()=>root.PCG_NATIVE_EXECUTION_COMPAT?.purchase640Proof?.(source,sha));if(purchase640&&nature640&&owned){early.naturePurchaseLocal=purchase640;early.naturePurchase640=true;}
+ const eggOutcome=probe(()=>root.PCG_NATIVE_PREDICTION_CONTRACT?.eggOutcome(source));if(eggOutcome)early.eggOutcome=eggOutcome;if(Object.keys(early).length)publishAll();
+ const roadRng=probe(()=>root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRng?.(source,true));if(roadRng)early.roadRngRead=roadRng;
+ early.roadRate=probe(()=>root.PCG_NATIVE_PREDICTION_CONTRACT?.roadRateSource?.(source))||false;
+ const stageContract=root.PCG_NATIVE_PREDICTION_CONTRACT?.stageSource;if(stageContract)early.roadStage=probe(()=>stageContract(source,true))||false;
+ const nativeHabitat=root.PCG_NATIVE_PREDICTION_CONTRACT?.habitatSource;if(Object.keys(early).length)publishAll();
+ const readEgg=probe(()=>root.PCG_NATIVE_PREDICTION_CONTRACT?.egg?.(source));if(eggOutcome&&readEgg){early.eggRead=readEgg;publishAll();}
  const trade=root.PCG_NATIVE_TRADE_CONTRACT,padding=root.PCG_NATIVE_PADDING_CONTRACT;
- const nativePadding=padding?.scoped?.(source);if(nativePadding){early.padding='native-padding-entry-v1';early.paddingPath=nativePadding;onPartial(early);}
- // 普通撮合是独立只读能力，不应等待其他原生写链核验完毕。
- const readTrade=trade?.forecast?.(source);if(readTrade){early.tradeRead=readTrade;onPartial(early);}
- // 两条独立且限时的核验支线：任一较慢、超时或抛错，都不能阻断另一项的有效证据。
- // 每个已验摘要只建一次任务；迟到的回调不能为已经结束的轮次增加权限。
- function lane(run){
+ const nativePadding=probe(()=>padding?.scoped?.(source));if(nativePadding){early.padding='native-padding-entry-v1';early.paddingPath=nativePadding;publishAll();}
+ const readTrade=probe(()=>trade?.forecast?.(source));if(readTrade){early.tradeRead=readTrade;publishAll();}
+ // 每条故障支线只重试自身一次，已发表的其它能力不受影响；迟到结果不能补授权限。
+ async function attempt(run){
   let open=true,timer=null;
-  const publish=(k,v)=>{if(open&&v){early[k]=v;onPartial(early);}};
-  const job=Promise.resolve().then(()=>run(publish)).catch(()=>{});
-  const bounded=typeof root.setTimeout==='function'&&typeof root.clearTimeout==='function'
-   ?Promise.race([job,new Promise(resolve=>{timer=root.setTimeout(resolve,60000);})]):job;
-  return bounded.finally(()=>{open=false;if(timer!=null)root.clearTimeout(timer);});
+  const publish=(k,v)=>{if(open&&(v||v===false)){early[k]=v;publishAll();}};
+  const job=Promise.resolve().then(()=>run(publish)).then(value=>({ok:true,value}),()=>({ok:false}));
+  try{return await (typeof root.setTimeout==='function'&&typeof root.clearTimeout==='function'
+   ?Promise.race([job,new Promise(resolve=>{timer=root.setTimeout(()=>resolve({ok:false}),60000);})]):job);}
+  finally{open=false;if(timer!==null)root.clearTimeout(timer);}
  }
- const cosmeticJob=Promise.resolve().then(()=>padding?.cosmeticProfile?.(source)).catch(()=>null);
- await Promise.all([lane(async put=>{if(!legend)put('legendDepart',await root.PCG_NATIVE_LEGEND_DEPART?.adaptiveProof?.(source,hash));}),
+ const boundedValue=async (run,retry=false)=>{let r=await attempt(run);if(!r.ok&&retry)r=await attempt(run);return r.ok?r.value:null;};
+ const lane=async (run,retry=false)=>{let r=await attempt(run);if(!r.ok&&retry)await attempt(run);};
+ const cosmeticJob=padding?.cosmeticProfile?boundedValue(()=>padding.cosmeticProfile(source),true):Promise.resolve(null);
+ const lanes=Promise.all([lane(async put=>{
+   if(!eggOutcome?.supportRate)return;
+   const modernNursery=await root.PCG_NATIVE_NURSERY_GUEST?.compatibleSource?.(source,sha,hash);
+   if(modernNursery){put('nurseryGuest',modernNursery.guest);if(modernNursery.read&&modernNursery.wish){put('nurserySupportRead',modernNursery.read);put('nurseryWishRuntime',modernNursery.wish);}if(modernNursery.collect)put('nurseryExecute','nursery-collect-640-v1');}
+  },true),
+  lane(async put=>{if(nativeHabitat)put('roadHabitat',await nativeHabitat(source,hash)||false);},true),
+  lane(async put=>{if(!legend)put('legendDepart',await root.PCG_NATIVE_LEGEND_DEPART?.adaptiveProof?.(source,hash));}),
   lane(async put=>{
    if(!nativePadding)return;
-   const cosmetic=await cosmeticJob,projected=await padding?.quietProfile?.(source,nativePadding);
-   const path=(cosmetic||projected||sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'||sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'||sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e')&&padding?.quietProof?.(source,nativePadding);
+   const projected=await padding?.quietProfile?.(source,nativePadding);
+   const path=(projected||sha==='6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e'||sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'||sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'||sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e'||await cosmeticJob)&&padding?.quietProof?.(source,nativePadding);
    if(path)put('roadQuiet',Object.freeze({...path,extraPages:!!projected}));
   }),
   lane(async put=>put('paddingSpeed',nativePadding&&await padding?.speed?.(source,nativePadding,sha))),
@@ -451,28 +455,20 @@ async function inspectSource(bytes,sha,hash,onPartial){
    onNursery:v=>put('nurseryLocal',v),onNature:v=>put('natureLocal',v),onNaturePurchase:v=>put('naturePurchaseLocal',v)
   })))
  ]);
- // Yield to the browser after each component instead of synchronously scanning the whole
- // source for every marker on a single frame. Only result strings survive this verification.
- const actual={};for(const k of Object.keys(spans)){const s=section(source,k);actual[k]=s===null?null:await hash(enc.encode(s));}
+ // 独立静态标记与上述能力支线并行；此处只提前发表已有独立读取，不提前授予旧写合同。
+ const actual={};for(const k of Object.keys(spans)){const part=probe(()=>section(source,k));actual[k]=part===null?null:await hash(enc.encode(part)).catch(()=>null);}
  const profiles=Object.fromEntries(Object.entries(needs).map(([cap,keys])=>[cap,refs.find((_,i)=>keys.every(k=>actual[k]===pins[k][i]))||null]));
  for(const [version,profile] of Object.entries(extraProfiles)){
   const checked={};
   for(const [cap,keys] of Object.entries(profile.needs)){
    if(profiles[cap])continue;let match=true;
-   for(const k of keys){if(!Object.hasOwn(checked,k)){const markers=profile.pins[k],part=section(source,k,markers);
-      checked[k]=part!==null&&await hash(enc.encode(part))===markers[2];}
+   for(const k of keys){if(!Object.hasOwn(checked,k)){const markers=profile.pins[k],part=probe(()=>section(source,k,markers));
+      checked[k]=part!==null&&await hash(enc.encode(part)).catch(()=>null)===markers[2];}
     if(!checked[k]){match=false;break;}}
    profiles[cap]=match?version:null;
   }
  }
- // 独立交易和垫步完整路径核实，局部预测绝不能授权消费。
- try{const execution=await trade?.execution?.(source,hash);if(exactProfile(execution))profiles.tradeExecute=execution;}catch{}
- if(!profiles.timing)try{const timing=await trade?.timing?.(source,hash);if(profileHas(timing,'timing'))profiles.timing=timing;}catch{}
- // 原生地图允许同章重开、实际 Screen/K 回退路径独立核实；不因其他游戏模块变化整体暂停。
- // scoped 只授予已确认刷法的真实原生入口，MAIN 仍实时验证账号、现场及实际落盘。
- profiles.padding=nativePadding?'native-padding-entry-v1':null;
- if(nativePadding)profiles.paddingPath=nativePadding;
- const cosmetic=await cosmeticJob;
+ profiles.padding=nativePadding?'native-padding-entry-v1':null;if(nativePadding)profiles.paddingPath=nativePadding;
  const required=new Set([...Object.keys(needs),...Object.keys(currentNeeds),'tradeExecute','naturePurchase']);
  const inherit=profile=>{if(exactProfile(profile)){
   for(const cap of required)if((!profiles[cap]||cap==='padding'&&profiles.padding==='native-padding-entry-v1')&&profileHas(profile,cap))profiles[cap]=profile;
@@ -480,21 +476,16 @@ async function inspectSource(bytes,sha,hash,onPartial){
   if(profileHas(profile,'nature'))profiles.naturePurchase||=profile;
   if(profileHas(profile,'egg'))profiles.nurseryExecute||=profile;
  }};
- // 素材合同精确核对了全部执行代码，只允许安全图片数据和尾注释变化。
- if(sha===reviewed354)inherit(build354);
- inherit(cosmetic);
- const verifyPaddingPath=()=>{if(profiles.padding&&!profiles.paddingPath){const path=padding?.extract?.(source);if(path)profiles.paddingPath=path;else profiles.padding=null;}};
- verifyPaddingPath();
- // 已核实的预测无需等待较重的全包等价分析；此处没有自动消费授权。
- const {padding:_scoped,paddingPath:_path,...earlyReads}=early;Object.assign(profiles,earlyReads);if(profiles.trade)delete profiles.tradeRead;
- if(profiles.egg)profiles.eggRead=profiles.egg;else if(readEgg)profiles.eggRead=readEgg;
- if(typeof onPartial==='function')onPartial({...profiles});
- // 当前文件摘要与已审查参考版本分离；仅恢复参考版本确实覆盖的能力。
- let equivalent=null;
- if([...required].some(cap=>!profiles[cap]))try{equivalent=await root.PCG_NATIVE_EXECUTION_COMPAT?.inspect?.(source,sha);}catch{}
- inherit(equivalent);verifyPaddingPath();
- if(profiles.egg)profiles.eggRead=profiles.egg;
- return profiles;
+ const verifyPaddingPath=()=>{if(profiles.padding&&!profiles.paddingPath){const path=probe(()=>padding?.extract?.(source));if(path)profiles.paddingPath=path;else profiles.padding=null;}};
+ if(sha===reviewed354)inherit(build354);verifyPaddingPath();baseProfiles=profiles;publishAll();
+ const finishing=[
+  (trade?.execution?boundedValue(()=>trade.execution(source,hash)):Promise.resolve(null)).then(execution=>{if(exactProfile(execution)){profiles.tradeExecute=execution;}}),
+  profiles.timing||!trade?.timing?Promise.resolve():boundedValue(()=>trade.timing(source,hash)).then(timing=>{if(profileHas(timing,'timing')){profiles.timing=timing;}}),
+  cosmeticJob.then(cosmetic=>{inherit(cosmetic);verifyPaddingPath();}),
+  [...required].some(cap=>!profiles[cap])&&root.PCG_NATIVE_EXECUTION_COMPAT?.inspect?boundedValue(()=>root.PCG_NATIVE_EXECUTION_COMPAT.inspect(source,sha)).then(equivalent=>{inherit(equivalent);verifyPaddingPath();}):Promise.resolve()
+ ];
+ await Promise.all([lanes,...finishing]);
+ const result=merged();onPartial(result);return result;
 }
 async function cachedBytes(env,url,mirror=false){
  // only-if-cached cannot fall back to network. With a controlling Service Worker it could
@@ -516,12 +507,12 @@ async function responseBytes(r,url){
 // 仅匿名恢复当前脚本的公开字节。跨域只允许官方镜像访问主站，且另须完整 SHA。
 async function publicBytes(env,url,refresh,cross=false){
  if(typeof env.fetch!=='function'||typeof env.AbortController!=='function'||!env.setTimeout||!env.clearTimeout||env.navigator?.onLine===false)return null;
- const abort=new env.AbortController(),timer=env.setTimeout(()=>abort.abort(),30000);
- try{
-  const r=await env.fetch(url,{mode:cross?'cors':'same-origin',cache:refresh?'reload':'default',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:abort.signal});
-  if(!r?.ok)return null;const bytes=await responseBytes(r,url);if(!bytes)return null;
-  return bytes;}catch(error){if(/响应不匹配|缺少正文|长度异常|摘要与当前构建不一致/.test(String(error?.message)))throw error;return null;}
- finally{env.clearTimeout(timer);}}
+ const abort=new env.AbortController();let timer=null;
+ try{const timeout=new Promise(resolve=>{timer=env.setTimeout(()=>{abort.abort();resolve(null);},30000);});
+  const load=(async()=>{const r=await env.fetch(url,{mode:cross?'cors':'same-origin',cache:refresh?'reload':'default',redirect:'error',credentials:'omit',referrerPolicy:'no-referrer',signal:abort.signal});return r?.ok?responseBytes(r,url):null;})();
+  return await Promise.race([load,timeout]);}
+ catch(error){if(/响应不匹配|缺少正文|长度异常|摘要与当前构建不一致/.test(String(error?.message)))throw error;return null;}
+ finally{if(timer!==null)env.clearTimeout(timer);}}
 function bind(url,ns){
  let parsed;try{parsed=new URL(url);}catch{return ()=>null;}
  const build=/^\/bundle\/app\.([a-f0-9]{10})\.js$/.exec(parsed.pathname)?.[1];
@@ -559,10 +550,10 @@ function bind(url,ns){
   const round=++epoch;started=true;waitKind=null;problem=null;captureEpoch();
   if(!root.crypto?.subtle){profiles={};finished=true;problem='浏览器无法验证本机游戏规则';return;}
   const current=()=>!disposed&&round===epoch,drop=()=>{localRoad=null;if(profiles?.paddingSpeed?.functions)delete profiles.paddingSpeed;};
-  const scan=async (bytes,kind)=>{try{const result=await inspect(bytes,build,p=>{if(current()){mirrorReady=true;profiles=p;}},true,expectedSha,sha=>{if(current())verifiedSha=sha;});if(current()){mirrorReady=true;profiles=result;problem=null;sourceKind=kind;finished=true;}return true;}
+  const scan=async (bytes,kind)=>{try{const result=await inspect(bytes,build,p=>{if(current()){mirrorReady=true;profiles=p;}},true,expectedSha,sha=>{if(current()){verifiedSha=sha;sourceKind=kind;}});if(current()){mirrorReady=true;profiles=result;problem=null;sourceKind=kind;finished=true;}return true;}
    catch(error){if(!current())return true;if(error?.code==='PCG_STALE_SOURCE'){staleSource=true;problem=error.message;drop();return false;}
     if(error?.code==='PCG_VERIFY_BUSY')retry('busy','本机正在核验其他构建',round);else{profiles||={};problem='本机游戏规则核验失败，相关功能暂时停用';finished=true;}return true;}};
-  let bytes;try{bytes=await cachedBytes(root,url,mirror);}catch{if(current()){problem='本机游戏缓存响应异常';staleSource=true;}}
+  let bytes,timer=null;try{const load=cachedBytes(root,url,mirror);bytes=await (root.setTimeout&&root.clearTimeout?Promise.race([load,new Promise(resolve=>{timer=root.setTimeout(()=>resolve(null),5000);})]):load);}catch{if(current()){problem='本机游戏缓存响应异常';staleSource=true;}}finally{if(timer!==null)root.clearTimeout(timer);}
   if(!current())return;
   if(bytes){drop();if(await scan(bytes,'cache')||!current())return;}
   // 空缓存可以保留独立核实的只读参考；坏缓存绝不能被解释为同版本，也不能永久堵住重查。

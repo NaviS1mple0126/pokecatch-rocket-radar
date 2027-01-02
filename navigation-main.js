@@ -34,8 +34,7 @@
   function context() {
     const game = namespace?.Game, save = game?.S, adv = save?.adv, screen = namespace?.Screens?.adventure;
     if (!save?.trainer || save.trainer.id == null || save.trainer.since == null || !adv ||
-      !Number.isSafeInteger(save.wildN) || save.wildN < 0 ||
-      typeof screen?.goChapter !== 'function' || typeof screen?.restartChapter !== 'function') return null;
+      !Number.isSafeInteger(save.wildN) || save.wildN < 0) return null; // 地图入口只属于进章功能，不应阻断其他原生读取。
     return { save, adv, screen };
   }
   function scope(save) {
@@ -927,13 +926,13 @@
     const quiet=!request.paddingPolicy&&root.PCG_NATIVE_PADDING_CONTRACT?.quietPage?.(namespace.App?.current,strict)&&namespace.STORY.regionOf(c.adv.chapter)?.key===namespace.STORY.regionOf(ch)?.key&&verified('roadQuiet')&&root.PCG_NATIVE_PADDING_CONTRACT?.quietEnter,focusControl=root.document.activeElement,editing=(focusControl?.matches?.('input,textarea,select,[contenteditable="true"]')||focusControl?.isContentEditable||['INPUT','TEXTAREA','SELECT'].includes(focusControl?.tagName))&&!(focusControl.tagName==='INPUT'&&['button','submit','reset','checkbox','radio'].includes(focusControl.type))&&!(focusControl===roadSelect?.element&&Date.now()-roadSelect.at>=3000);
     if(strict&&(composing||nurseryPointers.size||nurseryEggPending||!quiet&&!request.paddingPolicy||request.paddingPolicy&&(!root.PCG_NATIVE_PADDING_CONTRACT?.quietPage?.(paddingPage,true)&&paddingPage!=='bloc'||!namespace.STORY.regionOf(c.adv.chapter)?.key||namespace.STORY.regionOf(c.adv.chapter)?.key!==namespace.STORY.regionOf(ch)?.key||typeof namespace.Adventure?.setChapter!=='function')))return {available:true,called:false,wait:true,reason:'保持当前页面：等待原生入口、同区条件或玩家当前操作结束'}; if(!request.paddingPolicy&&namespace.App?.current==='pension'&&nurseryEggPending)return {available:true,called:false,reason:'等待培育屋原生蛋结果确认后再进图'};
     if(!request.paddingPolicy&&namespace.App?.current&&(nurseryPointers.size||composing||!quiet&&editing))return {available:true,called:false,reason:'玩家正在操作，等待重新核对'};
-    usedCommit = request.action;
-    const method = c.adv.chapter === ch ? 'restartChapter' : 'goChapter';try {
+    const method = c.adv.chapter === ch ? 'restartChapter' : 'goChapter',directPadding=backgroundPadding&&typeof namespace.Adventure?.setChapter==='function';
+    if(!quiet&&!directPadding&&typeof c.screen?.[method]!=='function')return {available:true,called:false,reason:'当前地图进章入口待核实，其他功能不受影响'};usedCommit=request.action;try {
       const backgroundEntry=quiet?quiet(namespace,c,{...request,strict},scope,hasModal):null;if(backgroundEntry&&!backgroundEntry.quiet)return {available:true,...backgroundEntry};
-      const interaction=root.PCG_NATIVE_PADDING_CONTRACT?.interaction?.(paddingPage),focus=root.document.activeElement,scroll=root.document.scrollingElement?.scrollTop,windowScroll=root.scrollY,directPadding=backgroundPadding&&typeof namespace.Adventure?.setChapter==='function';
+      const interaction=root.PCG_NATIVE_PADDING_CONTRACT?.interaction?.(paddingPage),focus=root.document.activeElement,scroll=root.document.scrollingElement?.scrollTop,windowScroll=root.scrollY;
       if(!backgroundEntry?.quiet&&directPadding){
         if(namespace.Adventure.setChapter(ch)!==true)return {available:true,called:true,save:null,reason:'原生未确认重开，停止本次尝试'};
-      }else if(!backgroundEntry?.quiet)c.screen[method](ch);
+      }else if(!backgroundEntry?.quiet){if(typeof c.screen?.[method]!=='function')return {available:true,called:!!quiet,save:null,reason:'原生地图入口待核实，不重复调用'};c.screen[method](ch);}
       const after = context();syncCompatScope(after);
       if((scoped||directPadding)&&(!after||after.save!==c.save||!root.PCG_NATIVE_PADDING_CONTRACT?.receipt(namespace,after.save,ch,request.entryK,scope)||
        directPadding&&(namespace.App?.current!==paddingPage||interaction&&!interaction()||root.document.activeElement!==focus||root.document.scrollingElement?.scrollTop!==scroll||root.scrollY!==windowScroll||hasModal())))
@@ -979,7 +978,7 @@
         : request.command==='natureInventory'?{available:true,inventory:root.PCG_NATURE_FORECAST?.inventory(natureNative()?.env(c),request)}
         : request.command==='natureForecast'?{available:true,forecast:root.PCG_NATURE_FORECAST?.preview(natureNative()?.env(c),request)}
         : request.command==='natureStatus'?{available:true,status:natureNative()?.status(request,c)}
-        : request.command==='candyUiBegin'?candyUi()?.begin(request,c):request.command==='candyUiStep'?candyUi()?.step(request):request.command==='candyUiCommit'?candyUi()?.commit(request):request.command==='candyUiPoll'?candyUi()?.poll(request)
+        : ['candyUiBegin','candyUiStep','candyUiCommit'].includes(request.command)?{available:true,called:false,ok:false,reason:'保持当前页面：插件仅允许已核实的原生后台喂糖'}:request.command==='candyUiPoll'?candyUi()?.poll(request)
         : request.command==='candyInventory'?{available:true,inventory:candyNative()?.inventory(request,c)}:request.command==='candyStatus'?{available:true,status:candyNative()?.status(request,c)}:request.command==='candyArm'?candyNative()?.arm(request,c):request.command==='candyAct'?candyNative()?.act(request,c):request.command==='natureArm'?natureNative()?.arm(request,c)
         : request.command==='natureAct'?natureNative()?.act(request,c) : request.command === 'legendProjection' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.project(namespace,c.save,scope(c.save),Date.now())} : request.command === 'legendSummary' ? {available:true,legends:root.PCG_TODAY_LEGENDS?.summarize(namespace,c.save,scope(c.save),Date.now())} : request.command === 'harvestStatus' ? {available:true,harvest:nurserySourceReady()?root.PCG_TODAY_HARVEST_NATIVE?.read?.(namespace,c.save,scope(c.save),Date.now())??null:null} : ['dailyStatus','dailyCounters'].includes(request.command) ? dailyStatus(c,request.command==='dailyCounters') : request.command === 'tradeNotice' ? tradeNotice(c)
         : request.command.startsWith('nurseryStrategy') ? strategyCommand(request,c) : request.command === 'nurseryStatus' ? nurseryStatus(c,request.summary===true,request.supportQuery===true)

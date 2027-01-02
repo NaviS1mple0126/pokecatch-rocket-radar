@@ -795,11 +795,20 @@ test('冷缓存名单标记旧详情候选，所选 UID 原地能力恢复后无
  const h=fixture(),inventory=h.bridge.candyInventory,status=h.bridge.candyStatus;let ready=false,oldUiCalls=0;
  h.bridge.candyInventory=x=>{const r=inventory(x);if(ready)return r;return {...r,readOnly:true,rows:r.rows.map(m=>({...m,rank:null,cap:null,eligible:false,readOnly:true,nativeUi:true}))};};
  h.bridge.candyStatus=x=>ready?status(x):null;h.bridge.candyUi=()=>{oldUiCalls++;throw Error('已恢复原生直接用糖，不应借详情');};
- const f=await uiFixture(h),{el}=f;f.pick('y');assert.match(el('candy-start').textContent,/核对原生最大配方/);
+ const f=await uiFixture(h),{el}=f;f.pick('y');assert.match(el('candy-start').textContent,/等待原生原地培养/);assert.equal(el('candy-start').disabled,true);await el('candy-start').onclick({isTrusted:true});assert.equal(oldUiCalls,0);
  ready=true;await f.step();await f.step();assert.match(el('candy-budget').innerHTML,/Lv.10/);assert.match(el('candy-start').textContent,/确认培养至|确认只升到/);assert.equal(h.calls.length,0);assert.equal(oldUiCalls,0);
  el('candy-target').value='11';el('candy-target').oninput?.();el('candy-target').onchange?.();
  await el('candy-start').onclick({isTrusted:true});for(let i=0;i<15&&h.g.getMon('y').level<11;i++)await f.fast();
  assert.equal(h.g.getMon('y').level,11);assert.equal(oldUiCalls,0);assert.ok(h.calls.length>0);
+});
+test('冷缓存未选择个体时只探测独立糖果能力，能力恢复后原地重读一次而非Ctrl+F5',async()=>{
+ const h=fixture(),inventory=h.bridge.candyInventory,status=h.bridge.candyStatus;let ready=false,reads=0,gates=0;
+ h.bridge.candyInventory=x=>{reads++;const r=inventory(x);return ready?r:{...r,readOnly:true,rows:r.rows.map(m=>({...m,rank:null,cap:null,eligible:false,readOnly:true,nativeUi:true}))};};
+ h.bridge.candyStatus=x=>{if(x.gateOnly)gates++;return ready?status(x):null;};
+ const f=await uiFixture(h),{el}=f;const first=reads;assert.match(el('candy-match-count').textContent,/原生培养候选|库存只读/);
+ for(let i=0;i<5;i++)await f.step();assert.equal(reads,first,'只探测轻量gate，未反复扫全名单');assert.ok(gates>0);
+ ready=true;for(let i=0;i<5;i++)await f.step();assert.equal(reads,first+1,'原生能力恢复后只重新读取一次');assert.match(el('candy-match-count').textContent,/可培养/);assert.equal(h.calls.length,0);
+ f.pick('y');assert.match(el('candy-budget').innerHTML,/Lv.10/);
 });
 test('玩家确认后自动跨批次让出主线程，单次确认，不等全局定时器、不重复喂',async()=>{
  const n=maxRecipeFixture(5,1376);battle(n);const f=await uiFixture(n),{el}=f;f.pick('y');

@@ -12,7 +12,7 @@ async function dispatch({name,args,source,save,dayfile}){
   // Native Adventure owns a closure-local last live step/away RNG anchor.
   // Game.load() alone cannot reset it: a prior task may have stepped the zone.
   // Every subsequent away task gets a genuinely fresh isolated game instance.
-  if(name==='away'&&used){runtime=boot(currentSource,currentSave,currentDayfile);loaded=null}
+  if((name==='away'||name==='bossPadPace')&&used){runtime=boot(currentSource,currentSave,currentDayfile);loaded=null}
   used=true
   runtime.clock.raidTime=null
   // Load once per identical batch context. Rewind the full save before
@@ -30,9 +30,10 @@ async function dispatch({name,args,source,save,dayfile}){
     if(reusable)loaded={save:currentSave,context,state:T.Game.S,reset:snapshotReader(T.Game.S)}
   }
   // 超级团战按快照所在日加载已缓存的每周规则，不能用主机当前日替代。
-  if(name==='away'||name==='catchableList'||name==='catchStage'||name==='sweepBox'||name==='sweepVerify'||name==='bossForecast')await T.MegaRaid?.loadWeek?.()
+  if(name==='away'||name==='catchableList'||name==='catchStage'||name==='sweepBox'||name==='sweepVerify'||name==='bossForecast'||name==='bossPadPace')await T.MegaRaid?.loadWeek?.()
   if(name==='nurserySupport'){if(!Number.isSafeInteger(args?.now)||args.now<=0)throw Error('原生时钟待核实');runtime.clock.raidTime=args.now;return nurserySupportPreview(T,args)}
   if(name==='bossForecast')return bossForecast(args)
+  if(name==='bossPadPace')return bossPadPace(args)
   if(name==='verifyAway')return captured(args.target)
   if(name==='away'){
     let t=args.target||{kind:'zone',id:Number(args.id)}
@@ -452,6 +453,35 @@ async function bossForecast(args={}){
  if(g.S!==s||bossCounter(s)!==K)throw Error('只读捕获预测改变了原生依据');
  const draws=[];for(let k=K+1;k<=K+horizon;k++){const rolls=[0,1,2,3].map(i=>g.fixedRoll('bosscatch',k,i));if(rolls.some(r=>!Number.isFinite(r)||r<0||r>=1))throw Error('首领固定随机流待核实');draws.push(Math.max(...rolls));}
  return {start:K,next:K+1,horizon,options,draws,counts:Object.fromEntries(categories.map(o=>[o.key,draws.filter(r=>r<Math.pow(o.prob,.25)).length])),masterBall:g.itemCount('master-ball')>0};
+}
+// 只在独立模拟线程按已保存阵容测少量原生实际首领投球，绝不执行玩家游戏的动作。
+async function bossPadPace({key}={}){
+ const forecast=await bossForecast({horizon:1}),o=forecast.options.find(x=>x.key===key),g=T.Game,s=g.S,tick=s.lastTick;
+ if(!o||!Number.isSafeInteger(tick)||!Number.isSafeInteger(s.stats?.throws)||s.link||s.adv?.zone||s.adv?.event||s.adv?.tower||s.adv?.league)throw Error('当前快照无法安全试算来源');
+ const raid=key.startsWith('raid:'),rotom=key==='rotom'||key.startsWith('rotom:');
+ if(raid){const team=s.eventTeams?.['raid:'+o.region];if(!Array.isArray(team)||!team.length||!team.every(uid=>s.mons.some(m=>m.uid===uid&&!m.lent))||T.Raids.lentOf(o.region)?.length||T.Raids.block(o.region)!=null)throw Error('没有可核实自有团闪队伍');}
+ else if(rotom){if(o.eligible!==true||!s.team?.length||!s.team.every(uid=>s.mons.some(m=>m.uid===uid&&!m.lent)))throw Error('洛托姆条件或自有队伍未核实');}
+ else if(!o.padRisk?.ready)throw Error('没有可核实自有神兽队伍');
+ const start=forecast.start,throws=s.stats.throws,deadline=o.padRisk?.end,span=Math.min(900000,Number.isFinite(deadline)?deadline-tick-1000:Infinity,nextParisDay(tick)-tick-1000),begun=Date.now();
+ if(!(span>15000))throw Error('原生剩余时间不足');
+ const entry=raid?T.Adventure.startRaid(o.region):rotom?T.Adventure.setChapter(o.chapter):T.Adventure.startZone(o.id,o.chroma?6:o.megaZone?7:undefined);
+ if(entry!==true||bossCounter(s)!==start||s.stats.throws!==throws)throw Error('原生隔离试算出发无法核实');
+ if(rotom){const nodes=s.adv.nodes||[];if(!nodes.some(n=>n.type==='static'&&n.id===o.id&&n.once===o.once)||nodes.some(n=>n.type==='static'&&(n.id!==o.id||n.once!==o.once)||n.roamer))throw Error('本次洛托姆副本包含其他固定/游走遭遇');}
+ else if(raid?!(s.adv.event?.raid&&s.adv.event.reg===o.region&&s.adv.event.id===o.id):s.adv.zone?.id!==o.id||s.adv.zone?.foe!==o.foe)throw Error('原生试算目标与预测不符');
+ runtime.clock.raidTime=tick+span;
+ try{
+  const sim=T.Adventure.offline(span),times=[];let failed=0,steps=0,priorDefeats=0;
+  for(;steps<15000&&Date.now()-begun<1500&&!sim.done&&!sim.failed;steps++){
+   const bossFight=s.adv?.battle?.enemies?.some(m=>m.id===(o.foe||o.id)),beforeRetries=s.adv?.zone?.tries||1;sim.run(0);const n=bossCounter(s)-start,elapsed=elapsedFromProgress(span,sim.progress),defeats=sim.sum?.defeats||0;
+   if(n!==s.stats.throws-throws&&!rotom||n<times.length||n>times.length+1)throw Error('首领投球序号与试算实际投球不一致');
+   if(defeats>priorDefeats&&bossFight)failed+=defeats-priorDefeats;else if(!raid&&!rotom&&n===times.length&&(s.adv?.zone?.tries||1)>beforeRetries)failed+=(s.adv.zone.tries||1)-beforeRetries;priorDefeats=defeats;
+   if(n>times.length)times.push(elapsed);
+   if(times.length>=3||raid&&!s.adv.event||!raid&&!rotom&&!s.adv.zone||rotom&&s.adv.gifts?.[o.once])break;
+  }
+  if(sim.failed)throw Error('原生来源副本试算失败');
+  const interval=times.length>1?(times.at(-1)-times[0])/(times.length-1):times[0],samples=times.length+failed;
+  return {key,K:start,samples:times.length,msPerK:Number.isFinite(interval)&&interval>0?interval:null,failedFights:failed,bossSamples:samples,failureRate:samples?failed/samples:null,firstMs:times[0]??null,steps,elapsedMs:elapsedFromProgress(span,sim.progress),complete:times.length>=3||sim.done,simulated:true};
+ }finally{runtime.clock.raidTime=null;}
 }
 function isMegaZone(id){return !!T.LegendZones.MEGA_ZONES?.some(x=>+x.id===id)}
 // 新版本 boss() 是每周组代表；以实际可选组和原生已选择目标核对，不自动代选。

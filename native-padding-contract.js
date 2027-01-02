@@ -417,8 +417,8 @@ function manualControls(source,owner,proxy){
 const speedData=(()=>{try{return JSON.parse(JSON.stringify(root.PCG_NATIVE_PADDING_SPEED_DATA||[]));}catch{return [];}})();
 // 完整原包摘要匹配后提取 Perf、页面和设置入口，运行时再逐个核对函数体。
 async function speed(source,p,sha){
- if(sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'||sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e'||sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'){
-  const spans=sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'?[[1848912,10],[1848617,199],[1848926,67],[4478414,524],[4529657,24],[4292542,4829]]:sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e'?[[1848404,10],[1848109,199],[1848418,67],[4470020,524],[4521284,24],[4284579,4479]]:[[1840989,12],[1840689,207],[1841005,69],[4442661,515],[4492914,24],[4300901,4428]];
+ if(sha==='6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e'||sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'||sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e'||sha==='b24eef46296f786b553799317c35bab96ca95d9cb3f69efde312d363ecf2bde9'){
+  const spans=sha==='6dc1e3bcd9477f01dd188061a403e3ed79e237fbc571fe642c99ec2cfa0d425e'?[[1851148,10],[1850853,199],[1851162,67],[4486283,524],[4537616,24],[4300464,4824]]:sha==='f69a4c4cb9f1f9c219c236d05f53e88977d3eb1d6f316399520e4f836f592e47'?[[1848912,10],[1848617,199],[1848926,67],[4478414,524],[4529657,24],[4292542,4829]]:sha==='5af94fde344872f0a30bde49125fdb702b36acd4be675f5190cf3ba27773d36e'?[[1848404,10],[1848109,199],[1848418,67],[4470020,524],[4521284,24],[4284579,4479]]:[[1840989,12],[1840689,207],[1841005,69],[4442661,515],[4492914,24],[4300901,4428]];
   const [get,set,on,show,current,open]=spans.map(([at,len])=>source.slice(at,at+len));
   const named=tail=>({name:tail.match(/^function ([\w$]+)\(/)?.[1],tail});
   return {perf:{get,set,on},app:named(show),current,manual:named(open)};
@@ -431,6 +431,7 @@ const battleAnimations=Object.freeze(['atk','capture','evo','intro','reward','al
 const animationKeys=Object.freeze(['atk','capture','evo','intro','reward','weather','glint','alive','banner','bg']);
 // 仅在本地缓存缺失时使用已审查构建的运行函数摘要。顺序与历史原包回放一致，App.show 只计算一次。
 const reviewedSpeed=Object.freeze({
+ "6dc1e3bcd9":"7fa738c6920d65049c9b86b88ceb2a1a050108ead5458a830099b6eef6aa45e5",
  "f69a4c4cb9":"f33bd5e37fb5b46057956df3c0f1b02ec226dd5061f10e2519f53b9b46c845de",
  "5af94fde34":"8a35fcf8a3cc238399e09786679f904e502d90a526b118584975c3a0a9575874",
  "443c0fff1a":"9b9b3058b7051eb7373389c26f2e085b0e9b669e254be5edef9ef29bd7c43223",

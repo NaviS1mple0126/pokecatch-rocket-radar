@@ -112,6 +112,8 @@ function resumableCheckpoint(record,v,saved){
  // 仅实际原生退出/提前捕获成功落盘，且离开后 K 未推进，才可继续已授权的剩余任务。
  return ['stopped','ended'].includes(record.phase)&&!v.raid&&v.K===record.lastK&&!saved.adv?.event&&!saved.adv?.zone;
 }
+// 不把每一帧 lastTick/血量变化当成试算失效；关键队伍、等级、配置、库存及活动状态必须保持一致。
+function paceFingerprint(s){if(!s)return null;const ids=new Set([...(s.team||[]),...Object.entries(s.eventTeams||{}).filter(([k])=>k.startsWith('raid:')||k.startsWith('zone:')).flatMap(([,team])=>team||[])]);return JSON.stringify([s.trainer?.since,s.trainer?.id,s.bossN??0,s.team,s.eventTeams,s.teamAway,s.mons?.filter(m=>ids.has(m.uid)).map(m=>[m.uid,m.id,m.level,m.rank,m.shiny,m.taste,m.ban,m.lent]),s.adv?.unlocked,s.adv?.chapter,s.adv?.speed,s.adv?.capture,s.adv?.gifts,s.travel,s.buffs,s.items,s.legTries,s.elite,s.wb,s.megaRaid,s.raids]);}
 function bind(doc){
  const get=k=>doc.getElementById('pc-boss-k'+(k?'-'+k:''));
  const box=get(),outer=doc.getElementById('pc-offline-panel'),tabs={target:get('tab-target'),pad:get('tab-pad')};
@@ -120,16 +122,20 @@ function bind(doc){
  box.dataset.bound='1';
  let capability=null,targetActive=false,targetComplete=false;const targetOpt=get('auto-target'),targetOptRow=get('auto-target-row');
  let mode='target',result=null,frame=null,busy=false,page=0,m=null,monitoring=false,timer=null,padTimer=null,padActive=false,autoTask=null,holding=false,generation=0,plannedLabel='',sample=null,timing='',terminal=false,needsRefresh=false,opened=false,lastOpen=false;
+ const paceButton=get('pace'),paceRow=get('pace-row'),paceNote=get('pace-note'),paceEstimates=new Map();let paceSession=null,paceResult=null,paceRaw=null;
  const categoriesBox=get('categories'),speeds=new Map(),optionalKeys=new Set(),optionalBox=get('optional'),optionalList=get('optional-list'),optionalHint=get('optional-hint'),optionalExit=get('optional-exit'),optionalRun=get('optional-run');let speedScope=null,chosen=['daily'],optionalWatch=null,optionalProtected=new Set(),optionalCache=null,optionalMemo=null,protectionMemo=null;
  const selectedKey=()=>target.value==='group'?groupKey(chosen):target.value;
- function syncSpeed(v){const key=v&&v.scope+'|'+v.revision+'|'+pool()?.identity?.();if(key!==speedScope){speeds.clear();optionalKeys.clear();if(optionalRun)optionalRun.checked=false;optionalCache=null;optionalWatch=null;speedScope=key;}}
+ function clearPace(message=''){paceSession?.close();paceSession=null;paceEstimates.clear();paceResult=null;paceRaw=null;optionalCache=null;if(paceButton)text(paceButton,'试算垫刀速度（只读）');if(paceNote)text(paceNote,message);}
+ const paceText=o=>{const e=paceEstimates.get(o.key),measured=speeds.get(o.key);return measured?'实测 '+Math.round(measured/1000)+' 秒/K':!e?'未实测秒/K':e.msPerK?Math.round(e.msPerK/1000)+' 秒/K（隔离试算 '+e.samples+' 球、'+e.bossSamples+' 场，失败 '+Math.round(e.failureRate*100)+'%）':'试算无投球样本，不估速度'+(e.bossSamples?'（'+e.bossSamples+' 场败退）':'');};
+ function syncSpeed(v){const key=v&&v.scope+'|'+v.revision+'|'+pool()?.identity?.();if(key!==speedScope){clearPace();speeds.clear();optionalKeys.clear();if(optionalRun)optionalRun.checked=false;optionalCache=null;optionalWatch=null;speedScope=key;}}
  let priorRoute=null,recovered=null,restoreScope=null,checkpoint=null,resumeWanted=false,resumeOnVisible=false,resumeUntil=0,writeQueue=Promise.resolve();
  const drafts={target:null,pad:null};let readSession=null,readInterrupted=null,selectionRequired=false;
  const pageSize=10,state=()=>root.PCG_NATIVE_NAVIGATION?.bossState?.()||null,pool=()=>root.PCG_RAID_POOL;
  const text=(e,s)=>{if(e.textContent!==s)e.textContent=s;};
  const scope=s=>s?.trainer?.since+':'+s?.trainer?.id+'|'+(s?.link?s.link.from+'>'+s.link.to+':'+s.link.side:'all');
  const label=o=>o.base?o.label+(o.key==='rotom'&&o.onceUsed?'（遭遇已完成）':''):(root.PCG_MON_VISUALS?.name?.(o.foe||o.id)||'#'+(o.foe||o.id))+' · '+o.label+(o.region?' · '+o.region:'');
- const autoSupported=o=>!!o&&!o.roaming&&exact(o.key)&&capability?.target===true&&(o.id===493?capability?.targetWorld===true:o.key.startsWith('raid:')?capability?.targetRaid===true:o.megaZone?capability?.targetMega===true:!o.chroma||capability?.targetElite===true);
+ const sourceSupported=o=>!!o&&capability?.target===true&&(o.id===493?capability?.targetWorld===true:o.key.startsWith('raid:')?capability?.targetRaid===true:o.megaZone?capability?.targetMega===true:o.chroma?capability?.targetElite===true:capability?.targetNormal!==false);
+ const autoSupported=o=>!!o&&!o.roaming&&exact(o.key)&&sourceSupported(o);
  const prepare=()=>{capability=root.PCG_NATIVE_NAVIGATION?.bossPad?.('bossPadCheck')||null;return capability;};
  const active=()=>monitoring||padActive||targetActive||!!autoTask;
  const visible=()=>!outer.hidden&&!doc.hidden&&!doc.getElementById('pc-panel')?.hidden;
@@ -161,7 +167,7 @@ function bind(doc){
   const options=(result?.options||[]).filter(optionalKind);optionalBox.hidden=!m||!options.length||active();
   for(const o of options){const row=doc.createElement('label'),check=doc.createElement('input'),span=doc.createElement('span');check.type='checkbox';check.id='pc-boss-k-optional-source-'+o.key;check.dataset.source=o.key;check.checked=optionalKeys.has(o.key)&&!blocked.has(o.key);check.disabled=blocked.has(o.key)||active()||busy;if(check.disabled)optionalKeys.delete(o.key);
    const counts=optionalSources(result,m?.K,m?.key,new Set([o.key]),blocked,speeds),choice=counts[0],p=optionalProbability(o),risk=o.padRisk;
-   span.textContent=label(o)+' · '+(p==null?'概率待核对':(p*100).toFixed(2)+'%')+' · '+(blocked.has(o.key)?(wishesReady?'目标/愿望清单保护':'愿望清单待核对'):!risk.ready?risk.reason||'原生条件待核对':choice?.expired?'活动已过期':(choice?.covered||0)+' K 预计不命中')+(risk.end?' · 截止 '+new Date(risk.end).toLocaleString('zh-CN'):'')+(risk.historyMs?' · 历史战斗 '+Math.round(risk.historyMs/1000)+'秒（非实测投球）':' · 未实测秒/K');
+   span.textContent=label(o)+' · '+(p==null?'概率待核对':(p*100).toFixed(2)+'%')+' · '+(blocked.has(o.key)?(wishesReady?'目标/愿望清单保护':'愿望清单待核对'):!risk.ready?risk.reason||'原生条件待核对':choice?.expired?'活动已过期':(choice?.covered||0)+' K 预计不命中')+(risk.end?' · 截止 '+new Date(risk.end).toLocaleString('zh-CN'):'')+' · '+paceText(o)+(risk.historyMs?' · 历史战斗 '+Math.round(risk.historyMs/1000)+'秒（非实测投球）':'');
    check.onchange=()=>{if(active()||busy||optionalProtected.has(o.key))return;if(check.checked)optionalKeys.add(o.key);else optionalKeys.delete(o.key);optionalCache=null;sources(source.value);refreshControls();};row.append(check,span);optionalList.append(row);
   }
   if(optionalHint)text(optionalHint,'四类逐个勾选，默认关闭。另开启前台自动垫刀后才发起；原生失败会继续投球，失联可能消耗下一 K，不能保证硬停。'+(!wishesReady?' 正在核对两份愿望清单。':''));
@@ -176,7 +182,7 @@ function bind(doc){
   target.parentElement.hidden=running;target.disabled=busy||running;
   if(categoriesBox)categoriesBox.hidden=running||mode!=='pad'||target.value!=='group';
   manualField.hidden=running||mode!=='pad'||target.value!=='manual';advanced.hidden=running;
-  refresh.hidden=running;refresh.disabled=busy;stop.hidden=!running;if(optionalBox)optionalBox.hidden=running||!m||!(result?.options||[]).some(optionalKind);if(optionalExit){optionalExit.hidden=true;optionalExit.disabled=true;}if(optionalRun)optionalRun.disabled=running||busy;
+  refresh.hidden=running;refresh.disabled=busy;stop.hidden=!running;if(optionalBox)optionalBox.hidden=running||!m||!(result?.options||[]).some(optionalKind);if(optionalExit){optionalExit.hidden=true;optionalExit.disabled=true;}if(optionalRun)optionalRun.disabled=running||busy;if(paceRow)paceRow.hidden=running||!m||!result;if(paceButton)paceButton.disabled=running||busy||!m||!result;
   plan.hidden=!m;sourceRow.hidden=!m||running;source.disabled=busy||running;auto.hidden=true;readOnly.hidden=true;
   const exactTarget=m&&result?.options.find(o=>o.key===m.key);if(targetOptRow)targetOptRow.hidden=running||mode!=='target'||!autoSupported(exactTarget);
   if(targetOpt)targetOpt.disabled=running||busy||targetOptRow?.hidden;
@@ -194,7 +200,7 @@ function bind(doc){
   if(!sameFrame(frame,v)||v.K!==result?.start||phase==='passed'){
    text(planSource,'待刷新');text(planNote,'实时 K 或游戏依据已变。刷新预测后再开始，不自动换 K。');return;
   }
-  renderOptional(v);const chosenOptional=optionalSelection(v);if(chosenOptional){const route=optionalMemo.route??=optionalRoute(result,m.K,m.key,optionalKeys,optionalProtected,speeds,chosenOptional.key);const canAuto=optionalRun?.checked===true&&capability?.optionalPad===true&&chosenOptional.covered>0;text(planSource,label(chosenOptional)+(canAuto?'（前台自动）':'（仅手动）'));text(planNote,(chosenOptional.covered?'预计连续 '+chosenOptional.covered+' 次不命中，至 K '+(result.start+chosenOptional.covered)+'。':'下一球预计命中或条件未核实，勿用此来源。')+(route.segments.length?' 建议手动路线：'+route.segments.map(x=>label(result.options.find(o=>o.key===x.key))+' K'+x.from+'–'+x.until).join(' → ')+(route.remaining?'；剩余 '+route.remaining+' K 无可核实代垫。':'。'):' 无安全代垫。')+(canAuto?' 前台自动垫刀在安全边界尝试原生退出并换已授权来源；失联可能继续。':' 不自动开始；手动原生进入后仅监测，失联可能消耗下一球。'));auto.hidden=!canAuto;auto.disabled=busy;text(auto,'开始前台自动垫刀');readOnly.hidden=false;text(readOnly,'监测手动来源');return;}
+  renderOptional(v);const chosenOptional=optionalSelection(v);if(chosenOptional){const route=optionalMemo.route??=optionalRoute(result,m.K,m.key,optionalKeys,optionalProtected,speeds,chosenOptional.key);const canAuto=optionalRun?.checked===true&&capability?.optionalPad===true&&sourceSupported(chosenOptional)&&chosenOptional.covered>0;text(planSource,label(chosenOptional)+(canAuto?'（前台自动）':'（仅手动）'));text(planNote,(chosenOptional.covered?'预计连续 '+chosenOptional.covered+' 次不命中，至 K '+(result.start+chosenOptional.covered)+'。':'下一球预计命中或条件未核实，勿用此来源。')+(route.segments.length?' 建议手动路线：'+route.segments.map(x=>label(result.options.find(o=>o.key===x.key))+' K'+x.from+'–'+x.until).join(' → ')+(route.remaining?'；剩余 '+route.remaining+' K 无可核实代垫。':'。'):' 无安全代垫。')+(canAuto?' 前台自动垫刀在安全边界尝试原生退出并换已授权来源；失联可能继续。':' 不自动开始；手动原生进入后仅监测，失联可能消耗下一球。'));auto.hidden=!canAuto;auto.disabled=busy;text(auto,'开始前台自动垫刀');readOnly.hidden=false;text(readOnly,'监测手动来源');return;}
   const p=sourcePlan(result,m,v,source.value||'auto',capability,speeds),direct=p.direct;
   text(planSource,direct?'无需垫刀':p.current?(p.gap?'当前团闪':'当前团闪 · 原生立即退出'):p.source?label(p.source):'无可用垫刀来源');
   const proofReady=direct||capability?.verified&&(isRotom(p.source)?capability.rotom:capability.raid);
@@ -252,7 +258,7 @@ function bind(doc){
   const v=state();if(!r||!sameFrame(task,v)||pool()?.identity?.()!==task.build||v.K>=task.K||sample&&(unchanged?v.K!==sample.K:v.K<=sample.K)){resumeWanted=false;void persist('uncertain');closePad('账号、K 或原生回执未确认推进，已停止垫刀');return;}
   if(v.K===task.K-1){if(task.handoff)await finishTarget();else{resumeWanted=false;void persist('reached',v.K);closePad('已经到达预定 K 前一位，等待指定神兽');}return;}
   if(task.key!=='manual'&&!planAt(r,task.key,task.K)){resumeWanted=false;void persist('uncertain');closePad('指定 K 的目标概率已变化，暂停重新核对');return;}
-  const optional=task.optionalAllowed?.size&&optionalRun?.checked&&capability?.optionalPad===true?optionalSources(r,task.K,task.key,task.optionalAllowed,optionalProtection(v).blocked,speeds).filter(o=>o.covered>0&&!task.unavailable?.has(o.key)):[];const base=task.optionalOnly?null:padCandidates(r,task.K,task.key,speeds).find(o=>!task.unavailable?.has(o.key)&&(!capability?.verified||(isRotom(o)?capability.rotom:capability.raid)));const best=base||optional[0];if(!best){resumeWanted=false;void persist('paused');closePad('暂无下一处已核实垫刀来源，保留原目标 K='+task.K+'，不自动切换其他玩法');return;}
+  const optional=task.optionalAllowed?.size&&optionalRun?.checked&&capability?.optionalPad===true?optionalSources(r,task.K,task.key,task.optionalAllowed,optionalProtection(v).blocked,speeds).filter(o=>o.covered>0&&sourceSupported(o)&&!task.unavailable?.has(o.key)):[];const base=task.optionalOnly?null:padCandidates(r,task.K,task.key,speeds).find(o=>!task.unavailable?.has(o.key)&&(!capability?.verified||(isRotom(o)?capability.rotom:capability.raid)));const alternative=optional[0],faster=base&&alternative&&Number.isFinite(speeds.get(base.key))&&Number.isFinite(speeds.get(alternative.key))&&speeds.get(alternative.key)<speeds.get(base.key)*.95;const best=faster?alternative:base||alternative;if(!best){resumeWanted=false;void persist('paused');closePad('暂无下一处已核实垫刀来源，保留原目标 K='+task.K+'，不自动切换其他玩法');return;}
   task.sourceLabel=label(best);task.sourceKey=best.key;sample={K:v.K,at:Date.now()};timing='';
   arm({scope:v.scope,revision:v.revision,targetK:task.K,source:best});
  }
@@ -333,7 +339,7 @@ function bind(doc){
   if(result&&mode==='target'&&!opts.length)text(monitor,'暂无已核实的具体神兽。可到单独垫刀查看类别预测。');
  }
  async function load(internal=false){
-  if(busy||!internal&&active())return;
+  if(busy||!internal&&active())return;clearPace();
   const v=state(),raw=root.PCG_SAVE?.raw?.(true),saved=raw&&root.PCG_SAVE?.parse?.(raw),p=pool();
   if(!v||!raw||!saved||scope(saved)!==v.scope||(saved.bossN??0)!==v.K||!p?.openReader){text(monitor,'等待原生序号和存档同步，请刷新预测');return;}
   busy=true;refresh.disabled=true;target.disabled=true;text(status,'正在独立核验固定捕获序列…');if(!internal)text(monitor,'正在核实可捕获目标…');const serial=++generation;let previous=m,restored=null,autoResume=false,reader;
@@ -352,6 +358,8 @@ function bind(doc){
   }catch(e){if(serial===generation){result=null;frame=null;selectionRequired=false;if(!internal){const now=state();if(previous&&sameFrame(previous,now)){m=previous;needsRefresh=true;}else{m=null;drafts.target=drafts.pad=null;renderTargets();}render();text(monitor,'预测未核实：'+String(e?.message||e)+(m?' · 已保留原定 K，恢复后重新核对。':''));}}}finally{reader?.close();if(readSession?.reader===reader)readSession=null;busy=false;refresh.disabled=false;target.disabled=active();refreshControls();if(autoResume&&visible()&&recovered===restored&&sameFrame(m,state())&&state().K===v.K){const latest=await root.chrome.storage.local.get([checkpointKey(v.scope)]).catch(()=>null);const stored=latest?.[checkpointKey(v.scope)];if(!stored||stored.at!==restored.at||stored.phase!==restored.phase||stored.resume!==true||stored.expiresAt!==restored.expiresAt||stored.K!==restored.K||stored.key!==restored.key||recovered!==restored||active()||!visible()||!sameFrame(m,state())||state().K!==v.K||pool()?.identity?.()!==restored.build)return;const latestState=state(),latestSave=root.PCG_SAVE?.parse?.(root.PCG_SAVE?.raw?.(true));if(!resumableCheckpoint(readCheckpoint(stored,latestState,restored.build),latestState,latestSave))return;if(restored.phase==='ended'&&restored.sourceKey&&v.K<m.K-1){const allowed=padCandidates(result,m.K,m.key,speeds).find(o=>o.key!==restored.sourceKey&&!(restored.unavailable||[]).includes(o.key)&&(!capability?.verified||(isRotom(o)?capability.rotom:capability.raid)));if(!allowed){text(monitor,'已核实提前捕获，但暂无其他来源，请等待或手动选择。');return;}source.value=allowed.key;}start(true);}}
  }
  function tick(){
+  if(paceSession&&(!visible()||active()||!sameFrame(frame,state())||result!==paceResult||state()?.K!==result?.start||root.PCG_OFFLINE_TRANSITION_ALLOWED?.()===false)){clearPace('试算已取消，原生任务优先');}
+  if(paceResult&&state()?.K!==paceResult.start)clearPace();
   if(!visible()&&!active()){lastOpen=false;if(readSession&&!readSession.internal){readInterrupted={scope:readSession.scope,revision:readSession.revision};generation++;readSession.reader.close();readSession=null;needsRefresh=true;}return;}
   const v=state(),liveBuild=pool()?.identity?.();syncSpeed(v);if(visible()&&v&&legacyScope!==undefined&&v.scope!==legacyScope)void legacyReview();text(current,v?'当前 K='+v.K+' · 下次 '+(v.K+1):'等待核实 K');
   if(v&&!busy&&!autoTask&&!padActive&&((frame&&!sameFrame(frame,v))||(m&&!sameFrame(m,v))||(liveBuild&&((frame&&liveBuild!==frame.build)||(m&&liveBuild!==m.build))))){
@@ -399,10 +407,10 @@ function bind(doc){
   return true;
  }
  function start(autoRestore=false){
-  const v=state();if(active()||busy||terminal||needsRefresh||!m||!sameFrame(frame,v)||v.K!==result?.start||!planAt(result,m.key,m.K)){text(monitor,'请先刷新预测，再明确选择目标 K。');return;}
+  clearPace();const v=state();if(active()||busy||terminal||needsRefresh||!m||!sameFrame(frame,v)||v.K!==result?.start||!planAt(result,m.key,m.K)){text(monitor,'请先刷新预测，再明确选择目标 K。');return;}
   if(root.PCG_UPDATE_UI?.riskAccepted?.()===false){text(monitor,'请先确认版本使用风险');return;}
   if(root.PCG_OFFLINE_TRANSITION_ALLOWED?.()===false){text(monitor,'现有自动操作运行中，不能同时垫刀。');return;}
-  const selected=optionalSelection(v),optionalAuthorized=optionalRun?.checked===true&&capability?.optionalPad===true;if(selected&&(!optionalAuthorized||!selected.covered)){text(monitor,'需明确开启前台自动并核实该来源预计不命中，未出发。');return;}
+  const selected=optionalSelection(v),optionalAuthorized=optionalRun?.checked===true&&capability?.optionalPad===true;if(selected&&(!optionalAuthorized||!sourceSupported(selected)||!selected.covered)){text(monitor,'需明确开启前台自动并核实该来源预计不命中，未出发。');return;}
   const p=selected?{ok:true,source:selected,gap:m.K-1-v.K}:sourcePlan(result,m,v,source.value||'auto',capability,speeds),handoff=mode==='target'&&exact(m.key);
   if(!p.ok){text(monitor,p.reason);return;}
   const proof=prepare();if(!p.direct&&(!proof?.verified||!(selected?proof.optionalPad:isRotom(p.source)?proof.rotom:proof.raid))){text(monitor,'原生垫刀规则尚在核实，请等待后再开始。');return;}
@@ -410,6 +418,19 @@ function bind(doc){
   if(p.direct){resumeWanted=false;if(handoff){hold(true);void finishTarget();}else{void persist('reached',v.K);closePad('已到预定 K 前一位，不需要垫刀，直接核对目标。');}return;}
   recovered=null;hold(true);arm({scope:v.scope,revision:v.revision,targetK:m.K,...(p.source?{source:p.source}:{})});
  }
+ if(paceButton)paceButton.onclick=async()=>{
+  if(paceSession){clearPace('试算已取消');return;}
+  const v=state(),p=pool(),raw=root.PCG_SAVE?.raw?.(true),saved=raw&&root.PCG_SAVE?.parse?.(raw),build=p?.identity?.();
+  if(active()||busy||!visible()||root.PCG_OFFLINE_TRANSITION_ALLOWED?.()===false||!m||!sameFrame(frame,v)||result?.start!==v.K||!saved||scope(saved)!==v.scope||(saved.bossN??0)!==v.K||!p?.openReader||!build)return;
+  const selected=optionalSelection(v),base=padCandidates(result,m.K,m.key,speeds),optional=optionalSources(result,m.K,m.key,optionalKeys,optionalProtection(v).blocked,speeds).filter(o=>o.covered>0),preferred=selected||base.find(o=>o.key===source.value),choices=(preferred?[preferred]:[...base,...optional]).filter((o,i,a)=>a.findIndex(x=>x.key===o.key)===i).slice(0,4);
+  if(!choices.length){text(paceNote,'暂无已核实来源可试算');return;}
+  const fingerprint=paceFingerprint(saved);if(paceResult!==result||paceRaw!==fingerprint){clearPace();paceResult=result;paceRaw=fingerprint;}
+  const remaining=choices.filter(o=>!paceEstimates.has(o.key));if(!remaining.length){text(paceNote,choices.map(o=>label(o)+' '+paceText(o)).join('；'));return;}
+  const r=p.openReader(raw);paceSession=r;text(paceButton,'取消试算');text(paceNote,'正在用当前已保存队伍隔离试算，每个来源最多 3 球…');
+  try{const [lane]=await r.ready;for(const o of remaining){if(paceSession!==r||!visible()||active()||busy||root.PCG_OFFLINE_TRANSITION_ALLOWED?.()===false)break;try{const e=await lane.task('bossPadPace',{key:o.key},raw),current=state();if(paceSession!==r||!sameFrame(v,current)||current.K!==v.K||p.identity()!==build||paceFingerprint(root.PCG_SAVE?.read?.(true))!==fingerprint){if(paceSession===r)clearPace('游戏状态已变化，旧试算不沿用');return;}if(e?.simulated===true&&e.key===o.key&&e.K===v.K&&valid(e.samples)&&e.samples<=3&&valid(e.bossSamples)&&e.bossSamples>=e.samples&&(e.msPerK===null||Number.isFinite(e.msPerK)&&e.msPerK>0)&&(!e.bossSamples||Number.isFinite(e.failureRate)&&e.failureRate>=0&&e.failureRate<=1))paceEstimates.set(o.key,e);}catch{if(paceSession===r)paceEstimates.set(o.key,{msPerK:null});}}
+   if(paceSession===r){optionalCache=null;renderOptional();text(paceNote,choices.map(o=>label(o)+' '+paceText(o)).join('；')+'。模拟时间按当前保存阵容，非前台实测。');}
+  }catch{if(paceSession===r)text(paceNote,'隔离试算暂不可用，不影响游戏或垫刀。');}finally{r.close();if(paceSession===r){paceSession=null;text(paceButton,'试算垫刀速度（只读）');}}
+ };
  if(targetOpt)targetOpt.onchange=()=>refreshControls();if(optionalRun)optionalRun.onchange=()=>refreshControls();if(optionalBox)optionalBox.ontoggle=()=>{if(optionalBox.open){optionalCache=null;renderOptional();}};
  refresh.onclick=()=>void load();target.onchange=()=>{if(active()||busy)return;page=0;render();recommend();};source.onchange=()=>refreshControls();prev.onclick=()=>{page--;render();};next.onclick=()=>{page++;render();};
  manualSet.onclick=()=>{const K=Number(manual.value),row=planAt(result,'manual',K);if(row)selectRow(row,'manual');else text(monitor,'请输入当前 K 后、未来 3000 次范围内的整数 K。');};
@@ -417,8 +438,8 @@ function bind(doc){
  if(optionalExit)optionalExit.onclick=()=>{const v=state(),w=optionalWatch;if(!w||!sameFrame(m,v)||doc.hidden||optionalExit.disabled)return;optionalExit.disabled=true;const r=root.PCG_NATIVE_NAVIGATION?.bossPad?.('bossPadOptionalExit',{scope:v.scope,revision:v.revision,K:v.K,throws:v.throws,source:w.source,consent:true});if(r?.phase==='optional-left'){closePad(r.reason+'；刷新后重新选择安全来源。');}else if(r?.phase==='uncertain'){closePad('退出回执未知，不重复提交；请核对原生状态。');}else{text(monitor,r?.reason||'当前无可核实原生退出窗口，请手动核对。');}};
  stop.onclick=()=>{resumeWanted=false;resumeOnVisible=false;if(targetActive){targetPoll('bossPadTargetCancel');return;}void persist('stopped');recovered=null;if(padActive){autoTask=null;padPoll('bossPadCancel');return;}generation++;closePad('已停止任务');};
  for(const [key,t] of Object.entries(tabs))t.onclick=()=>show(key);
- timer=root.setInterval(tick,1000);doc.addEventListener?.('visibilitychange',()=>{if(optionalWatch&&doc.hidden){closePad('窗口隐藏，已解除手动来源监测。原生可能继续投球，请立即核对。');}else if(targetActive&&doc.hidden){targetPoll('bossPadTargetCancel');}else if(padActive&&doc.hidden){if(autoTask){autoTask.chain=false;resumeOnVisible=true;}padPoll();}else if(autoTask&&doc.hidden){resumeWanted=false;void persist('uncertain');generation++;closePad('窗口隐藏，已停止选择下一场');}});
- root.addEventListener?.('pagehide',()=>{readSession?.reader.close();readInterrupted=null;readSession=null;if(targetActive){targetPoll('bossPadTargetCancel');}else if(padActive){void persist('paused');autoTask=null;padPoll('bossPadCancel');}else if(autoTask){void persist('paused');closePad();}else closePad();root.clearInterval(timer);root.clearInterval(padTimer);m=null;generation++;},{once:true});
+ timer=root.setInterval(tick,1000);doc.addEventListener?.('visibilitychange',()=>{if(doc.hidden&&paceSession)clearPace('窗口隐藏，试算已取消');if(optionalWatch&&doc.hidden){closePad('窗口隐藏，已解除手动来源监测。原生可能继续投球，请立即核对。');}else if(targetActive&&doc.hidden){targetPoll('bossPadTargetCancel');}else if(padActive&&doc.hidden){if(autoTask){autoTask.chain=false;resumeOnVisible=true;}padPoll();}else if(autoTask&&doc.hidden){resumeWanted=false;void persist('uncertain');generation++;closePad('窗口隐藏，已停止选择下一场');}});
+ root.addEventListener?.('pagehide',()=>{clearPace();readSession?.reader.close();readInterrupted=null;readSession=null;if(targetActive){targetPoll('bossPadTargetCancel');}else if(padActive){void persist('paused');autoTask=null;padPoll('bossPadCancel');}else if(autoTask){void persist('paused');closePad();}else closePad();root.clearInterval(timer);root.clearInterval(padTimer);m=null;generation++;},{once:true});
  renderTargets();render();refreshControls();
  // 仅在玩家打开神兽页时核对旧记录，绝不写回旧授权或调用旧执行器。
  let legacyEpoch=0,legacyScope;
@@ -436,6 +457,6 @@ function bind(doc){
  if(!outer.hidden)root.PCG_BOSS_K_UI.open();
  return true;
 }
-const api={checkpointKey,readCheckpoint,resumableCheckpoint,hit,matchRows,groupKey,raidPityPreview,padRoutePreview,padCandidates,optionalProbability,optionalSources,optionalRoute,activeOptionalZone,monitorState,currentRaidKey,targetOptions,planAt,sourcePlan,estimateTime,bind};
+const api={checkpointKey,readCheckpoint,resumableCheckpoint,hit,matchRows,groupKey,raidPityPreview,padRoutePreview,padCandidates,optionalProbability,optionalSources,optionalRoute,activeOptionalZone,monitorState,currentRaidKey,targetOptions,planAt,sourcePlan,estimateTime,paceFingerprint,bind};
 if(typeof module==='object'&&module.exports)module.exports=api;else if(!bind(root.document)){const t=root.setInterval(()=>{if(bind(root.document))root.clearInterval(t);},500);root.setTimeout(()=>root.clearInterval(t),10000);}
 })(typeof window!=='undefined'?window:globalThis);

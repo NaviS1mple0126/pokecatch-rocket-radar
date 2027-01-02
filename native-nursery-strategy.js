@@ -177,7 +177,7 @@ const DAILY_PROOFS=Object.freeze({
   "wishRank": "s=>s.rank==null?0:Fn(s)"
 });
 // 换位入口在 0.6.42 改为仅接收可入驻个体。核对实际运行的整个方法组，不以游戏版本放行。
-const methodDigests=new Set(['4ce5ce6c086c24fc03cb5dd994ce45263a9aefd07cd4db5d964ef8cd4faab549','c2855803f3e279f934abe5ea6b4bbd36cda214694ebc73890e585d38b0afcf85']);
+const methodDigests=new Set(['bbf471760be6dae49c47b6d6dfc982afd5703b45181d97bfd9b1995e61736ac5','4ce5ce6c086c24fc03cb5dd994ce45263a9aefd07cd4db5d964ef8cd4faab549','c2855803f3e279f934abe5ea6b4bbd36cda214694ebc73890e585d38b0afcf85']);
 const verifiedGroups=new WeakMap();
 function currentGroup(n){
  const g=n?.Game;if(!g)return null;

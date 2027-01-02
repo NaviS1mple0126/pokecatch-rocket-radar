@@ -193,7 +193,7 @@ test('同源缓存请求头变化后自动复查，成功后无需再次调用�
  x.e.caches.match=async(url,options)=>ready&&url===x.url&&options?.ignoreVary?match():undefined;
  const f=x.C.bind(x.url,ns);
  f('egg',ns);
- await wait(()=>typeof wake==='function');
+ await wait(()=>typeof wake==='function'&&f.snapshot().phase==='cache');
  assert.equal(f.snapshot().phase,'cache');
  ready=true;wake();
  await wait(()=>f.snapshot().phase==='complete');
@@ -203,12 +203,12 @@ test('同源缓存请求头变化后自动复查，成功后无需再次调用�
 
 test('核验器并发已满只退避，不误报规则变化；诊断不会代为重新发起读取',async()=>{
  const x=env(fixture+'active'),ns=modules(),releases=[],f=x.C.bind(x.url,ns);
- let clock=1000,wake=null;x.e.Date={now:()=>clock};x.e.setTimeout=fn=>(wake=fn,1);x.e.clearTimeout=()=>{wake=null;};
+ let clock=1000,wake=null,serial=0,retryId=null;x.e.Date={now:()=>clock};x.e.setTimeout=(fn,ms)=>{const id=++serial;if(ms<60000){wake=fn;retryId=id;}return id;};x.e.clearTimeout=id=>{if(id===retryId){wake=null;retryId=null;}};
  x.e.PCG_NATIVE_CAPABILITIES={ownedProof:()=>null,xpProof:()=>null,registry:{egg:{kind:'read',nextStep:'显示'},padding:{kind:'write',nextStep:'重开'}}};
  x.e.PCG_NATIVE_EXECUTION_COMPAT={inspect:()=>new Promise(r=>{releases.push(r);})};
  const scans=[1,2,3].map(i=>{const b=Buffer.from(fixture+'busy'+i);return x.C.inspect(b,hash(b).slice(0,10));});
  await wait(()=>releases.length===3);
- assert.equal(f('egg',ns),null);await wait(()=>!!wake);assert.equal(x.fetches.length,1);
+ assert.equal(f('egg',ns),null);await wait(()=>!!wake&&f.snapshot().phase==='busy');assert.equal(x.fetches.length,1);
  assert.equal(f.snapshot().phase,'busy');assert.equal(f.snapshot().capabilities[0].state,'busy');
  clock+=5000;f.snapshot();assert.equal(x.fetches.length,1);
  assert.equal(f.snapshot().capabilities[1].state,'idle');assert.equal(f.snapshot().capabilities[1].verifiedAt,null);
@@ -444,4 +444,56 @@ test('隔离预测的来源来自实际绑定脚本，未持有原包时按需�
  await wait(()=>f.gameSource().sha===hash(x.data));assert.equal(count,1);
  assert.equal(x.C.bind(url+'0',ns).gameSource,undefined);
  f.dispose();assert.equal(f.gameSource(),null);
+});
+
+test('培育辅助及素材探测超时独立重试，路闪/垫步/糖果/性格已核实合同不等待、不撤回',async()=>{
+ const x=env(fixture+'independent-modern-lanes'),timers=new Map(),partials=[],nursery=[],cosmetic=[];let id=0,habitatDone;
+ x.e.setTimeout=(fn,ms)=>{assert.equal(ms,60000);timers.set(++id,fn);return id;};x.e.clearTimeout=n=>timers.delete(n);
+ x.e.PCG_NATIVE_CAPABILITIES={ownedProof:()=>({own:true}),xpProof:()=>({xp:true}),candy640Proof:()=>({candy:true}),nature640Proof:()=>({nature:true})};
+ x.e.PCG_NATIVE_PREDICTION_CONTRACT={eggOutcome:()=>({supportRate:true}),egg:()=>({parent:true}),roadRng:()=>({road:true}),roadRateSource:()=>({rate:true}),stageSource:()=>({stage:true}),habitatSource:()=>new Promise(r=>{habitatDone=r;})};
+ x.e.PCG_NATIVE_NURSERY_GUEST={compatibleSource:()=>new Promise(r=>nursery.push(r))};
+ x.e.PCG_NATIVE_PADDING_CONTRACT={scoped:()=>({padding:true}),cosmeticProfile:()=>new Promise(r=>cosmetic.push(r)),quietProfile:()=>({quiet:true}),quietProof:()=>({quiet:true}),speed:()=>({speed:true})};
+ const pending=x.C.inspect(x.data,x.build,p=>partials.push(asObj(p)));
+ const completeCore=p=>p.roadRngRead?.road&&p.roadRate?.rate&&p.paddingPath?.padding&&p.roadQuiet?.quiet&&p.paddingSpeed?.speed&&p.candy640?.candy&&p.nature640?.nature;
+ await wait(()=>nursery.length===1&&cosmetic.length===1&&typeof habitatDone==='function'&&partials.some(completeCore));
+ const early=partials.find(completeCore);assert.equal(early.nurseryGuest,undefined);assert.equal(early.roadHabitat,undefined);
+ habitatDone({habitat:true});await wait(()=>partials.some(p=>p.roadHabitat?.habitat));
+ await new Promise(r=>setImmediate(r));assert.equal(timers.size,2);
+ [...timers.values()].forEach(fn=>fn());await wait(()=>nursery.length===2&&cosmetic.length===2);
+ nursery[0]({guest:{late:true},collect:true});cosmetic[0](latest);await new Promise(r=>setImmediate(r));
+ assert.ok(!partials.some(p=>p.nurseryGuest?.late));
+ [...timers.values()].forEach(fn=>fn());const final=await pending;
+ assert.ok(completeCore(final));assert.ok(final.roadHabitat.habitat);assert.equal(final.nurseryGuest,undefined);assert.equal(timers.size,0);
+});
+test('培育辅助/路线栖息地探测异常只重试自身，成功后补充独立证据',async()=>{
+ const x=env(fixture+'lane-throw-retry'),partials=[];let nurseryCalls=0,habitatCalls=0;
+ x.e.PCG_NATIVE_PREDICTION_CONTRACT={eggOutcome:()=>({supportRate:true}),roadRng:()=>({valid:true}),habitatSource:async()=>{if(++habitatCalls===1)throw Error('habitat');return {ready:true};}};
+ x.e.PCG_NATIVE_NURSERY_GUEST={compatibleSource:async()=>{if(++nurseryCalls===1)throw Error('nursery');return {guest:{ready:true}};}};
+ const result=await x.C.inspect(x.data,x.build,p=>partials.push(asObj(p)));
+ assert.equal(nurseryCalls,2);assert.equal(habitatCalls,2);assert.ok(partials.some(p=>p.roadRngRead?.valid&&!p.nurseryGuest));
+ assert.ok(result.roadRngRead.valid&&result.roadHabitat.ready&&result.nurseryGuest.ready);
+ assert.ok(!result.nurseryExecute);
+});
+
+test('本机缓存 Promise/正文无响应超过5秒，匿名取当前构建，迟到旧正文不影响新核验',async()=>{
+ const x=env(fixture+'cache timeout',{worker:true}),ns=modules(),timers=new Map();let id=0,release,fetches=0;
+ Object.assign(x.e,{AbortController,setTimeout:(fn,ms)=>(timers.set(++id,{fn,ms}),id),clearTimeout:n=>timers.delete(n)});
+ x.e.caches.match=()=>new Promise(r=>{release=r;});
+ const response=text=>({ok:true,status:200,url:x.url,body:new Blob([text]).stream()});
+ x.e.fetch=async(u,o)=>{fetches++;assert.equal(u,x.url);assert.equal(o.credentials,'omit');assert.equal(o.cache,'default');return response(x.data);};
+ const f=x.C.bind(x.url,ns);assert.equal(f('trade',ns),null);
+ await wait(()=>!!release&&[...timers.values()].some(t=>t.ms===5000));
+ [...timers.values()].find(t=>t.ms===5000).fn();await wait(()=>f.snapshot().phase==='complete');assert.equal(f('trade',ns),latest);assert.equal(fetches,1);
+ release(response('old-build'));await new Promise(r=>setImmediate(r));assert.equal(f('trade',ns),latest);assert.equal(f.snapshot().source,'public');f.dispose();
+});
+
+test('公开原包正文卡住超过30秒也退出重试，恢复同构建后不硬刷新，未核实时零授权',async()=>{
+ const x=env(fixture+'public timeout',{worker:true,cacheMiss:true}),ns=modules(),timers=new Map();let id=0,read,fetches=0,signal,ready=false,clock=1000;x.e.Date={now:()=>clock};
+ Object.assign(x.e,{AbortController,setTimeout:(fn,ms)=>(timers.set(++id,{fn,ms}),id),clearTimeout:n=>timers.delete(n)});
+ x.e.fetch=async(u,o)=>{fetches++;assert.equal(u,x.url);assert.equal(o.credentials,'omit');signal=o.signal;
+  return ready?{ok:true,status:200,url:x.url,body:new Blob([x.data]).stream()}:{ok:true,status:200,url:x.url,body:{getReader:()=>({read:()=>new Promise(r=>{read=r;}),releaseLock(){}})}}};
+ const f=x.C.bind(x.url,ns);assert.equal(f('trade',ns),null);await wait(()=>!!read&&[...timers.values()].some(t=>t.ms===30000));
+ clock+=30000;[...timers.values()].find(t=>t.ms===30000).fn();await wait(()=>f.snapshot().phase==='cache'&&[...timers.values()].some(t=>t.ms===5000));assert(signal.aborted);assert.equal(f('trade',ns),null);assert.equal(fetches,1);
+ ready=true;clock+=5000;[...timers.values()].find(t=>t.ms===5000).fn();await wait(()=>f.snapshot().phase==='complete');assert.equal(f('trade',ns),latest);assert.equal(fetches,2);
+ read({done:true});await new Promise(r=>setImmediate(r));assert.equal(f('trade',ns),latest);f.dispose();
 });

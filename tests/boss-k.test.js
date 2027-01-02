@@ -51,17 +51,18 @@ function fixture({K=38,auth=true,raids=true,activeRaid=null,offlineBusy=false,ro
  ...(raids?[{key:'raid:kanto:date:132',id:132,foe:132,region:'kanto',date:'date',label:'每日团闪',prob:.01,pity:0,pityLimit:150},{key:'raid:johto:date:201',id:201,foe:201,region:'johto',date:'date',label:'每日团闪',prob:.008,pity:0,pityLimit:150}]:[])];
  const r=()=>({start:live.K,draws:Array.from({length:3000},(_,i)=>{const k=live.K+i+1;return k===98?.1:k===40?.5:1-1e-6;}),options:options()});
  const cfg={scope:live.scope,on:auth};const save=()=>({trainer:{since:17,id:42},bossN:live.K,stats:{throws:live.throws},adv:{event:live.raid?{raid:true,...live.raid}:null,battle:live.battle||null}});
+ const paceCalls=[],paceResult={simulated:true,samples:2,msPerK:52000,bossSamples:3,failureRate:1/3};let paceWait=null,readerCloses=0;
  const context={document:doc,console,Date,CustomEvent:class{constructor(name,{detail}){this.detail=detail;}},dispatchEvent:e=>holds.push(e.detail),addEventListener(name,fn){rootListeners[name]=fn;},
  setInterval:(fn,ms)=>{const id=++serial;timers.set(id,{fn,ms});return id;},clearInterval:id=>timers.delete(id),setTimeout(){},
  PCG_NATIVE_NAVIGATION:{bossState:()=>live,bossPad:(command,fields)=>{if(command==='bossPadCheck')return {verified:true,rotom:true,raid:true,target:targetCapability,targetElite:eliteCapability,targetMega:megaCapability,targetRaid:raidTargetCapability,targetWorld:worldTargetCapability,optionalPad:optionalCapability};armCalls.push({command,fields});if(command==='bossPadCancel')return {phase:'stopped',reason:'已停止',K:live.K};if(command==='bossPadTargetArm')return {phase:'target-armed',reason:'原生进入目标',K:live.K};if(command==='bossPadArm'||command==='bossPadOptionalArm')return {phase:'armed',reason:'垫刀中',K:live.K};return padReply;}},
  PCG_WISHLIST:{scope:()=>live.scope,get:()=>({ready:wishesReady,items:wishes}),familyRoot:(_,id)=>id,priority:(rows,id,fam)=>{const i=rows.findIndex(x=>x.mode==='mon'&&x.id===id||x.mode==='fam'&&x.id===fam);return i<0?Infinity:i;}},
- PCG_SAVE:{raw:()=>JSON.stringify(save()),parse:JSON.parse,read:save},PCG_RAID_POOL:{identity:()=>build,openReader:()=>({ready:Promise.resolve([{task:async()=>r()}]),close(){}})},
+ PCG_SAVE:{raw:()=>JSON.stringify(save()),parse:JSON.parse,read:save},PCG_RAID_POOL:{identity:()=>build,openReader:()=>({ready:Promise.resolve([{task:async(name,args)=>{if(name!=='bossPadPace')return r();paceCalls.push(args.key);if(paceWait)await paceWait;return {...paceResult,key:args.key,K:live.K};}}]),close(){readerCloses++;}})},
  PCG_MON_VISUALS:{name:id=>({150:'超梦',132:'百变怪',201:'未知图腾'}[id])},PCG_UPDATE_UI:{riskAccepted:()=>true},
  PCG_OFFLINE_TRANSITION_ALLOWED:()=>true,PCG_OFFLINE_AUTO_V2_API:{cfg,busy:offlineBusy,todaySummary:()=>null,setOn:async(on)=>{cfg.on=on;}},
  PCG_LEGEND_SWEEP_API:{setSweepList:list=>sweeps.push({list}),sweep:async(_,w,ms,options)=>{sweeps.push({options});return {ok:true,done:1};}}};
  if(storage)context.chrome={storage:{local:storage}};context.window=context;vm.runInNewContext(code,context);
  const get=id=>elements.get('pc-boss-k'+(id?'-'+id:''));
- return {context,get,cfg,armCalls,sweeps,holds,async select(key){get('target').value=key;get('target').onchange();await tick();},
+ return {context,get,cfg,armCalls,sweeps,holds,paceCalls,get readerCloses(){return readerCloses;},setPaceWait(p){paceWait=p;},async select(key){get('target').value=key;get('target').onchange();await tick();},
  async pulse(ms=1000){for(const t of [...timers.values()])if(t.ms===ms)t.fn();await tick();await tick();},
  change(values){live={...live,...values};},setBuild(value){build=value;},hide(value){doc.hidden=value;listeners.visibilitychange?.();},pagehide(){rootListeners.pagehide?.();},reply(r){padReply=r;},setRaidAvailable(value){raids=value;},setRotomAvailable(value){rotom=value;}};
 }
@@ -379,10 +380,15 @@ test('额外来源每只勾选且显式前台自动确认后才出发，愿望�
  const restored=fixture({K:38,raids:false,optionalTarget:true,optionalCapability:true,targetCapability:true,storage:store});await tick();await tick();assert.equal(restored.armCalls.filter(x=>x.command==='bossPadOptionalArm').length,0);assert.equal(restored.get('optional-run').checked,false);
 });
 test('额外源第一处达到预计命中边界，真实退出回执后只换到另一明确勾选的安全源',async()=>{
- const store=memoryStorage(),h=fixture({K:38,raids:false,optionalTarget:true,optionalCapability:true,targetCapability:true,storage:store});await tick();await h.select('zone:150:150:0');const details=h.get('optional');details.open=true;details.ontoggle();await tick();
+ const store=memoryStorage(),h=fixture({K:38,raids:false,optionalTarget:true,optionalCapability:true,targetCapability:true,eliteCapability:true,storage:store});await tick();await h.select('zone:150:150:0');const details=h.get('optional');details.open=true;details.ontoggle();await tick();
  for(const key of ['zone:151:151:0','zone:721:721:1']){const check=h.get('optional-list').children.find(row=>row.children[0].dataset.source===key).children[0];check.checked=true;check.onchange();}
  h.get('source').value='zone:151:151:0';h.get('source').onchange();h.get('optional-run').checked=true;h.get('optional-run').onchange();h.get('auto-stop').click();await tick();await tick();await tick();
  assert.equal(h.armCalls.filter(x=>x.command==='bossPadOptionalArm').length,1);h.change({K:39,throws:101});h.reply({phase:'optional-ended',reason:'下一球可能命中，已原生退出',K:39});await h.pulse(100);await tick();await tick();await tick();
  const calls=h.armCalls.filter(x=>x.command==='bossPadOptionalArm');assert.equal(calls.length,2);assert.equal(calls[1].fields.source.key,'zone:721:721:1');assert.equal(calls[1].fields.targetK,98);assert.equal(calls[1].fields.startK,39);assert.equal(calls[1].fields.startThrows,101);assert.equal(calls[1].fields.stopK,97);
  h.change({K:98,throws:160});h.reply({phase:'uncertain',reason:'越过安全区间',K:98});await h.pulse(100);await tick();assert.equal(h.armCalls.filter(x=>x.command==='bossPadOptionalArm').length,2);assert.equal(store.data[P.checkpointKey('17:42|all')].resume,false);
+});
+
+test('原生垫刀速度按需隔离试算、显示样本；取消与隐藏不调用任何原生动作',async()=>{
+ const h=fixture({K:38,raids:true,optionalTarget:true,targetCapability:true,optionalCapability:true});await tick();await h.select('zone:150:150:0');assert.equal(h.paceCalls.length,0);const p=h.get('pace');assert.equal(p.disabled,false);await p.onclick();assert(h.paceCalls.length>0&&h.paceCalls.length<=4);assert.match(h.get('pace-note').textContent,/52 秒\/K.*2 球.*失败 33%/);const first=h.paceCalls.length;await p.onclick();assert.equal(h.paceCalls.length,first);assert.equal(h.armCalls.length,0);
+ const h2=fixture({K:38,raids:true});await tick();await h2.select('zone:150:150:0');let resolve;h2.setPaceWait(new Promise(r=>resolve=r));const started=h2.get('pace').onclick();await tick();const n=h2.readerCloses;h2.hide(true);assert(h2.readerCloses>n);resolve();await started;assert.equal(h2.armCalls.length,0);assert.match(h2.get('pace-note').textContent,/取消/);
 });
